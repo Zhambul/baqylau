@@ -46,6 +46,10 @@ class SessionPaneController(Protocol):
         """Test if a window hosts a process."""
         ...
 
+    def session_for_window(self, window_id: WindowId | None) -> SessionId | None:
+        """Return the session that owns the tab of a window."""
+        ...
+
     def open_session_panes(self, session_pane_request: SessionPaneRequest) -> SessionTerminalResult:
         """Open session panes."""
         ...
@@ -105,6 +109,35 @@ class PaneCanonicalEventReaction(CanonicalEventReaction):
                 trusted_transfer=continued_from is not None or resumed,
             )
 
+    def _nested_in_live_owner(self, session: Session) -> bool:
+        """Tell if another live session runs this session's CLI in its own window.
+
+        The window process list also holds the descendants of its foreground
+        process. So a CLI that a session starts from one of its tools, for
+        example a print-mode run of the same harness, is in that window too,
+        with the same window id.
+        It is not a new owner of the window: if it took the window, the owner
+        would look displaced and finish while it still runs.
+
+        Returns:
+            True when the window belongs to another session whose CLI still runs there.
+
+        """
+        owner_id = self.terminal.session_for_window(session.terminal_window_id)
+        if owner_id is None or owner_id == session.session_id:
+            return False
+        owner = self.sessions.find(owner_id)
+        if owner is None or owner.plugin is None or owner.harness_process_id is None:
+            return False
+        if owner.harness_process_id == session.harness_process_id:
+            # The same CLI changed its session, so the window moves with it.
+            return False
+        return session.terminal_window_id is not None and self.terminal.window_hosts_process(
+            session.terminal_window_id,
+            owner.harness_process_id,
+            owner.plugin.harness_info.cli_process_name,
+        )
+
     def _open(self, session_id: SessionId, *, trusted_transfer: bool = False) -> None:
         if self.terminal.session_panes_are_open(session_id):
             return
@@ -124,6 +157,8 @@ class PaneCanonicalEventReaction(CanonicalEventReaction):
         ):
             # A child command inherits its window id from its parent. Do not
             # let that copied value retag the parent's tab or open panes in it.
+            return
+        if not trusted_transfer and self._nested_in_live_owner(session):
             return
         self.terminal.open_session_panes(
             SessionPaneRequest(

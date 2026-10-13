@@ -177,6 +177,30 @@ Feature: a real terminal owns one composable session surface
       | claude_code  | haiku                           | codex            | gpt-5.6-luna   |
       | opencode2    | opencode-go/deepseek-v4.1-flash | codex            | gpt-5.6-luna   |
 
+  Scenario Outline: a print-mode run from the lead's own tool does not take its terminal
+    # Harness limit: claude_code only. The lead runs a print-mode copy of its own CLI from its shell tool.
+    # That copy is a descendant of the lead's process and has the lead's window id.
+    Given session configuration "host" uses <harness> with model <model> and low effort
+    When I start journey session "host" from the terminal as turn "nested run" with prompt
+      """
+      Run the shell command `"$CLAUDE_CODE_EXECPATH" -p --model haiku 'Reply only with NESTED_OK.'`
+      once in the foreground and wait for it. Then reply with exactly this text
+      and no other text: NESTED_DONE
+      """
+    Then turn "nested run" completes
+    And turn "nested run" has final answer 'NESTED_DONE'
+    When I continue journey session "host" from the terminal as turn "after nested run" with prompt
+      """
+      Do not use tools. Reply with exactly this text and no other text: STILL_TRACKED
+      """
+    Then turn "after nested run" completes
+    And turn "after nested run" has final answer 'STILL_TRACKED'
+    And session "host" is live
+
+    Examples:
+      | harness     | model |
+      | claude_code | haiku |
+
   Scenario Outline: native exit finishes the harness but keeps the shell tab
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I start journey session "primary" from the terminal as turn "before native exit" with prompt

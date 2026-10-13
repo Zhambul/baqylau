@@ -152,6 +152,11 @@ class NullTerminal:
         self.ownership_checks.append((window_id, process_id, process_name))
         return False
 
+    def session_for_window(
+        self, window_id: foundation_dependencies.domain.domain_ids.WindowId | None,
+    ) -> foundation_dependencies.domain.domain_ids.SessionId | None:
+        """Return no owner for every window."""
+
 
 class NullLauncher:
     """A launch capability used only to mark a plug-in as launchable."""

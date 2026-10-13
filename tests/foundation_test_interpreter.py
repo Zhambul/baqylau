@@ -109,6 +109,7 @@ class RecordingTerminal:
     def __init__(self) -> None:
         """Create an empty terminal call record."""
         self.calls: list[TerminalCall] = []
+        self.window_owner: foundation_dependencies.domain.domain_ids.SessionId | None = None
 
     def close_session_panes(
         self, session_id: foundation_dependencies.domain.domain_ids.SessionId,
@@ -155,3 +156,14 @@ class RecordingTerminal:
         """
         self.calls.append(("ownership", window_id, process_id, process_name))
         return True
+
+    def session_for_window(
+        self, window_id: foundation_dependencies.domain.domain_ids.WindowId | None,  # noqa: ARG002 -- One owner for every window.
+    ) -> foundation_dependencies.domain.domain_ids.SessionId | None:
+        """Return the configured owner of every window.
+
+        Returns:
+            The configured owner, or None.
+
+        """
+        return self.window_owner
