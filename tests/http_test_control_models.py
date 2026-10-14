@@ -71,10 +71,11 @@ class NullControlEffects:
         self,
         session: contract_dependencies.Session,
         decide_plan: runtime_dependencies.control_models.DecidePlan,
+        plan_decision_result: runtime_dependencies.control_models.PlanDecisionResult,
         pending_session_entry: runtime_dependencies.domain_entries.SessionEntry,
     ) -> None:
         """Record the plan decision and pending entry."""
-        self._decided_plan = (session, decide_plan, pending_session_entry)
+        self._decided_plan = (session, decide_plan, plan_decision_result, pending_session_entry)
 
 
 class PaneCommands:

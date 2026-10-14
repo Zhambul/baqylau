@@ -146,7 +146,10 @@ def _replace_read_model(
 
 
 def _reset_consumers(connection_handle: sqlite3.Connection, session_id: SessionId, head: int) -> None:
-    """Project the session again from its new facts; never observe replayed facts."""
+    """Project the session again from its new facts; never observe replayed facts.
+
+    The new heads can be below a consumer's mark, so the marks go too.
+    """
     now = time.time()
     connection_handle.execute("DELETE FROM extension_records WHERE session_id=?", (session_id,))
     connection_handle.execute(
@@ -154,6 +157,7 @@ def _reset_consumers(connection_handle: sqlite3.Connection, session_id: SessionI
         "WHERE json_extract(scope, '$.session_id')=?",
         (now, session_id),
     )
+    connection_handle.execute("DELETE FROM extension_consumer_marks WHERE history_revision=?", (DEFAULT_HISTORY,))
     connection_handle.execute(_OBSERVERS_SQL, (head, now, session_id))
 
 

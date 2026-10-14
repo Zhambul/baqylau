@@ -2,10 +2,13 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { sendText } from '../../api/controls';
 import { launchSession } from '../../api/new-session';
+import { saveComposerDraft } from '../../api/session-preferences';
 import { translateSessionSnapshot } from '../../api/translators/session-data';
 import { AppState } from '../../app/app-state.svelte';
-import { sessionId } from '../../app/domain-ids';
+import { type RequestId, sessionId } from '../../app/domain-ids';
+import type { MessageSendOutcome } from '../../controls/model';
 import { wireSession, wireSnapshot } from '../../test/session-fixture';
 import { SessionViewState } from '../session-view-state.svelte';
 import Composer from './Composer.svelte';
@@ -14,12 +17,17 @@ const appState = new AppState('#/');
 
 vi.mock('../../app/app-context', () => ({ getAppState: () => appState }));
 vi.mock('../../api/new-session', () => ({ launchSession: vi.fn() }));
+vi.mock('../../api/controls', () => ({ sendText: vi.fn() }));
 vi.mock('../../api/session-preferences', () => ({
   saveComposerDraft: vi.fn(() => Promise.resolve()),
   saveComposerDraftOnExit: vi.fn(() => true),
 }));
 
 function parkedView(): SessionViewState {
+  return sessionView(false);
+}
+
+function sessionView(live: boolean): SessionViewState {
   const view = new SessionViewState(
     sessionId('session-one'),
     undefined,
@@ -27,11 +35,11 @@ function parkedView(): SessionViewState {
   );
   const snapshot = translateSessionSnapshot({
     ...wireSnapshot(),
-    session: { ...wireSession(), state: 'finished' },
-    live: false,
+    session: { ...wireSession(), state: live ? 'running' : 'finished' },
+    live,
   });
   view.session = snapshot.session;
-  view.live = false;
+  view.live = live;
   view.capabilities = {
     send: true,
     interrupt: true,
@@ -49,9 +57,88 @@ function parkedView(): SessionViewState {
   return view;
 }
 
+function savedDrafts(): string[] {
+  return vi.mocked(saveComposerDraft).mock.calls.map((call) => call[1]);
+}
+
+async function send(
+  outcome: (id: RequestId) => MessageSendOutcome,
+): Promise<SessionViewState> {
+  appState.connection = 'connected';
+  vi.mocked(saveComposerDraft).mockResolvedValue(true);
+  vi.mocked(sendText).mockImplementation((_session, id) =>
+    Promise.resolve(outcome(id)),
+  );
+  const view = sessionView(true);
+  const user = userEvent.setup();
+  render(Composer, { props: { view } });
+
+  await user.type(screen.getByRole('textbox'), 'run the tests');
+  await user.click(screen.getByRole('button', { name: 'send' }));
+  await waitFor(() => {
+    expect(sendText).toHaveBeenCalledOnce();
+  });
+  return view;
+}
+
 describe('session composer', () => {
   afterEach(() => {
     vi.resetAllMocks();
+  });
+
+  it('does not give back the text of a send that the session did not confirm', async () => {
+    const view = await send((id) => ({
+      kind: 'basic',
+      requestId: id,
+      status: 'indeterminate',
+      reason: 'no submit confirmation',
+    }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'check the terminal before you send it again',
+      );
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(savedDrafts()).not.toContain('run the tests');
+    // The feed keeps the prompt, so the person can see and copy the text.
+    expect(view.pendingPrompts.map((prompt) => prompt.text)).toEqual([
+      'run the tests',
+    ]);
+  });
+
+  it('gives back the text of a send that the session rejected', async () => {
+    const view = await send((id) => ({
+      kind: 'basic',
+      requestId: id,
+      status: 'rejected',
+      reason: null,
+    }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'the session rejected the message',
+      );
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('run the tests');
+    expect(savedDrafts().at(-1)).toBe('run the tests');
+    expect(view.pendingPrompts).toEqual([]);
+  });
+
+  it('clears the text of a send that the session confirmed', async () => {
+    const view = await send((id) => ({
+      kind: 'message-delivery',
+      requestId: id,
+      status: 'sent',
+    }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('textbox')).toHaveValue('');
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(view.pendingPrompts.map((prompt) => prompt.confirmed)).toEqual([
+      true,
+    ]);
   });
 
   it('ends a resume when the same session view becomes live', async () => {

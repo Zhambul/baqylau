@@ -51,11 +51,13 @@
   ]}
   style:grid-column={column}
 >
-  <span class="ulabel">{label}</span>
-  <span class="utrack">
-    <span class="ufill" style:width={`${String(safePercent)}%`}></span>
+  <span class="umeter">
+    <span class="ulabel">{label}</span>
+    <span class="utrack">
+      <span class="ufill" style:width={`${String(safePercent)}%`}></span>
+    </span>
+    <span class="upct">{percent === null ? '—' : `${String(percent)}%`}</span>
   </span>
-  <span class="upct">{percent === null ? '—' : `${String(percent)}%`}</span>
   {#if showReset}
     <span class="ureset">
       {#if percent !== null && resetsAt !== null}

@@ -430,18 +430,20 @@ Feature: the browser controls real harness sessions
       """
     And I name the pending plan in turn "discuss browser plan" containing 'BROWSER-PLAN-DISCUSS-731' "discussed browser plan"
     When I choose chat about plan "discussed browser plan" in the browser
-    Then plan "discussed browser plan" has state rejected
+    Then plan "discussed browser plan" has state <discussed state>
     When I send browser prompt to session "primary" as turn "continue after browser plan"
       """
       Reply only with BROWSER_PLAN_DISCUSSION.
       """
     Then turn "continue after browser plan" completes
     And turn "continue after browser plan" has final answer 'BROWSER_PLAN_DISCUSSION'
+    And plan "discussed browser plan" has state <discussed state>
+    And plan "discussed browser plan" has one resolution
 
     Examples:
-      | harness     | model        | account |
-      | codex       | gpt-5.6-luna | no      |
-      | claude_code | haiku        | no      |
+      | harness     | model        | account | discussed state   |
+      | codex       | gpt-5.6-luna | no      | changes_requested |
+      | claude_code | haiku        | no      | rejected          |
 
   Scenario Outline: a browser plan card sends feedback where supported
     # Harness limit: claude_code only. Codex does not accept text feedback for a plan decision.

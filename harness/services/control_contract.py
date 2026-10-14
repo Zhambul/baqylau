@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from harness.models.controls import (
         CloseSession,
         DecidePlan,
+        PlanDecisionResult,
         RenameSession,
         SelectEffort,
         SelectModel,
@@ -62,6 +63,7 @@ class ControlEffects(Protocol):
         self,
         session: Session,
         decide_plan: DecidePlan,
+        plan_decision_result: PlanDecisionResult,
         pending_session_entry: SessionEntry,
     ) -> None:
         """Record a plan decision."""

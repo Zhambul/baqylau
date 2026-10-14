@@ -246,10 +246,11 @@ class _HarnessControlEffects(_HarnessControlExecution):
     ) -> None:
         if (
             isinstance(request, control_models.DecidePlan)
+            and isinstance(outcome, control_models.PlanDecisionResult)
             and outcome.status == control_models.ControlAcknowledgement.ACKNOWLEDGED
             and pending_entry is not None
         ):
-            self._record_plan_decision(request, pending_entry)
+            self._record_plan_decision(request, outcome, pending_entry)
 
     def _apply_message_effect(
         self,
@@ -326,6 +327,7 @@ class _HarnessControlEffects(_HarnessControlExecution):
     def _record_plan_decision(
         self,
         decide_plan: control_models.DecidePlan,
+        plan_decision_result: control_models.PlanDecisionResult,
         pending_session_entry: domain_entries.SessionEntry,
     ) -> None:
         session = self.sessions.find(decide_plan.session_id)
@@ -334,6 +336,7 @@ class _HarnessControlEffects(_HarnessControlExecution):
         self.control_effects.plan_decided(
             session,
             decide_plan,
+            plan_decision_result,
             pending_session_entry,
         )
 

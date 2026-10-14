@@ -568,7 +568,7 @@ body.in-session.fs-on #fsbtn { display: revert; }
    single strip; now they are one. */
 body.in-session #accounts { display: none; }
 /* THE STRIP IS ONE GRID and every row is a `subgrid` of it — the tracks
-   (--acct-tracks, one `max-content` per column, written by renderAccounts) are
+   (--acct-tracks, one `auto` per column, written by AccountUsageStrip.svelte) are
    measured across ALL the rows at once, so a duration's bar sits in the same
    track in each of them no matter how long that row's account name is, whether
    it wears the ⚠ badge, or how many windows it reports. The rows were flex lines before this, each laying out its own
@@ -576,10 +576,15 @@ body.in-session #accounts { display: none; }
    same in every row, and it kept not doing so. Cells name their track
    explicitly (`grid-column`, AccountUsageStrip.svelte), so the alignment does not
    rest on the source order either.
-   `overflow-x: auto` replaces the rows' old `flex-wrap`: a grid row cannot
-   fold, and the strip must not widen the page on a narrow screen. */
+   An `auto` track takes its max-content width when the strip has the space,
+   and shrinks toward its min-content width when it does not. A bar's
+   min-content width is its meter or its reset text, whichever is wider, so in
+   a narrow window each reset text goes under its meter. All the rows of a
+   column share the track, so they wrap together and stay aligned.
+   `overflow-x: auto` is the last fallback: below the min-content width of
+   all the tracks the strip scrolls, and the page does not get wider. */
 #accounts {
-  display: grid; grid-template-columns: var(--acct-tracks, max-content);
+  display: grid; grid-template-columns: var(--acct-tracks, auto);
   justify-content: start; row-gap: 12px; column-gap: 10px; overflow-x: auto;
   padding: 14px max(var(--gx), env(safe-area-inset-right))
            14px max(var(--gx), env(safe-area-inset-left));
@@ -611,12 +616,16 @@ body.in-session #accounts { display: none; }
    let the bars jump left. The track above is what actually sizes the column
    now, which is what makes this floor harmless: it applies equally to every
    row, and where the `ch` estimate falls short of the painted name the
-   max-content track covers the difference (it used to be the only sizer, and a
+   track covers the difference, because the name does
+   not wrap (it used to be the only sizer, and a
    character COUNT is not a width). */
 .acct .aname { color: var(--text-soft); font: 600 11px/1 var(--mono); flex: none;
-  min-width: var(--aname-w, 14ch); }
+  min-width: var(--aname-w, 14ch); white-space: nowrap; }
 .acct .adim { color: var(--dim2); font: 11px/1 var(--mono); }
-.ubar { display: inline-flex; align-items: center; gap: 5px; }
+/* the meter (label, track, percent) is one unit that never breaks; only the
+   reset text can wrap, to a second line under the meter */
+.ubar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 11px; }
+.ubar .umeter { display: inline-flex; align-items: center; gap: 5px; flex: none; }
 /* separate each usage-window GRID COLUMN (5h · 7d · 7d fable) with a hairline
    + extra space so its "resets in …" tail doesn't run into the next label.
    `usep` is assigned from the strip-wide column index, not sibling adjacency:
@@ -657,7 +666,7 @@ body.in-session #accounts { display: none; }
    16ch an hours-and-minutes reset overflowed its column and pushed everything
    after it. The span is rendered
    even when the window has no reset, so the empty column still holds. */
-.ubar .ureset { min-width: 17ch; flex: none; margin-left: 6px; }
+.ubar .ureset { min-width: 17ch; flex: none; }
 /* de-emphasise the "resets in" prefix; the duration keeps the ureset weight */
 .ubar .ureset .rlbl { color: var(--dim); }
 /* a window this account has no snapshot for: keep the box,

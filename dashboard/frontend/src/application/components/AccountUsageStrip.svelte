@@ -38,7 +38,7 @@
     `--aname-w: ${String(nameCharacters)}ch; --acct-tracks: ${new Array(
       tracks.count,
     )
-      .fill('max-content')
+      .fill('auto')
       .join(' ')}`,
   );
   const harnesses = $derived([...new Set(shown.map((row) => row.harness))]);

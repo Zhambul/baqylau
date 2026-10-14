@@ -38,6 +38,7 @@ ControlResult = control_outcomes.ControlResult
 DurableTitleResult = control_outcomes.DurableTitleResult
 InterruptResult = control_outcomes.InterruptResult
 MessageDeliveryResult = control_outcomes.MessageDeliveryResult
+PlanDecisionResult = control_outcomes.PlanDecisionResult
 RewindResult = control_outcomes.RewindResult
 PlanChoice = control_plan_choices.PlanChoice
 PlanChoicesResult = control_plan_choices.PlanChoicesResult
@@ -76,4 +77,5 @@ type ControlOutcome = (
     | CommandResult
     | RewindResult
     | PlanChoicesResult
+    | PlanDecisionResult
 )

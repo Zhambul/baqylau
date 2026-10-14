@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
-MAIN_SCHEMA_VERSION = 44
+MAIN_SCHEMA_VERSION = 45
 AUDIT_SCHEMA_VERSION = 1
 TOOL_COUNTS_REPAIR_VERSION = 15
 FIRST_REPEATED_REPAIR_VERSION = 21
@@ -1002,6 +1002,30 @@ _FEED_SUMMARY_INDEX_MIGRATION = (
 _FEED_ACTIVITY_INDEX_MIGRATION = (
     "CREATE INDEX IF NOT EXISTS index_session_entries_activity ON session_entries(session_id, occurred_at)",
 )
+# Version 45 gives each fact consumer a mark: no scope with its head at or
+# below the mark has a fact after the consumer's cursor. Before, each pass
+# read all scope heads and their cursors to find no pending scope. Now an
+# idle pass reads the mark and the newest head, and a busy pass reads only
+# the heads after the mark. A change that makes an older scope pending again
+# deletes the marks in its own transaction.
+_CONSUMER_MARK_TABLES = (
+    """
+    CREATE TABLE IF NOT EXISTS extension_consumer_marks(
+        consumer TEXT NOT NULL CHECK(consumer IN ('projection', 'observer')),
+        owner TEXT NOT NULL,
+        history_revision TEXT NOT NULL,
+        generation TEXT NOT NULL,
+        scope_kinds TEXT NOT NULL CHECK(json_valid(scope_kinds)),
+        mark_cursor INTEGER NOT NULL CHECK(mark_cursor >= 0),
+        updated_at REAL NOT NULL,
+        PRIMARY KEY(consumer, owner, history_revision, generation)
+    )
+    """,
+    (
+        "CREATE INDEX IF NOT EXISTS index_canonical_scope_heads_cursor "
+        "ON canonical_scope_heads(history_revision, head_cursor)"
+    ),
+)
 MAIN_MIGRATIONS = _repeat_repairs({
     34: _EXTENSION_SHUTDOWN_TABLES,
     37: _EXTENSION_JOB_TABLES,
@@ -1012,6 +1036,7 @@ MAIN_MIGRATIONS = _repeat_repairs({
     42: _SESSION_ENTRY_FACT_ORDER_MIGRATION,
     43: _FEED_SUMMARY_INDEX_MIGRATION,
     44: _FEED_ACTIVITY_INDEX_MIGRATION,
+    45: _CONSUMER_MARK_TABLES,
     5: (
         """
         UPDATE session_data_actors
@@ -1894,7 +1919,7 @@ MAIN_SCHEMA = "".join((
         *_EXTENSION_SOURCE_TABLES, *_EXTENSION_RECORD_TABLES,
         *_EXTENSION_SHUTDOWN_TABLES, *_EXTENSION_JOB_TABLES, *_EXTENSION_OBSERVER_CURSOR_TABLES,
         *_CANONICAL_SCOPE_HEAD_TABLES, _EXTENSION_JOB_STATE_INDEX, *_EXTENSION_PROJECTION_GENERATION_TABLES,
-        *_EXTENSION_HEALTH_TABLES,
+        *_EXTENSION_HEALTH_TABLES, *_CONSUMER_MARK_TABLES,
     )), ";\n",
 ))
 

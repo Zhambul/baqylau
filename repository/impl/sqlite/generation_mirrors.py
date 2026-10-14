@@ -17,6 +17,7 @@ _DELETE_ROWS_SQL = (
     "DELETE FROM extension_candidate_entries WHERE generation=?",
     "DELETE FROM extension_projection_cursors WHERE generation=?",
     "DELETE FROM extension_consumer_floors WHERE generation=?",
+    "DELETE FROM extension_consumer_marks WHERE generation=?",
 )
 _BEHIND_SQL = (
     "SELECT COUNT(*) AS behind FROM extension_projection_cursors AS live "
@@ -61,11 +62,15 @@ def ensure_generation(connection_handle: sqlite3.Connection, owner: str, history
             "UPDATE extension_projection_cursors SET generation=? WHERE owner=? AND generation=?",
             (live, owner, generation_heads.DEFAULT_GENERATION),
         )
+        # The moved cursors can make an older scope pending in either generation.
+        connection_handle.execute(
+            "DELETE FROM extension_consumer_marks WHERE consumer='projection' AND owner=?", (owner,),
+        )
     return live
 
 
 def delete_rows(connection_handle: sqlite3.Connection, generation: str) -> None:
-    """Delete the mirror rows, cursors, and floor of a generation that can never become live."""
+    """Delete the mirror rows, cursors, floor, and marks of a generation that can never become live."""
     for statement in _DELETE_ROWS_SQL:
         connection_handle.execute(statement, (generation,))
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from domain.outcomes import PlanState
 from harness.contract import ControlHandler
 from harness.impl.codex.controls import plandialog
 from harness.impl.codex.controls.controller_values import SESSION_NOT_LIVE_REASON
@@ -106,6 +107,10 @@ def _apply_plan_decision(
     terminal_driver: TerminalDriver,
     window_id: WindowId,
 ) -> control_models.ControlResult:
+    # "No, stay in Plan mode" keeps the plan open for changes. The rollout
+    # translator names the same answer CHANGES_REQUESTED when the next turn
+    # starts in plan mode, so both sources write one resolution.
+    state = PlanState.CHANGES_REQUESTED
     if request.decision == "dismiss":
         plandialog.dismiss(terminal_driver, window_id)
     else:
@@ -116,4 +121,7 @@ def _apply_plan_decision(
                 request.request_id, control_models.ControlAcknowledgement.REJECTED, "unknown plan decision",
             )
         plandialog.decide(terminal_driver, window_id, row.digit, row.label)
-    return control_models.ControlResult(request.request_id, control_models.ControlAcknowledgement.ACKNOWLEDGED)
+        state = PlanState.APPROVED
+    return control_models.PlanDecisionResult(
+        request.request_id, control_models.ControlAcknowledgement.ACKNOWLEDGED, state=state,
+    )

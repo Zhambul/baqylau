@@ -38,8 +38,10 @@ _FACT_SQL = (
 )
 _GENERATION_ROWS_SQL = (
     "SELECT (SELECT COUNT(*) FROM extension_candidate_records WHERE generation=:generation) "
-    "+ (SELECT COUNT(*) FROM extension_projection_cursors WHERE generation=:generation) AS kept"
+    "+ (SELECT COUNT(*) FROM extension_projection_cursors WHERE generation=:generation) "
+    "+ (SELECT COUNT(*) FROM extension_consumer_marks WHERE generation=:generation) AS kept"
 )
+_OWNER_MARKS_SQL = "SELECT COUNT(*) AS marks FROM extension_consumer_marks WHERE owner=?"
 
 
 def test_switch_projects_a_scope_born_after_it(main: repository_dependencies.SqliteDatabase) -> None:
@@ -59,18 +61,35 @@ def test_switch_projects_a_scope_born_after_it(main: repository_dependencies.Sql
     _fact(main, NEW_SESSION)
     projections.ensure_floor(OWNER, HISTORY, candidate)
 
-    pending = projections.pending_scopes(PendingScopeQuery(
-        owner=OWNER, scope_kinds=frozenset(("session",)), history_revision=HISTORY, generation=candidate, limit=10,
-    ))
-    assert pending == (_scope(NEW_SESSION),)
+    assert _pending(projections, candidate) == (_scope(NEW_SESSION),)
+
+
+def test_first_switch_deletes_the_owner_marks(main: repository_dependencies.SqliteDatabase) -> None:
+    """The first switch moves the default cursors to a named generation, so no mark of the owner stays."""
+    projections = SqliteExtensionProjectionRepository(main)
+    generations = SqliteProjectionGenerationRepository(main)
+    old = _fact(main, OLD_SESSION)
+    projections.apply_projection(_commit(HISTORY, old, repository_dependencies.SessionDataChanges()))
+    assert _pending(projections, HISTORY) == ()
+    candidate = generations.create(OWNER, HISTORY).generation
+    projections.apply_projection(_commit(candidate, old, repository_dependencies.SessionDataChanges()))
+    generations.settle(candidate, GenerationState.READY)
+
+    generations.switch(candidate)
+
+    with main.read() as connection:
+        assert connection.execute(_OWNER_MARKS_SQL, (OWNER,)).fetchone()["marks"] == 0
 
 
 def test_failed_generation_releases_its_rows(main: repository_dependencies.SqliteDatabase) -> None:
-    """A failed generation can never become live or build again, so its mirror rows and cursors go."""
+    """A failed generation can never become live or build again, so its mirror rows, cursors, and marks go."""
     projections = SqliteExtensionProjectionRepository(main)
     generations = SqliteProjectionGenerationRepository(main)
     candidate = generations.create(OWNER, HISTORY).generation
-    projections.apply_projection(_commit(candidate, 1, repository_dependencies.SessionDataChanges(records=(NOTE,))))
+    projections.apply_projection(_commit(
+        candidate, _fact(main, OLD_SESSION), repository_dependencies.SessionDataChanges(records=(NOTE,)),
+    ))
+    assert _pending(projections, candidate) == ()
 
     generations.settle(candidate, GenerationState.FAILED, diagnostic='{"code":"x","message":"projector raised"}')
 
@@ -82,6 +101,12 @@ def test_failed_generation_releases_its_rows(main: repository_dependencies.Sqlit
         generations.switch(candidate)
     with main.read() as connection:
         assert connection.execute(_GENERATION_ROWS_SQL, {"generation": candidate}).fetchone()["kept"] == 0
+
+
+def _pending(projections: SqliteExtensionProjectionRepository, generation: str) -> tuple[scopes.ExtensionScope, ...]:
+    return projections.pending_scopes(PendingScopeQuery(
+        owner=OWNER, scope_kinds=frozenset(("session",)), history_revision=HISTORY, generation=generation, limit=10,
+    ))
 
 
 def _fact(main: repository_dependencies.SqliteDatabase, session_id: str) -> int:

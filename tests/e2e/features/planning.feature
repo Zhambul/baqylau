@@ -190,18 +190,21 @@ Feature: planning tools update the session goal and tasks
     When I dismiss plan "dismissed plan" as control "dismiss plan"
     Then control "dismiss plan" response is accepted
     And control "dismiss plan" outcome is acknowledged
-    And plan "dismissed plan" has state rejected
+    # Claude rejects the plan. Codex stays in plan mode and waits for changes.
+    And plan "dismissed plan" has state <dismissed state>
     When I send prompt to session "primary" as turn "continue after dismiss"
       """
       Do not use tools. Reply only with the word continued.
       """
     Then turn "continue after dismiss" completes
     And turn "continue after dismiss" has final answer 'continued'
+    And plan "dismissed plan" has state <dismissed state>
+    And plan "dismissed plan" has one resolution
 
     Examples:
-      | harness     | model        |
-      | codex       | gpt-5.6-luna |
-      | claude_code | haiku        |
+      | harness     | model        | dismissed state   |
+      | codex       | gpt-5.6-luna | changes_requested |
+      | claude_code | haiku        | rejected          |
 
   Scenario Outline: plan feedback records the requested change
     # Harness limit: claude_code only. Codex does not accept text feedback for a plan decision.

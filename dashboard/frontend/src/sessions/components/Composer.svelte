@@ -206,14 +206,22 @@
     remoteSequence = pending.sequence;
   }
 
-  function outcomeFailure(outcome: ControlOutcome): string | null {
+  function rejection(outcome: ControlOutcome): string | null {
     if (outcome.kind === 'message-delivery') return null;
-    if (outcome.status === 'acknowledged') return null;
+    if (outcome.status !== 'rejected') return null;
     if (outcome.reason !== null && outcome.reason.length > 0)
       return outcome.reason;
-    return outcome.status === 'indeterminate'
-      ? 'the session did not confirm the message'
-      : 'the session rejected the message';
+    return 'the session rejected the message';
+  }
+
+  function unconfirmed(outcome: ControlOutcome): string | null {
+    if (outcome.kind === 'message-delivery') return null;
+    if (outcome.status !== 'indeterminate') return null;
+    const notice =
+      'the session did not confirm the message — check the terminal before you send it again';
+    return outcome.reason !== null && outcome.reason.length > 0
+      ? `${notice} (${outcome.reason})`
+      : notice;
   }
 
   async function submit(): Promise<void> {
@@ -252,13 +260,17 @@
         attachments,
         false,
       );
-      const rejected = outcomeFailure(outcome);
+      const rejected = rejection(outcome);
       if (rejected !== null) {
         view.settlePendingPrompt(requestId, 'dropped', outcome.status);
         failure = rejected;
         dispatchDraft(text);
         return;
       }
+      // The harness can have the text already. The prompt stays in the feed,
+      // where the delivered message settles it, and the composer does not
+      // give the text back for a second send.
+      failure = unconfirmed(outcome);
       if (outcome.kind === 'message-delivery' && outcome.status === 'queued') {
         view.settlePendingPrompt(requestId, 'dropped', 'queued');
         view.queuePendingPrompt(requestId, text);

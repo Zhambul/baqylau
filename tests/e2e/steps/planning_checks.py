@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from pytest_bdd import parsers, then
 
 from api.controls.models.control_outcome_response import PlanChoicesResultResponse
+from api.sessiondata.models.entry import PlanResolvedBodyResponse
 from tests.e2e.testkit import plan_choices, planning_contexts, references as refs
 from tests.e2e.testkit.planning import PlanAnswerExpectation, plan_state, wait_for_plan_answer
 
@@ -54,6 +55,18 @@ def plan_has_state(
         lambda snapshot: True if plan_state(snapshot, reference).state == state else None,
         timeout=wait_policy.feed,
     )
+
+
+@then(parsers.parse('plan "{name}" has one resolution'))
+def plan_has_one_resolution(client: BaqylauClient, plans: refs.Plans, name: str) -> None:
+    """Check that the dashboard and the harness wrote the same resolution once."""
+    reference = plans.get(name)
+    resolutions = [
+        entry.body
+        for entry in client.sessions.snapshot(reference.session).entries
+        if isinstance(entry.body, PlanResolvedBodyResponse) and entry.body.attention_id == reference.attention_id
+    ]
+    assert len(resolutions) == 1, resolutions
 
 
 @then(parsers.parse("plan \"{name}\" has feedback '{feedback}'"))

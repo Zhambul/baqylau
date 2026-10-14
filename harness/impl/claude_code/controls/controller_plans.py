@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from domain.outcomes import PlanState
 from harness.contract import ControlHandler
 from harness.impl.claude_code.controls import plandialog
 from harness.impl.claude_code.controls.plan_models import Option, PlanError
@@ -103,36 +104,39 @@ def _decide_plan_result(
     window_id: WindowId,
 ) -> control_models.ControlResult:
     try:
-        applied = _apply_plan_decision(request, terminal_driver, window_id)
+        state = _apply_plan_decision(request, terminal_driver, window_id)
     except PlanError as error:
         return control_models.ControlResult(
             request.request_id,
             control_models.ControlAcknowledgement.INDETERMINATE,
             str(error),
         )
-    if not applied:
+    if state is None:
         return control_models.ControlResult(
             request.request_id,
             control_models.ControlAcknowledgement.REJECTED,
             "unknown plan decision",
         )
-    return control_models.ControlResult(request.request_id, control_models.ControlAcknowledgement.ACKNOWLEDGED)
+    return control_models.PlanDecisionResult(
+        request.request_id, control_models.ControlAcknowledgement.ACKNOWLEDGED, state=state,
+    )
 
 
 def _apply_plan_decision(
     request: control_models.DecidePlan,
     terminal_driver: TerminalDriver,
     window_id: WindowId,
-) -> bool:
+) -> PlanState | None:
     if request.feedback is not None:
         plandialog.feedback(terminal_driver, window_id, request.feedback)
-        return True
+        return PlanState.CHANGES_REQUESTED
     if request.decision == "dismiss":
+        # Escape rejects the plan, and the transcript records it so.
         plandialog.dismiss(terminal_driver, window_id)
-        return True
+        return PlanState.REJECTED
     rows = plandialog.options(terminal_driver, window_id)
     row = next((row for row in rows if row.digit == request.decision), None)
     if row is None:
-        return False
+        return None
     plandialog.decide(terminal_driver, window_id, row.digit, row.label)
-    return True
+    return PlanState.APPROVED

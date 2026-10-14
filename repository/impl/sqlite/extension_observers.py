@@ -72,10 +72,7 @@ class SqliteExtensionObserverRepository:
             The pending scopes, oldest head first.
 
         """
-        with self.database.read() as connection_handle:
-            return scope_heads.pending_scopes(
-                connection_handle, scope_heads.ConsumerCursorTable.OBSERVER, pending_scope_query,
-            )
+        return scope_heads.read_pending(self.database, scope_heads.ConsumerCursorTable.OBSERVER, pending_scope_query)
 
     def accept(self, observer_acceptance: ObserverAcceptance) -> ExtensionJob:
         """Store one observer job and advance its cursor in one transaction.

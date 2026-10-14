@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from domain.ids import RequestId
+from domain.outcomes import PlanState
 from harness.models.control_enums import ConfirmationOutcome, ControlAcknowledgement, MessageDeliveryStatus
 
 
@@ -29,6 +30,18 @@ class InterruptResult(ControlResult):
 
     restored_text: str = ""
     corroborated: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlanDecisionResult(ControlResult):
+    """Represent a plan decision that the harness applied.
+
+    The harness names the state, because one gesture can mean different
+    states. In one harness "keep planning" rejects the plan. In another, the
+    model goes on with the same plan and asks for changes.
+    """
+
+    state: PlanState
 
 
 @dataclass(frozen=True)

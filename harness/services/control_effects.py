@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from domain import entries, ids, outcomes, work_state
+from domain import entries, ids, work_state
 from harness.models.control_observations import (
     EffortSelectionObservation,
     MessageQueueObservation,
@@ -17,6 +17,7 @@ from harness.models.control_observations import (
 from harness.models.controls import (
     CloseSession,
     DecidePlan,
+    PlanDecisionResult,
     RenameSession,
     SelectEffort,
     SelectModel,
@@ -90,9 +91,10 @@ class ControlEffectRecorder(control_contract.ControlEffects):
         self,
         session: Session,
         decide_plan: DecidePlan,
+        plan_decision_result: PlanDecisionResult,
         pending_session_entry: entries.SessionEntry,
     ) -> None:
-        """Return the plan decided.
+        """Record the plan state that the harness applied.
 
         Raises:
             ValueError: If an input value is not valid.
@@ -101,11 +103,6 @@ class ControlEffectRecorder(control_contract.ControlEffects):
         if session.plugin is None:
             message = f"session has no attached harness plugin: {session.session_id}"
             raise ValueError(message)
-        state = outcomes.PlanState.CHANGES_REQUESTED
-        if decide_plan.feedback is None:
-            state = outcomes.PlanState.APPROVED
-        if decide_plan.decision == "dismiss":
-            state = outcomes.PlanState.REJECTED
         observed_at = time.time()
         identity_parts = (
             str(session.plugin.harness_info.name),
@@ -130,7 +127,7 @@ class ControlEffectRecorder(control_contract.ControlEffects):
                     payload=encode_document(
                         PlanDecisionObservation(
                             attention_id=decide_plan.attention_id,
-                            state=state,
+                            state=plan_decision_result.state,
                             feedback=decide_plan.feedback,
                             edited=False,
                             turn_id=pending_session_entry.turn_id,
