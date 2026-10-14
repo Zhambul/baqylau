@@ -221,19 +221,22 @@ class _TerminalSessionWindows(_TerminalAdapterState, SessionTerminalState):
             process_name,
         )
 
-    def live_sessions(self, session_ids: Iterable[SessionId]) -> frozenset[SessionId]:
-        """Return the live sessions.
+    def live_sessions(self) -> frozenset[SessionId]:
+        """Return every session whose window is still on screen.
 
-        The subset whose window is still on screen — `window_for_session`
-                for many sessions, paying for ONE window listing instead of one per
-                session. Listing the windows costs a subprocess in the real plugins,
-                and the session-list route asks about every visible session at once.
+        This is `window_for_session` for all sessions, with ONE window listing
+        instead of one for each session. Listing the windows costs a subprocess
+        in the real plugins. The session tag of each window names a candidate,
+        so the read looks up only the sessions that have a window, and not each
+        stored session.
 
         Returns:
             Live sessions.
 
         """
-        return self._sessions_on_screen(session_ids, self._plugin.metadata.windows())
+        windows = self._plugin.metadata.windows()
+        owners = {window.tags.get(terminal_values.SESSION_WINDOW_TAG) for window in windows}
+        return self._sessions_on_screen((SessionId(owner) for owner in owners if owner), windows)
 
     def current_window(self) -> WindowId | None:
         """Return the current window.

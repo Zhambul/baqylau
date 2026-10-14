@@ -68,6 +68,29 @@ def clear(
         )
 
 
+def command_refusal(
+    composer_control_driver: ComposerControlDriver, window_id: WindowId, action: str,
+) -> str | None:
+    """Return why a control must not type its command into the composer now.
+
+    A control types its command into the composer and presses Enter. In a
+    dialog, Enter selects a row. A draft would join the command, and the
+    screen does not give the exact draft back: Codex wraps long rows, and it
+    shows a large paste as one placeholder. So a control does not clear the
+    draft and put it back. It types only into an empty composer.
+
+    Returns:
+        The reason, or None when the composer is visible and empty.
+
+    """
+    screen = composer_control_driver.read_text(window_id)
+    if not composer_state.visible(screen):
+        return f"the Codex composer is not visible, so {action}"
+    if not composer_state.empty(screen):
+        return f"the Codex composer has a draft, so {action}. Send or clear the draft, then try again"
+    return None
+
+
 def _clear_line(
     composer_control_driver: ComposerControlDriver,
     window_id: WindowId,

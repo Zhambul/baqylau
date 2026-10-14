@@ -24,12 +24,15 @@ from harness.services import (
 
 if TYPE_CHECKING:
     from domain.ids import WindowId
+    from harness.models import session as session_models
 
 ControlServiceDependencies = control_dependencies.ControlServiceDependencies
 ControlAudit = control_types.ControlAudit
 AutomaticSessionNaming = control_types.AutomaticSessionNaming
 SessionRenaming = control_types.SessionRenaming
 SessionFinder = control_types.SessionFinder
+
+PLAN_NOT_PENDING_REASON = "the plan is not pending"
 
 
 # Every control gesture's OUTCOME, recorded at the one dispatch point every
@@ -145,6 +148,27 @@ class _HarnessControlExecution(_HarnessControlState):
                 control_models.ControlAcknowledgement.REJECTED,
                 "unsupported control",
             )
+        if (
+            isinstance(request, control_models.AutoNameSession)
+            and not plugin.harness_info.supports_native_automatic_renaming
+        ):
+            return self._automatic_namer.requested_name(
+                session,
+                request.request_id,
+                lambda title: self._apply_generated_title(request, session, title),
+            )
+        context = self._control_context(request, session, lead_active=lead_active)
+        if isinstance(request, control_models.RenameSession):
+            return self._session_renamer.rename(plugin.controller, request, context)
+        return self._harness_outcome(plugin.controller, request, context)
+
+    def _control_context(
+        self,
+        request: control_models.ControlRequest,
+        session: session_models.Session,
+        *,
+        lead_active: bool | None = None,
+    ) -> control_models.ControlContext:
         # The read model, not a fold: what the session's state IS was decided
         # when the facts arrived, and a gesture asking again would be asking a
         # second time in a second way.
@@ -155,7 +179,7 @@ class _HarnessControlExecution(_HarnessControlState):
                 (actor for actor in session_record.actors if actor.actor_id == session_record.session.lead_actor_id),
                 None,
             )
-        context = control_models.ControlContext(
+        return control_models.ControlContext(
             session=session,
             terminal=self._plugin,
             terminal_window_id=self._terminal.window_for_session(request.session_id),
@@ -165,18 +189,6 @@ class _HarnessControlExecution(_HarnessControlState):
             ),
             pending_attention=self._pending_attention(request),
         )
-        if (
-            isinstance(request, control_models.AutoNameSession)
-            and not plugin.harness_info.supports_native_automatic_renaming
-        ):
-            return self._automatic_namer.requested_name(
-                session,
-                request.request_id,
-                lambda title: self._apply_generated_title(request, context, title),
-            )
-        if isinstance(request, control_models.RenameSession):
-            return self._session_renamer.rename(plugin.controller, request, context)
-        return self._harness_outcome(plugin.controller, request, context)
 
     def _harness_outcome(
         self,
@@ -201,15 +213,25 @@ class _HarnessControlExecution(_HarnessControlState):
                 control_models.ControlAcknowledgement.ACKNOWLEDGED,
                 "terminal window is already closed",
             )
+        if isinstance(request, control_models.DecidePlan) and not isinstance(
+            context.pending_attention, event_work.PlanProposed,
+        ):
+            # A plan handler answers the plan dialog that is on the screen. When
+            # the named plan is not pending (a stale plan card, or an SDK call),
+            # that dialog can show a newer plan that the person did not read.
+            return control_models.ControlResult(
+                request.request_id,
+                control_models.ControlAcknowledgement.REJECTED,
+                PLAN_NOT_PENDING_REASON,
+            )
         return controller.execute(request, context)
 
     def _apply_generated_title(
         self,
         auto_name_session: control_models.AutoNameSession,
-        control_context: control_models.ControlContext,
+        session: session_models.Session,
         title: str,
     ) -> control_models.ControlResult:
-        session = control_context.session
         plugin = session.plugin
         if plugin is None or plugin.controller is None:
             return control_models.ControlResult(
@@ -222,16 +244,20 @@ class _HarnessControlExecution(_HarnessControlState):
             auto_name_session.request_id,
             title,
         )
-        outcome = self._session_renamer.rename(
-            plugin.controller,
-            rename,
-            control_context,
-        )
-        if (
-            isinstance(outcome, control_models.DurableTitleResult)
-            and outcome.status == control_models.ControlAcknowledgement.ACKNOWLEDGED
-        ):
-            self.control_effects.session_renamed(session, rename)
+        # Only the rename is a terminal operation of this gesture (`_dispatch`).
+        # It reads the terminal in the gate, because the window can change
+        # while the model runs.
+        with self._control_gate.enter(auto_name_session.session_id):
+            outcome = self._session_renamer.rename(
+                plugin.controller,
+                rename,
+                self._control_context(rename, session),
+            )
+            if (
+                isinstance(outcome, control_models.DurableTitleResult)
+                and outcome.status == control_models.ControlAcknowledgement.ACKNOWLEDGED
+            ):
+                self.control_effects.session_renamed(session, rename)
         return outcome
 
 
@@ -345,8 +371,29 @@ class _HarnessControlDispatch(_HarnessControlEffects):
     """Dispatch one control and write its audit."""
 
     def _dispatch(self, request: control_models.ControlRequest) -> control_models.ControlOutcome:
+        if self._makes_title(request):
+            # The small model can take 30 s for each provider attempt, and it
+            # does not use the terminal. The gesture enters the gate only for
+            # its rename (`_apply_generated_title`), so that a Stop or a Send
+            # of the session does not wait for the model.
+            return self._audited(request)
         with self._control_gate.enter(request.session_id):
             return self._audited(request)
+
+    def _makes_title(self, request: control_models.ControlRequest) -> bool:
+        """Return True when this service, not the harness, makes the title of an automatic name.
+
+        `_execute` uses the same rule to give the request to the namer.
+
+        Returns:
+            True for an automatic name that the small model makes.
+
+        """
+        if not isinstance(request, control_models.AutoNameSession):
+            return False
+        session = self.sessions.find(request.session_id)
+        plugin = None if session is None else session.plugin
+        return plugin is not None and not plugin.harness_info.supports_native_automatic_renaming
 
     def _audited(
         self,

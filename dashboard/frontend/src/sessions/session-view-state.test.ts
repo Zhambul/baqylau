@@ -28,10 +28,14 @@ vi.mock('../api/session-application', () => ({
   readSessionApplication: vi.fn(),
 }));
 vi.mock('../api/session-data', () => ({ readSession: vi.fn() }));
+vi.mock('../api/browser-telemetry', () => ({
+  recordOptimisticAction: vi.fn(() => Promise.resolve()),
+  recordClientFailure: vi.fn(() => Promise.resolve()),
+}));
 
 const FEED_BOUND = 3000;
 
-function wireApplication(queue: unknown): string {
+function wireApplication(queue: unknown, dialogDraft: unknown = null): string {
   return JSON.stringify({
     preferences: {
       view_mode: 'default',
@@ -40,7 +44,7 @@ function wireApplication(queue: unknown): string {
       goal_hidden: false,
     },
     composer: { draft: null, queue },
-    dialog: { draft: null },
+    dialog: { draft: dialogDraft },
     terminal: { window_id: '1', input_state: null },
     errors: [],
   });
@@ -76,18 +80,41 @@ function jobRow(cursor: number) {
   };
 }
 
-function prompt(cursor: number, text: string): Entry {
-  const wire = wireEntry(cursor);
-  return translateEntry({
-    ...wire,
+function wirePrompt(cursor: number, text: string) {
+  return {
+    ...wireEntry(cursor),
     body: {
       message_id: `message-${String(cursor)}`,
-      role: 'user',
-      phase: 'prompt',
-      content: { text, media_type: 'text/plain' },
+      role: 'user' as const,
+      phase: 'prompt' as const,
+      content: { text, media_type: 'text/plain' as const },
       recipient_actor_id: null,
       reply_to: null,
     },
+  };
+}
+
+function prompt(cursor: number, text: string): Entry {
+  return translateEntry(wirePrompt(cursor, text));
+}
+
+function liveRows(rows: readonly unknown[], cursor = 50): MessageEvent {
+  return new MessageEvent('sessionData', {
+    data: JSON.stringify({ session: null, actors: [], entries: rows }),
+    lastEventId: String(cursor),
+  });
+}
+
+function queueFrame(...requestIds: readonly string[]): MessageEvent {
+  return new MessageEvent('application', {
+    data: wireApplication(
+      requestIds.length === 0
+        ? null
+        : {
+            items: requestIds.map((id) => ({ request_id: id, text: 'fix it' })),
+            origin: 'harness',
+          },
+    ),
   });
 }
 
@@ -102,16 +129,16 @@ function sessionFrame(state: 'running' | 'finished'): MessageEvent {
   });
 }
 
-function sessionView(): SessionViewState {
+function sessionView(actor?: string): SessionViewState {
   return new SessionViewState(
     sessionId('session-one'),
-    undefined,
+    actor === undefined ? undefined : actorId(actor),
     new AppState('#/'),
   );
 }
 
-/** Initialize a view and return its open stream. */
-async function connectedView(): Promise<[SessionViewState, FakeEventSource]> {
+/** Replace the browser EventSource, and return each source that the code opens. */
+function openedSources(): FakeEventSource[] {
   const opened: FakeEventSource[] = [];
   class OpenedSource extends FakeEventSource {
     constructor(url: string) {
@@ -120,6 +147,16 @@ async function connectedView(): Promise<[SessionViewState, FakeEventSource]> {
     }
   }
   vi.stubGlobal('EventSource', OpenedSource);
+  return opened;
+}
+
+function streamPosition(source: FakeEventSource | undefined): URLSearchParams {
+  return new URL(source?.url ?? '', 'http://localhost').searchParams;
+}
+
+/** Initialize a view and return its open stream. */
+async function connectedView(): Promise<[SessionViewState, FakeEventSource]> {
+  const opened = openedSources();
   const view = sessionView();
   await view.initialize(new AbortController().signal);
   const source = opened.at(-1);
@@ -145,6 +182,7 @@ describe('session view state', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.resetAllMocks();
   });
@@ -196,6 +234,105 @@ describe('session view state', () => {
 
     expect(view.entries.length).toBeGreaterThan(0);
     expect(view.oldestCursor).not.toBeNull();
+  });
+
+  it('stops reading older pages when the view ends', async () => {
+    const view = sessionView('actor-child');
+    view.oldestCursor = 20_000;
+    vi.mocked(readEntryPage).mockImplementation((_session, request) => {
+      // The person leaves the view of the agent after the first page.
+      view.destroy();
+      const before = request.before ?? 0;
+      // Only rows of the lead: the rows of the agent are far older.
+      return Promise.resolve({
+        items: [...entries(before - 1, request.limit)].reverse(),
+        oldestCursor: before - request.limit,
+        hasMore: before - request.limit > 0,
+      });
+    });
+
+    await view.loadOlder();
+
+    expect(readEntryPage).toHaveBeenCalledOnce();
+    expect(vi.mocked(readEntryPage).mock.calls[0]?.[1].signal?.aborted).toBe(
+      true,
+    );
+  });
+
+  it('starts the stream after the highest row that the feed of one agent read', async () => {
+    vi.mocked(readSession).mockResolvedValue(
+      translateSessionSnapshot({
+        ...wireSnapshot(),
+        cursor: 500,
+        actors: [
+          wireActor(),
+          {
+            ...wireActor('session-one', 'actor-child'),
+            role: 'child',
+            parent_actor_id: 'actor-lead',
+          },
+        ],
+      }),
+    );
+    // The newest page: one old row of the agent, then 39 rows of the lead.
+    vi.mocked(readEntryPage).mockResolvedValue({
+      items: [
+        translateEntry(wireEntry(10, 'actor-child')),
+        ...[...entries(138, 39)].reverse(),
+      ],
+      oldestCursor: 10,
+      hasMore: false,
+    });
+    const opened = openedSources();
+    const view = sessionView('actor-child');
+    await view.initialize(new AbortController().signal);
+    const first = opened.at(-1);
+    expect(streamPosition(first).get('after_entry')).toBe('138');
+
+    // A live row of the lead, then a drop: the view connects again.
+    vi.useFakeTimers();
+    first?.dispatchEvent(liveRows([wireEntry(140)], 510));
+    first?.onerror?.();
+    vi.advanceTimersByTime(4_000);
+
+    expect(opened).toHaveLength(2);
+    expect(streamPosition(opened.at(-1)).get('after_cursor')).toBe('510');
+    expect(streamPosition(opened.at(-1)).get('after_entry')).toBe('140');
+  });
+
+  it('keeps a running job when live rows push its start row out of the feed', async () => {
+    vi.mocked(readSession).mockResolvedValue(
+      translateSessionSnapshot({
+        ...wireSnapshot(),
+        cursor: 3_099,
+        actors: [
+          {
+            ...wireActor(),
+            background: {
+              running_shell_ids: ['shell-job'],
+              monitor_count: 0,
+              background_job_count: 1,
+            },
+          },
+        ],
+      }),
+    );
+    // The job starts at row 100, and 2,999 rows come after it: the feed is full.
+    vi.mocked(readEntryPage).mockResolvedValue({
+      items: [
+        translateEntry(jobRow(100)),
+        ...[...entries(3_099, FEED_BOUND - 1)].reverse(),
+      ],
+      oldestCursor: 100,
+      hasMore: true,
+    });
+    const [view, source] = await connectedView();
+
+    source.dispatchEvent(liveRows([jobRow(3_100)], 3_100));
+
+    expect(view.entries.map((entry) => entry.cursor)).not.toContain(100);
+    expect(view.jobs.map((job) => job.shellId)).toEqual(['shell-job']);
+    expect(view.jobs[0]?.output).toContain('line 3100');
   });
 
   it('reads the start row of a running job that the first page does not have', async () => {
@@ -277,6 +414,68 @@ describe('session view state', () => {
     );
 
     expect(view.queuedPromptTexts).toEqual(['queued in the terminal']);
+  });
+
+  it('stops showing a queued prompt when the server queue gives it back', async () => {
+    const [view, source] = await connectedView();
+    view.queuePendingPrompt(requestId('request-one'), 'fix it');
+    source.dispatchEvent(queueFrame('request-one'));
+    expect(view.queuedPromptTexts).toEqual(['fix it']);
+
+    // The harness gives the queued text back to its input, or it ends.
+    source.dispatchEvent(queueFrame());
+
+    expect(view.queuedPromptTexts).toEqual([]);
+  });
+
+  it('does not show a queued prompt that the server queue had before the send result', async () => {
+    const [view, source] = await connectedView();
+    source.dispatchEvent(queueFrame('request-one'));
+    source.dispatchEvent(queueFrame());
+
+    view.queuePendingPrompt(requestId('request-one'), 'fix it');
+
+    expect(view.queuedPromptTexts).toEqual([]);
+  });
+
+  it('keeps the question draft that the session stream sends', async () => {
+    const [view, source] = await connectedView();
+    source.dispatchEvent(
+      new MessageEvent('application', {
+        data: wireApplication(null, {
+          attention_id: 'attention-one',
+          answers: [{ selected: ['SQLite'], other: '' }],
+          origin: view.clientId,
+        }),
+      }),
+    );
+
+    expect(view.application?.dialog.draft?.answers).toEqual([
+      { selected: ['SQLite'], other: '' },
+    ]);
+  });
+
+  it('settles each older pending prompt when a newer prompt is delivered', async () => {
+    const [view, source] = await connectedView();
+    // The session did not confirm the first send, and the harness lost it.
+    view.showPendingPrompt(requestId('request-one'), 'run the tests');
+    view.showPendingPrompt(requestId('request-two'), 'check the logs');
+
+    source.dispatchEvent(liveRows([wirePrompt(50, 'check the logs')]));
+
+    expect(view.pendingPrompts).toEqual([]);
+  });
+
+  it('settles only the oldest of two equal pending prompts for one delivery', async () => {
+    const [view, source] = await connectedView();
+    view.showPendingPrompt(requestId('request-one'), 'yes');
+    view.showPendingPrompt(requestId('request-two'), 'yes');
+
+    source.dispatchEvent(liveRows([wirePrompt(50, 'yes')]));
+
+    expect(view.pendingPrompts.map((pending) => pending.requestId)).toEqual([
+      requestId('request-two'),
+    ]);
   });
 
   it('removes one of two equal queued prompts for each live delivery', async () => {

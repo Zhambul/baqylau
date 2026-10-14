@@ -21,6 +21,8 @@ PICKER_WINDOW = WindowId("window")
 WORKING = "\u2022 Working (3s \u2022 esc to interrupt)"
 DONE = "\u2022 Done."
 COMPOSER_WIDTH = 60
+# Codex shows a paste of more characters than this as one placeholder.
+LARGE_PASTE_CHARACTERS = 1000
 
 
 class CodexScreen:
@@ -112,14 +114,17 @@ def wrapped_composer(draft: str) -> str:
 
 
 def insert_wrapped(terminal: FakeTerminal, request: input_models.TextInsertRequest) -> input_models.TextInsertResponse:
-    """Paste text and show it on wrapped composer rows.
+    """Paste text and show it on wrapped composer rows, or as one placeholder when it is large.
 
     Returns:
         The fake terminal response.
 
     """
     terminal.inserted.append((request.window_id, request.text, request.mode))
-    terminal.screen_text = wrapped_composer(request.text)
+    shown = request.text
+    if len(shown) > LARGE_PASTE_CHARACTERS:
+        shown = f"[Pasted Content {len(shown)} chars]"
+    terminal.screen_text = wrapped_composer(shown)
     return input_models.TextInsertResponse(succeeded=True)
 
 

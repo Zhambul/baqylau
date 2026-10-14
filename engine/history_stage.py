@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from baqylau_extension_api.models import canonical, documents
 
 from core.work_queue import WorkKind
-from engine import history_pages
+from engine import history_pages, stage_continuation
 from engine.react import fold
 from repository.contract.history_reprocessing import (
     HistoryComparison,
@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from repository.contract.folded_session import FoldedSession
 
 DEFAULT_HISTORY = "default"
-CONTINUATION_SECONDS = 0.01
 CONTINUATION_KEY = "history replay continuation"
 REPLAY_FAILED_CODE = "host.replay_failed"
 REPLAY_FAILED_MESSAGE = "A replayed input could not be interpreted, so the candidate history is incomplete."
@@ -49,9 +48,7 @@ def reprocess(engine_worker: EngineWorker, sources: ExtensionProcessingBatch | N
     work = replay.build_pending()
     for candidate in histories.candidates.in_state(ReprocessingState.SWITCHING):
         replay.switch(candidate)
-    engine_worker.work_queue.set_deadline(
-        WorkKind.CANONICAL, CONTINUATION_SECONDS if work else None, CONTINUATION_KEY,
-    )
+    stage_continuation.continue_stage(engine_worker.work_queue, WorkKind.CANONICAL, CONTINUATION_KEY, worked=work > 0)
 
 
 class HistoryReplay:

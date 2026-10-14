@@ -22,6 +22,10 @@ if TYPE_CHECKING:
 
 DIALOG_OPEN_REASON = "a Codex dialog waits for an answer, so the message was not sent"
 SCREEN_UNREADABLE_REASON = "the Codex screen is not readable, so the message was not sent"
+BUSY_COMMAND_REASON = (
+    "Codex does not queue a slash command while it works, so the command was not sent. "
+    "Send it again when the turn ends"
+)
 
 
 @dataclass(frozen=True)
@@ -44,13 +48,15 @@ def queue_active_message(
     A dialog can wait in the open turn, for example a command approval or a
     question. Enter then selects a row of the dialog, so the message goes only
     to a visible composer. The browser composer shows the terminal draft, so
-    the message replaces the draft, as an idle send does.
+    the message replaces the draft, as an idle send does. Codex does not queue
+    a slash command: it runs it at once or refuses it, and it writes no prompt
+    record. So a queue fact for it stays for ever, and the control refuses it.
 
     Returns:
         A queued delivery result on success, or a rejected control result.
 
     """
-    refusal = _queue_refusal(control_context)
+    refusal = BUSY_COMMAND_REASON if _slash_command(request) else _queue_refusal(control_context)
     if refusal is not None:
         return control_models.ControlResult(
             request.request_id, control_models.ControlAcknowledgement.REJECTED, refusal,
@@ -61,6 +67,10 @@ def queue_active_message(
             submission.request_id, control_models.ControlAcknowledgement.REJECTED, submission.reason,
         )
     return control_models.MessageDeliveryResult(submission.request_id, control_models.MessageDeliveryStatus.QUEUED)
+
+
+def _slash_command(request: control_models.SendText) -> bool:
+    return not request.attachments and request.text.strip().startswith("/")
 
 
 def _queue_refusal(control_context: control_models.ControlContext) -> str | None:

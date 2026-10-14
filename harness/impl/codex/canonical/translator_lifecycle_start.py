@@ -924,21 +924,26 @@ class _CodexSessionTranslator(_CodexSourceTranslator):
         """End a turn that lost its end record.
 
         Codex runs one turn at a time in a file. So a new turn start ends a
-        turn that is still open, for example when Codex stopped in it.
+        turn that is still open, for example when Codex stopped in it. A
+        restart clears translator memory, so for a source that this translator
+        did not read from its start, the open turn and the open plan are only
+        in the file. The first turn start builds them again from the file.
 
         Returns:
             The abort facts of the lost turn, or no events.
 
         """
-        lost_turn_id = self._active_turns.get(source.source_key)
-        if lost_turn_id is None and source.source_key not in self._turn_sources:
-            # A restart cleared translator memory, so the open turn is only in the file.
-            open_turn = translator_open_turn.open_turn_before(source.source_key, source.raw_event.source_position)
-            if open_turn is not None:
-                lost_turn_id = open_turn.turn
-                for call in open_turn.calls:
-                    self._call_records.setdefault((source.source_key, call.call_id), call)
-        self._turn_sources.add(source.source_key)
+        source_key = source.source_key
+        if source_key not in self._turn_sources:
+            self._turn_sources.add(source_key)
+            open_work = translator_open_turn.open_work_before(source_key, source.raw_event.source_position)
+            if open_work.turn is not None:
+                self._active_turns.setdefault(source_key, open_work.turn)
+            for call in open_work.calls:
+                self._call_records.setdefault((source_key, call.call_id), call)
+            if open_work.plan_id:
+                self._open_plans.setdefault(source_key, translator_plan_events.attention_id_of_plan(open_work.plan_id))
+        lost_turn_id = self._active_turns.get(source_key)
         if lost_turn_id is None or lost_turn_id == native_turn_id:
             return []
         lost_turn = dependencies.record_canonical_namespaces.record_task_records.TurnAbortedRecord(turn=lost_turn_id)

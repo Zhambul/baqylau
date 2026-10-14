@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Typed extension job reads."""
 
+from baqylau_extension_api.models.base import NonemptyText
 from baqylau_extension_api.models.command_results import CommandResult
 from baqylau_extension_api.models.documents import Diagnostic, EncodedDocument
 from baqylau_extension_api.models.observer_results import ObservationJobResult
@@ -26,7 +27,7 @@ class ExtensionJobCancelRequest(BaseModel):
 
     scope: str
     expected_revision: int
-    reason: str
+    reason: NonemptyText
 
 
 class ExtensionJobCancelResponse(BaseModel):

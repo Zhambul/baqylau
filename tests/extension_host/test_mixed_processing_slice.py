@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from core.work_queue import WorkKind
-from engine import mixed_processing
+from engine import mixed_processing, stage_continuation
 from extensions.registry_snapshot import prepare_snapshot
 from tests import storage_reads
 from tests.extension_host import mixed_processing_fixture as fixture, registry_memory_fixture
@@ -25,7 +25,7 @@ def test_expiry_yields_after_committed_original(tmp_path: Path, monkeypatch: pyt
     assert case.pending() == before[1:]
     case.engine.reactions.drain.assert_called_once()
     case.engine.queue.set_deadline.assert_called_once_with(
-        WorkKind.RAW, mixed_processing.CONTINUATION_SECONDS, mixed_processing.CONTINUATION_KEY,
+        WorkKind.RAW, stage_continuation.CONTINUATION_SECONDS, mixed_processing.CONTINUATION_KEY,
     )
     replacement = prepare_snapshot(100, "replacement", ())
     registry = case.source.runtime.services.registry
@@ -63,7 +63,7 @@ def test_expired_interval_still_makes_progress(tmp_path: Path, monkeypatch: pyte
     assert case.pending() == before[1:]
     engine.interpreter.translation.accept_interpretation.assert_called_once()
     case.engine.queue.set_deadline.assert_called_once_with(
-        WorkKind.RAW, mixed_processing.CONTINUATION_SECONDS, mixed_processing.CONTINUATION_KEY,
+        WorkKind.RAW, stage_continuation.CONTINUATION_SECONDS, mixed_processing.CONTINUATION_KEY,
     )
     engine.interpreter.failures.record.assert_not_called()
 

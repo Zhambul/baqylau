@@ -45,7 +45,7 @@ class ProcessProbe:
     def __init__(self) -> None:
         """Initialize the object."""
         self._verified: set[str] = set()
-        self._terminal_owners: dict[str, str] = {}
+        self._terminal_owners: dict[str, tuple[str, TerminalWindows]] = {}
 
     def alive(self, identity: str, process_id: int, process_name: str) -> bool:
         """Return the alive.
@@ -64,19 +64,29 @@ class ProcessProbe:
         self._verified.add(identity)
         return True
 
-    def terminal_reassigned(self, identity: str, owner: str | None) -> bool:
-        """Confirm one changed terminal owner on two consecutive scans.
+    def terminal_reassigned(self, identity: str, owner: str | None, terminal_windows: TerminalWindows) -> bool:
+        """Confirm one changed terminal owner on two consecutive terminal reads.
+
+        The interpreter keeps one read of the windows for up to one second,
+        and many source passes use it. The tag in that read can be old, so a
+        second pass with the same read confirms nothing. The sampler gives the
+        same tuple until it reads again, so the identity of the tuple names
+        the read.
 
         Returns:
             True when the stated condition is met; otherwise, false.
 
         """
-        previous = self._terminal_owners.pop(identity, None)
+        seen = self._terminal_owners.get(identity)
         if owner is None:
+            self._terminal_owners.pop(identity, None)
             return False
-        if previous == owner:
+        if seen is not None and seen[1] is terminal_windows:
+            return False
+        if seen is not None and seen[0] == owner:
+            self._terminal_owners.pop(identity)
             return True
-        self._terminal_owners[identity] = owner
+        self._terminal_owners[identity] = owner, terminal_windows
         return False
 
 
@@ -149,6 +159,7 @@ class SessionLivenessSource(HarnessRawEventSource):
         if self.process_probe.terminal_reassigned(
             self.source_identity,
             terminal_owner,
+            self.terminal_windows,
         ):
             return (self._finish_event(ProcessExitState.DISPLACED),)
         if self.process_probe.alive(

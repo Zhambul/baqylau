@@ -101,6 +101,9 @@ class UserRecord(BaseModel):
     permission_decision: Annotated[ForeignMetadata | None, Field(alias="permissionDecision")] = None
     image_paste_ids: Annotated[list[str | int] | None, Field(alias="imagePasteIds")] = None
     mcp_meta: Annotated[ForeignMetadata | None, Field(alias="mcpMeta")] = None
+    # Claude Code 2.1.296 marks the meta note that asks the model to wrap up
+    # near a usage limit (corpus: "wrap_up"). Nothing here reads it.
+    usage_limit_note: Annotated[str | None, Field(alias="usageLimitNote")] = None
 
 
 class AssistantRecord(BaseModel):
@@ -125,6 +128,11 @@ class AssistantRecord(BaseModel):
     is_aborted_mid_stream: Annotated[bool | None, Field(alias="isAbortedMidStream")] = None
     is_api_error_message: Annotated[bool | None, Field(alias="isApiErrorMessage")] = None
     api_error_status: Annotated[str | int | None, Field(alias="apiErrorStatus")] = None
+    # Claude Code 2.1.296 names the API error of a synthetic reply (corpus:
+    # "usage_limit_reached") and its rate limit data. `isApiErrorMessage`
+    # already marks the reply, so nothing here reads them.
+    api_error: Annotated[str | None, Field(alias="apiError")] = None
+    api_error_params: Annotated[ForeignMetadata | None, Field(alias="apiErrorParams")] = None
     error: str | None = None
     error_details: Annotated[ForeignMetadata | str | None, Field(alias="errorDetails")] = None
     request_id: Annotated[str | None, Field(alias="requestId")] = None

@@ -77,9 +77,10 @@ def decode_json(encoded: str) -> JsonValue:
         return JSON_DOCUMENT.validate_python(
             JSON_DOCUMENT.validate_json(encoded, strict=True), strict=True,
         )
-    except ValidationError as error:
+    except ValidationError:
+        # The validation text holds the document, which can hold feature data or a secret.
         message = "document is not valid finite JSON"
-        raise ExtensionContractError(message) from error
+        raise ExtensionContractError(message) from None
 
 
 def external_references(definition: SchemaDefinition) -> tuple[str, ...]:

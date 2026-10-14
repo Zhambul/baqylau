@@ -479,17 +479,22 @@ test("a form that waits for a person is saved with its form", async (context) =>
 async function terminalModule(sessions) {
   let handlers;
   const saved = [];
+  const sent = [];
   const terminal = await registerTerminal({
     location: { directory: "/projects/one" },
     rpc: { register: async (_contract, methods) => { handlers = methods; return { dispose: async () => {} }; } },
     session: { get: nativeSessions(sessions) },
-  }, async (record) => saved.push(record), { send() {} });
+  }, async (record) => saved.push(record), { send: (record) => sent.push(record) });
   const turn = (sessionID, type) => terminal.send({ root_id: sessionID, event: { type, data: { sessionID } } });
+  const kinds = (records) => records.map((record) => [
+    record.root_id, record.event.type.replace("baqylau.terminal.", ""), record.terminal_run,
+  ]);
   return {
     show: (sessionID) => handlers.attach({ sessionID, windowID: "731", processID: 732 }),
     started: (sessionID) => turn(sessionID, "session.execution.started"),
     ended: (sessionID) => turn(sessionID, "session.execution.succeeded"),
-    runs: () => saved.map((record) => [record.root_id, record.event.type.replace("baqylau.terminal.", ""), record.terminal_run]),
+    runs: () => kinds(saved),
+    hooks: () => kinds(sent),
     close: () => terminal.close(),
   };
 }
@@ -509,31 +514,34 @@ test("a terminal can show a new session after its shown session is deleted", asy
   await terminal.close();
 });
 
-test("a session in a background tab keeps its run until its turn ends", async () => {
-  const sessions = {
-    ses_one: { id: "ses_one", location: { directory: "/projects/one" } },
-    ses_two: { id: "ses_two", location: { directory: "/projects/one" } },
-  };
-  const terminal = await terminalModule(sessions);
+const twoTabs = () => ({
+  ses_one: { id: "ses_one", location: { directory: "/projects/one" } },
+  ses_two: { id: "ses_two", location: { directory: "/projects/one" } },
+});
+
+test("a session in a background tab keeps its run after its turn ends", async () => {
+  const terminal = await terminalModule(twoTabs());
   await terminal.show("ses_one");
   await terminal.started("ses_one");
   // The person shows the other tab. The turn of the first tab goes on.
   await terminal.show("ses_two");
+  await terminal.ended("ses_one");
+  // A native notice, for example a background child that ends, starts a new
+  // turn in the background tab. Baqylau must read it.
+  await terminal.started("ses_one");
   assert.deepEqual(terminal.runs().map(([session, kind]) => [session, kind]), [
     ["ses_one", "attached"], ["ses_two", "attached"],
   ]);
-  await terminal.ended("ses_one");
-  const [first, , left] = terminal.runs();
-  assert.deepEqual(left, ["ses_one", "detached", first[2]]);
+  const [first] = terminal.runs();
+  assert.deepEqual(terminal.hooks().filter(([session]) => session === "ses_one").slice(-2), [
+    ["ses_one", "session.execution.succeeded", first[2]],
+    ["ses_one", "session.execution.started", first[2]],
+  ]);
   await terminal.close();
 });
 
-test("a background tab that is shown again before its turn ends keeps its run", async () => {
-  const sessions = {
-    ses_one: { id: "ses_one", location: { directory: "/projects/one" } },
-    ses_two: { id: "ses_two", location: { directory: "/projects/one" } },
-  };
-  const terminal = await terminalModule(sessions);
+test("a background tab that is shown again starts a new run", async () => {
+  const terminal = await terminalModule(twoTabs());
   await terminal.show("ses_one");
   await terminal.started("ses_one");
   await terminal.show("ses_two");
@@ -543,6 +551,8 @@ test("a background tab that is shown again before its turn ends keeps its run", 
   assert.deepEqual(runs.map(([session, kind]) => [session, kind]), [
     ["ses_one", "attached"], ["ses_two", "attached"], ["ses_two", "detached"], ["ses_one", "attached"],
   ]);
-  assert.equal(runs[3][2], runs[0][2]);
+  // Baqylau starts the new run, so it gives the window to this session again.
+  assert.notEqual(runs[3][2], runs[0][2]);
+  assert.deepEqual(terminal.hooks().at(-1), ["ses_one", "session.execution.succeeded", runs[3][2]]);
   await terminal.close();
 });

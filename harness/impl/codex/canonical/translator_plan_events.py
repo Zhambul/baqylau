@@ -51,11 +51,23 @@ def plan_attention_id(
         The attention identifier.
 
     """
-    return dependencies.translator_id_dependencies.ids_attention.attention_id_from_codex(
+    return attention_id_of_plan(
         dependencies.translator_id_dependencies.ids_conversation_types.CodexAttentionId(
             record.id or record_source.native_identity,
         ),
     )
+
+
+def attention_id_of_plan(
+    codex_attention_id: dependencies.translator_id_dependencies.ids_conversation_types.CodexAttentionId,
+) -> dependencies.translator_type_dependencies.ids.AttentionId:
+    """Name the attention of a proposed plan from its native identifier.
+
+    Returns:
+        The attention identifier.
+
+    """
+    return dependencies.translator_id_dependencies.ids_attention.attention_id_from_codex(codex_attention_id)
 
 
 def plan_resolved_event(

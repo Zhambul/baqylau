@@ -6,7 +6,7 @@ from __future__ import annotations
 import typing
 
 from harness.models import interrupts as interrupt_models, session as session_models
-from harness.services import control_contract, controls as control_services
+from harness.services import control_contract, controls as control_services, terminal_gate
 from naming import renamer as naming_renamer, service as naming_service
 from tests import fake_terminal
 
@@ -27,6 +27,7 @@ def control_service(
     automatic_namer: automatic_naming_models_two.RecordingNamer,
     effects: automatic_naming_models_two.Effects,
     title_adapter: automatic_naming_models_two.RecordingTitleAdapter | None = None,
+    session_terminal_gate: terminal_gate.SessionTerminalGate | None = None,
 ) -> control_services.HarnessControlService:
     """Build the control service for naming tests.
 
@@ -53,4 +54,5 @@ def control_service(
             automatic_session_naming=typing.cast("naming_service.AutomaticSessionNamer", automatic_namer),
             session_renaming=titles,
         ),
+        session_terminal_gate,
     )

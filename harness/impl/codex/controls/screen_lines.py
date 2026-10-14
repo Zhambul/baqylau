@@ -17,19 +17,27 @@ def last_prompt_marker(lines: list[str]) -> int | None:
     return None
 
 
-def below_last_prompt(screen: str) -> str:
-    """Return the screen text below the last prompt marker line.
+def footer_rows(screen: str) -> str:
+    """Return the footer rows below the last prompt marker line.
 
     The selected row of a dialog or a picker starts with the prompt marker,
-    and the footer of the dialog comes after that row. Transcript text is
-    above the composer, so dialog words in it are not below the marker.
+    and the footer of the dialog is the last block of rows below that row.
+    The composer has its draft rows below the marker, then a blank row and
+    its own footer. So dialog words in a draft are not in the footer, and
+    dialog words in the transcript above the marker are not in it.
 
     Returns:
-        The text below the last marker, or the full screen when no marker shows.
+        The last block of rows below the last marker, or of the full screen
+        when no marker shows.
 
     """
     lines = screen.splitlines()
     marker = last_prompt_marker(lines)
-    if marker is None:
-        return screen
-    return "\n".join(lines[marker + 1 :])
+    below = lines if marker is None else lines[marker + 1 :]
+    block: list[str] = []
+    for line in reversed(below):
+        if line.strip():
+            block.append(line)
+        elif block:
+            break
+    return "\n".join(reversed(block))

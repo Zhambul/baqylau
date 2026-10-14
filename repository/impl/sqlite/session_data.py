@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pydantic import TypeAdapter
+
 from domain import entries
 from domain.ids import ActorId, HarnessName, SessionId
 from domain.lifecycle import LifecycleState
@@ -29,13 +31,15 @@ from repository.impl.sqlite import (
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from domain.session_state import SessionData
     from repository.impl.sqlite.connection import SqliteDatabase
 
 SESSION_ID_COLUMN = "session_id"
 REVISION_COLUMN = "revision"
+# A list of session identifiers in one SQL parameter, for `json_each`.
+_SESSION_IDS: TypeAdapter[list[SessionId]] = TypeAdapter(list[SessionId])
 
 
 _ROW_KEY_SQL = "SELECT commit_cursor, cursor FROM session_entries WHERE cursor=?"
@@ -220,23 +224,26 @@ class _SqliteSessionDataAggregateRead(_SqliteSessionDataState):
             ).fetchall()
         return tuple(str(row["directory"]) for row in rows)
 
-    def lead_sessions(self) -> tuple[contracts.SessionLead, ...]:
-        """Return the lead sessions.
+    def lead_sessions(self, session_ids: Collection[SessionId]) -> tuple[contracts.SessionLead, ...]:
+        """Return the named sessions, each with its lead actor.
 
         Returns:
-            Lead sessions.
+            Lead sessions, in the order of their identifiers.
 
         """
+        names = _SESSION_IDS.dump_json(list(session_ids)).decode()
         with self.sqlite_database.read() as connection:
             session_rows = connection.execute(
-                "SELECT * FROM session_data ORDER BY session_id",
+                "SELECT * FROM session_data WHERE session_id IN (SELECT value FROM json_each(?)) ORDER BY session_id",
+                (names,),
             ).fetchall()
             lead_rows = connection.execute(
                 "SELECT actor.* FROM session_data_actors AS actor "
                 "JOIN session_data AS session "
                 "ON session.session_id = actor.session_id "
                 "AND actor.actor_id = json_extract(session.payload, '$.lead_actor_id') "
-                "ORDER BY actor.session_id",
+                "WHERE session.session_id IN (SELECT value FROM json_each(?))",
+                (names,),
             ).fetchall()
         leads = {row[SESSION_ID_COLUMN]: aggregate_mapper.actor_facts(row) for row in lead_rows}
         return tuple(
@@ -312,9 +319,10 @@ class _SqliteSessionDataEntryRead(_SqliteSessionDataState):
         """Read what changed after the reader's canonical cursor and after its last entry row.
 
         Without an entry cursor, the reader has every entry row at or before its canonical cursor.
-        A read that stopped at its content budget ends at its last complete commit. Its
-        session and actor rows can be newer than that commit. The next read sends them
-        again, and a reader replaces them.
+        A read that stopped at its content budget ends at its last complete commit, or at
+        the reader's canonical cursor when it holds only late entries. Its session and actor
+        rows can be newer than that commit. The next read sends them again, and a reader
+        replaces them.
 
         Returns:
             Delta.
@@ -415,7 +423,8 @@ def _delta_cursor(
     actor_rows: list[sqlite3.Row],
     entry_read: entry_rows_read.EntryRowRead,
 ) -> int:
-    # A read that stopped at its content budget ends at its last complete commit.
+    # A read that stopped at its content budget ends at its last complete commit,
+    # or at the reader's cursor when it holds only late entries.
     if entry_read.page_end is not None:
         return max(cursor, entry_read.page_end)
     revisions = [int(row[REVISION_COLUMN]) for row in actor_rows]

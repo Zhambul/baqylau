@@ -41,9 +41,10 @@ def private_payload(payload: CorePayload) -> EventPayload:
     """
     try:
         return _map_to_private(payload)
-    except (KeyError, ValidationError) as error:
+    except (KeyError, ValidationError):
+        # The payload comes from a worker, and the validation text holds its data.
         message = "public core payload cannot map to the host"
-        raise ExtensionContractError(message) from error
+        raise ExtensionContractError(message) from None
 
 
 def _map_to_public(payload: EventPayload) -> CorePayload:

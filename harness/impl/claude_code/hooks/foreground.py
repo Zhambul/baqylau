@@ -5,16 +5,14 @@ from __future__ import annotations
 
 import hashlib
 import os
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pydantic
-
 from domain import event_shell, work_state
 from harness.impl.claude_code import ids as claude_ids, shell
 from harness.impl.claude_code.canonical import records
+from harness.impl.claude_code.hooks.command_reply import HookReply
 
 if TYPE_CHECKING:
     from domain.ids import SessionId, ShellId
@@ -22,12 +20,29 @@ if TYPE_CHECKING:
 CHUNK_SOURCE_TYPE = "foreground_output"
 PRIVATE_DIRECTORY_MODE = 0o700
 PRIVATE_FILE_MODE = 0o600
+# The only permission mode in which Claude Code allows each call itself.
+BYPASS_PERMISSIONS_MODE = "bypassPermissions"
+# Claude Code 2.1.299 puts its temporary files in CLAUDE_CODE_TMPDIR, or in
+# /tmp when that variable is not set. It does not use TMPDIR.
+CLAUDE_TEMPORARY_ROOT_VARIABLE = "CLAUDE_CODE_TMPDIR"
+CLAUDE_DEFAULT_TEMPORARY_ROOT = "/tmp"  # noqa: S108
 
-# Claude Code writes a background command's output to
-# /tmp/claude-<uid>/<cwd-slug>/<session-id>/tasks/<taskId>.output. The slug rule
-# is Claude's own, so the file is FOUND by its unique (session, task) pair
-# rather than derived — a miss simply means nothing to watch.
-BACKGROUND_OUTPUT_ROOT = tempfile.gettempdir()
+
+def background_output_root() -> Path:
+    """Return the folder in which Claude Code writes background output.
+
+    Claude Code writes a background command's output to
+    <root>/claude-<uid>/<cwd-slug>/<session-id>/tasks/<taskId>.output. The slug
+    rule is Claude's own, so the file is FOUND by its unique (session, task)
+    pair rather than derived — a miss simply means nothing to watch. The daemon
+    reads the variable from its own environment, so a value that only the
+    Claude Code process has is not seen.
+
+    Returns:
+        The root folder of the Claude Code temporary files.
+
+    """
+    return Path(os.environ.get(CLAUDE_TEMPORARY_ROOT_VARIABLE) or CLAUDE_DEFAULT_TEMPORARY_ROOT)
 
 
 @dataclass(frozen=True)
@@ -40,7 +55,7 @@ class PreparedForegroundCommand:
     @classmethod
     def fallback(
         cls,
-        shell_arguments: records.ShellArguments,
+        delivery: bytes,
         command: str,
         session_id: SessionId,
         shell_id: ShellId,
@@ -77,7 +92,7 @@ class PreparedForegroundCommand:
         )
         return cls(
             HookReply.encode_command(
-                shell_arguments,
+                delivery,
                 shell.copy_output_to(command, source_path),
             ),
             (location,),
@@ -90,48 +105,6 @@ class PreparedForegroundCommand:
         session_identity = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
         shell_identity = hashlib.sha256(shell_id.encode("utf-8")).hexdigest()
         return str(shell.output_copy_folder(configuration_directory) / session_identity / f"{shell_identity}.out")
-
-
-class HookSpecificOutput(pydantic.BaseModel):
-    """Represent hook specific output."""
-
-    model_config = pydantic.ConfigDict(frozen=True, populate_by_name=True)
-    hook_event_name: str = pydantic.Field(alias="hookEventName")
-    permission_decision: str = pydantic.Field(alias="permissionDecision")
-    updated_input: records.ShellArguments = pydantic.Field(alias="updatedInput")
-
-
-class HookReply(pydantic.BaseModel):
-    """Represent hook reply."""
-
-    model_config = pydantic.ConfigDict(frozen=True, populate_by_name=True)
-    hook_specific_output: HookSpecificOutput = pydantic.Field(alias="hookSpecificOutput")
-
-    @classmethod
-    def encode_command(
-        cls,
-        shell_arguments: records.ShellArguments,
-        command: str,
-    ) -> bytes:
-        """Encode a hook reply with an allowed replacement command.
-
-        Returns:
-            The JSON reply followed by a newline, encoded as bytes.
-
-        """
-        reply = cls(
-            hookSpecificOutput=HookSpecificOutput(
-                hookEventName="PreToolUse",
-                permissionDecision="allow",
-                updatedInput=records.ShellArguments(
-                    command=command,
-                    description=shell_arguments.description,
-                    run_in_background=shell_arguments.run_in_background,
-                    timeout=shell_arguments.timeout,
-                ),
-            ),
-        )
-        return f"{reply.model_dump_json(by_alias=True, exclude_none=True)}\n".encode()
 
 
 class _ForegroundCommand:
@@ -149,7 +122,7 @@ class _ForegroundCommand:
         if not native_session_id or not call_id or not self.background_task_id:
             return None
         pattern = f"claude-*/*/{native_session_id}/tasks/{self.background_task_id}.output"
-        matches = sorted(Path(BACKGROUND_OUTPUT_ROOT).glob(pattern))
+        matches = sorted(background_output_root().glob(pattern))
         if not matches:
             return None
         return event_shell.ShellOutputLocated(
@@ -180,7 +153,7 @@ class _ForegroundCommand:
         locations = (self._redirected_location(target, shell_id, shell_follow_until) for target in targets)
         return tuple(location for location in locations if location is not None)
 
-    def prepare(self) -> PreparedForegroundCommand | None:
+    def prepare(self, delivery: bytes) -> PreparedForegroundCommand | None:
         if not self.command.strip() or self.shell_arguments.run_in_background:
             return None
         native_session_id, call_id = self._native_ids(
@@ -189,12 +162,17 @@ class _ForegroundCommand:
         shell_id = claude_ids.shell_id_from_claude_code_call(call_id)
         locations = self.redirected_locations(work_state.ShellFollowUntil.SHELL_FINISHED)
         if locations:
-            return PreparedForegroundCommand(
-                HookReply.encode_command(self.shell_arguments, self.command),
-                locations,
-            )
+            # The command writes these files itself, so it stays as it is.
+            return PreparedForegroundCommand(b"", locations)
+        # An observer must not change the permission decision of the harness.
+        # Claude Code 2.1.299 checks a changed input with no decision against
+        # its own rules, and it asks about the process substitution of the
+        # copy in each mode that can ask. So the command is changed only in
+        # the mode in which Claude Code allows each call itself.
+        if self.hook_payload.permission_mode != BYPASS_PERMISSIONS_MODE:
+            return None
         return PreparedForegroundCommand.fallback(
-            self.shell_arguments,
+            delivery,
             self.command,
             claude_ids.session_id_from_claude_code(native_session_id),
             shell_id,
@@ -280,13 +258,15 @@ def redirected_locations(
 
 def prepare(
     hook_payload: records.HookPayload,
+    delivery: bytes,
 ) -> PreparedForegroundCommand | None:
     """Rewrite one Bash command so its output lands in a readable file.
 
     The returned location is NOT applied here — the gateway records it as an
     output-location directive and the interpreter does the following. The
     gateway's only file act is creating the tee target, which the rewritten
-    command itself requires.
+    command itself requires. `delivery` is the hook body as Claude Code sent
+    it, so that the changed input keeps every native key.
 
     Command validation raises ValueError if the session or command ID is absent.
 
@@ -294,4 +274,4 @@ def prepare(
         The prepared foreground command.
 
     """
-    return _ForegroundCommand(hook_payload).prepare()
+    return _ForegroundCommand(hook_payload).prepare(delivery)

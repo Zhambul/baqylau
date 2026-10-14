@@ -14,6 +14,7 @@ from repository.contract.extension_observers import ObserverAcceptance, Observer
 from repository.contract.pending_scope_query import PendingScopeQuery
 from repository.impl.sqlite import (
     connection,
+    consumer_floors,
     extension_jobs,
     observation_validation,
     observation_writes,
@@ -60,10 +61,9 @@ class SqliteExtensionObserverRepository:
 
     def ensure_floor(self, owner: str, history_revision: str, generation: str) -> None:
         """Start the owner at the canonical head on its first live pass; keep an existing floor."""
-        with self.database.write(notify_readers=False) as connection_handle:
-            scope_heads.ensure_floor(
-                connection_handle, scope_heads.ConsumerCursorTable.OBSERVER, (owner, history_revision, generation),
-            )
+        consumer_floors.ensure_live_floor(
+            self.database, scope_heads.ConsumerCursorTable.OBSERVER, (owner, history_revision, generation),
+        )
 
     def pending_scopes(self, pending_scope_query: PendingScopeQuery) -> tuple[ExtensionScope, ...]:
         """Read the declared scopes with facts after this owner's observer cursor.
@@ -110,7 +110,9 @@ class SqliteExtensionObserverRepository:
 
         """
         appended = observer_settlement.observations
-        work_kinds = () if appended is None else (WorkKind.RAW,)
+        work_kinds = extension_jobs.end_notices(observer_settlement.change)
+        if appended is not None:
+            work_kinds = (*work_kinds, WorkKind.RAW)
         with self.database.write(*work_kinds) as connection_handle:
             job = extension_jobs.update_state(connection_handle, observer_settlement.change)
             if appended is not None:

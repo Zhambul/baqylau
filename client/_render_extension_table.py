@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import _render_styles as styles
-from _render_extension_text import NO_MARK, Layout, line_spans, one_line_spans, span
+from _render_extension_text import NO_MARK, Layout, line_spans, one_line, one_line_spans, span
 from _render_rows import _RowOptions, rows
 from _render_span_operations import _take
 
@@ -24,13 +24,13 @@ def table_rows(block: terminal.TableBlockDocument, layout: Layout) -> list[str]:
         Aligned rows when the natural column widths fit, else stacked rows.
 
     """
-    header: Cells = [[span(column, "muted", bold=True)] for column in block.columns]
-    body = [[line_spans(cell) for cell in row.cells] for row in block.rows]
-    # An aligned row is one terminal row, so its cells have no line feed.
+    # An aligned row is one terminal row, so its column names and cells have no line feed.
+    names = [one_line(column) for column in block.columns]
+    header: Cells = [[span(name, "muted", bold=True)] for name in names]
     aligned = [[one_line_spans(cell) for cell in row.cells] for row in block.rows]
     widths = [_column_width(header, aligned, index) for index in range(len(header))]
     if not _fits(widths, layout):
-        return [row for cells in body for row in _stacked(block.columns, cells, layout)]
+        return [line for row in block.rows for line in _stacked(block.columns, row, layout)]
     header_row = _aligned_row(styles.Span(NO_MARK), header, widths, layout)
     return [header_row, *_body_rows(block, aligned, widths, layout)]
 
@@ -74,10 +74,10 @@ def _padded(cell: list[styles.Span], column_width: int, *, last: bool) -> list[s
     return [*taken, styles.Span(" " * padding + COLUMN_GAP)]
 
 
-def _stacked(columns: tuple[str, ...], cells: Cells, layout: Layout) -> list[str]:
+def _stacked(columns: tuple[str, ...], row: terminal.TableRowDocument, layout: Layout) -> list[str]:
     painted: list[str] = []
     options = layout.hanging()
-    for column, cell in zip(columns, cells, strict=False):
-        label = span(f"{column}: ", "muted")
-        painted.extend(rows([label, *cell], layout.width, options))
+    for column, cell in zip(columns, row.cells, strict=False):
+        spans = [span(f"{column}: ", "muted"), *line_spans(cell)]
+        painted.extend(rows(spans, layout.width, options))
     return painted

@@ -12,7 +12,7 @@ from domain import actor_state, ids, lifecycle, session_state
 from notify import notifier, notifier_processing, presence, routing
 from notify.channels import alert, retraction, telegram, webpush
 from terminal.adapter import TerminalAdapter
-from terminal.models.values import SESSION_WINDOW_TAG
+from terminal.models.values import SESSION_WINDOW_TAG, WindowInfo
 from tests.fake_terminal import FakeSessions, FakeTerminal, window
 
 if TYPE_CHECKING:
@@ -32,7 +32,9 @@ class _Session:
     def __init__(self) -> None:
         self.status = actor_state.ActorStatus.WORKING
 
-    def lead_sessions(self) -> tuple[SimpleNamespace, ...]:
+    def lead_sessions(self, session_ids: frozenset[ids.SessionId]) -> tuple[SimpleNamespace, ...]:
+        if SESSION not in session_ids:
+            return ()
         facts = session_state.SessionFacts(
             session_id=SESSION,
             harness=ids.HarnessName("claude_code"),
@@ -85,13 +87,11 @@ class Alerts:
         self.sent = _Sent(self.presence)
         self.session = _Session()
         _patch(monkeypatch, self)
-        terminal = FakeTerminal(
-            windows=[window(SESSION_WINDOW, tags={SESSION_WINDOW_TAG: SESSION}, tab_is_focused=tab_is_focused)],
-        )
+        self.terminal = FakeTerminal(windows=[_session_window(tab_is_focused=tab_is_focused)])
         self.notifier = notifier.Notifier(
             notifier.NotifierDependencies(
                 session_data_repository=Mock(lead_sessions=self.session.lead_sessions),
-                terminal_adapter=TerminalAdapter(terminal.plugin(), FakeSessions({SESSION: SESSION_WINDOW})),
+                terminal_adapter=TerminalAdapter(self.terminal.plugin(), FakeSessions({SESSION: SESSION_WINDOW})),
                 repository_queries=Mock(project_directory=str),
                 dashboard_notification_state=Mock(publish_notification=self.sent.publish_notification),
                 notification_setting_repository=Mock(alerting_enabled=lambda: True, muted_session_ids=frozenset),
@@ -112,12 +112,20 @@ class Alerts:
         """
         return self.now
 
+    def focus_tab(self, *, focused: bool) -> None:
+        """Put the session's terminal tab in front of the user, or take it away."""
+        self.terminal.windows_on_screen = [_session_window(tab_is_focused=focused)]
+
     def at(self, now: float, status: actor_state.ActorStatus | None = None) -> None:
         """Move the clock, set the lead status, and scan."""
         self.now = now
         if status is not None:
             self.session.status = status
         self.notifier.scan()
+
+
+def _session_window(*, tab_is_focused: bool) -> WindowInfo:
+    return window(SESSION_WINDOW, tags={SESSION_WINDOW_TAG: SESSION}, tab_is_focused=tab_is_focused)
 
 
 def _subscriptions() -> tuple[SimpleNamespace, ...]:

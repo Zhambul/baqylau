@@ -38,6 +38,7 @@ def test_claude_fg_bytes_flow_through_raw_audit(
         fixture.TOOL_NAME_FIELD: fixture.BASH_TOOL,
         fixture.TOOL_USE_ID_FIELD: fixture.COMMAND_ONE,
         fixture.TOOL_INPUT_FIELD: {fixture.COMMAND_FIELD: "printf hello"},
+        fixture.PERMISSION_MODE_FIELD: fixture.BYPASS_PERMISSIONS_MODE,
     }
 
     assert b"updatedInput" in support_hooks.deliver_hook(

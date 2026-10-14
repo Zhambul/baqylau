@@ -14,7 +14,7 @@ from baqylau_extension_api.contracts.plugin import ExtensionCapabilities, Extens
 
 from api.extensions import command_service
 from domain.extension_jobs import JobState
-from extensions import command_dispatch
+from extensions import command_dispatch, stored_requests
 from tests import command_job_fixture as jobs_fixture, command_package_fixture as packages, command_run_fixture
 from tests.extension_host import registry_fixture
 
@@ -57,6 +57,21 @@ def test_command_of_an_inactive_package_waits(main: repository_dependencies.Sqli
     job = command_dispatch.execute_command_job(waiting, accepted, command_run_fixture.host(main))
 
     assert job.state == JobState.ACCEPTED
+
+
+def test_command_with_a_bad_stored_request_fails(main: repository_dependencies.SqliteDatabase) -> None:
+    """A host update can make a stored request not valid; the job can never run, so it fails once."""
+    dispatch = jobs_fixture.dispatch(main, packages.FakeCommands())
+    accepted = command_service.accept_command(
+        dispatch, packages.OWNER, packages.COMMAND_ID, packages.SCOPE, packages.a_request(),
+    )
+    not_valid = replace(accepted, request="{}")
+
+    job = command_dispatch.execute_command_job(dispatch, not_valid, command_run_fixture.host(main))
+
+    assert job.state == JobState.FAILED
+    assert job.diagnostic is not None
+    assert stored_requests.INVALID_REQUEST.code in job.diagnostic
 
 
 def test_command_that_an_update_removed_fails(main: repository_dependencies.SqliteDatabase) -> None:

@@ -55,7 +55,7 @@ def test_lead_session_read_omits_child_actor_rows(main: repository_dependencies.
         actors=(AN_ACTOR, child),
     )
     store.apply(SESSION, changes, 1)
-    leads = store.lead_sessions()
+    leads = store.lead_sessions((SESSION,))
     assert len(leads) == 1
     assert leads[0].session == A_SESSION
     assert leads[0].lead == AN_ACTOR

@@ -4,6 +4,7 @@
 from typing import Annotated
 
 from baqylau_extension_api.models import queries
+from baqylau_extension_api.models.documents import DocumentText
 from baqylau_extension_api.models.operations import QueryPageCursor
 from pydantic import BaseModel, Field
 
@@ -12,7 +13,7 @@ class ExtensionQueryRequest(BaseModel):
     """Select one declared read with its exact scope, arguments, and page."""
 
     scope: str
-    arguments: str
+    arguments: DocumentText
     page: QueryPageCursor | None = None
     limit: Annotated[int, Field(ge=1, le=queries.MAX_QUERY_LIMIT)] = queries.DEFAULT_QUERY_LIMIT
 

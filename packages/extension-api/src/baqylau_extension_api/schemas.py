@@ -47,7 +47,11 @@ class SchemaSet:
         instance = schema_documents.decode_json(document.json_text)
         try:
             self._validators[document.schema_ref].validate(instance)
-        except (ValidationError, Unresolvable, RecursionError) as error:
+        except ValidationError as error:
+            # The library text holds the document values, which can hold feature data or a secret.
+            message = f"document does not match its schema: {error.validator} at {error.json_path}"
+            raise ExtensionContractError(message) from None
+        except (Unresolvable, RecursionError) as error:
             raise ExtensionContractError(str(error)) from error
 
     def definition(self, reference: SchemaRef) -> SchemaDefinition:

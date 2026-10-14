@@ -14,7 +14,6 @@ from harness.impl.codex.controls.controller_results import (
 )
 from harness.impl.codex.controls.controller_values import SESSION_NOT_LIVE_REASON
 from harness.models import controls as control_models
-from harness.services.composer import ComposerRestoreError, with_preserved_draft
 from harness.services.terminal_driver import TerminalDriver
 
 if TYPE_CHECKING:
@@ -78,24 +77,12 @@ class RenameSessionHandler(ControlHandler):
                 request.request_id, control_models.ControlAcknowledgement.REJECTED, SESSION_NOT_LIVE_REASON,
             )
         driver = TerminalDriver(control_context.terminal)
-        try:
-            return with_preserved_draft(
-                composer.CodexComposer(),
-                driver,
-                window_id,
-                lambda: self._submit_rename(
-                    request,
-                    control_context.session.source_reference,
-                    driver,
-                    window_id,
-                ),
-            )
-        except ComposerRestoreError as error:
+        refusal = composer.command_refusal(driver, window_id, "the /rename command was not typed")
+        if refusal is not None:
             return control_models.ControlResult(
-                request.request_id,
-                control_models.ControlAcknowledgement.INDETERMINATE,
-                error_detail(error),
+                request.request_id, control_models.ControlAcknowledgement.REJECTED, refusal,
             )
+        return self._submit_rename(request, control_context.session.source_reference, driver, window_id)
 
     def _submit_rename(
         self,

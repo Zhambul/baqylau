@@ -37,3 +37,11 @@ def test_query_route_rejects_a_bad_query_id() -> None:
         status, _ = http_test_controls.post(server, bad, query_body())
 
     assert status == BAD_REQUEST_STATUS
+
+
+def test_query_route_rejects_empty_arguments() -> None:
+    """Empty arguments cannot be a query document, so they are a client error, not an internal error."""
+    with query_server() as server:
+        status, _ = http_test_controls.post(server, QUERY_PATH, {**query_body(), "arguments": ""})
+
+    assert status == BAD_REQUEST_STATUS

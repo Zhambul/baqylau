@@ -10,7 +10,7 @@
 # So the two processes meet on disk, and the shape is chosen to make races
 # impossible rather than to handle them: TWO files, each with exactly ONE writer.
 #
-#   <dir>/baqylau-pane-<uid>-<session>-<kind>.json    written by the PANE only
+#   <dir>/baqylau-pane-<uid>-<session>-<kind>.json    written by the PANE that holds the lock only
 #       {"pid": 4321, "targets": {"<id>": "<text>", …}}
 #   <dir>/baqylau-view-<uid>-<session>-<kind>.json    written by the HANDLER only
 #       {"opened": ["<entry-id>", …]}
@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import os
 import signal
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 import _handoff_documents
@@ -57,6 +58,7 @@ REPAINT_SIGNAL = signal.SIGUSR1
 # read past the first screenful loses nothing real.
 TARGET_LIMIT = 262_144
 PRIVATE_UMASK = 0o77
+NO_TARGETS: Mapping[str, str] = MappingProxyType({})
 
 
 def hold(session_id: str, kind: str) -> bool:
@@ -67,12 +69,29 @@ def hold(session_id: str, kind: str) -> bool:
     and the first one there wins — the same rule the terminal itself applies when
     it decides which window a link was clicked in.
 
+    The pane that gets the lock writes its pid at once. Then the pane document
+    does not name a dead pane while a live pane holds the lock, and a click
+    wakes the live pane also before it shows a copy target.
+
     Returns:
         True when the stated condition is met; otherwise, false.
 
     """
     path = _handoff_paths.handoff_paths.lock_path(session_id, kind)
-    return _handoff_lock.pane_lock.claim(path)
+    if not _handoff_lock.pane_lock.claim(path):
+        return False
+    publish(session_id, kind, NO_TARGETS)
+    return True
+
+
+def holds() -> bool:
+    """Tell whether this pane holds the lock, and so is the one writer of the pane document.
+
+    Returns:
+        True when this process holds the lock.
+
+    """
+    return _handoff_lock.pane_lock.held
 
 
 def publish(session_id: str, kind: str, targets: Mapping[str, str]) -> None:

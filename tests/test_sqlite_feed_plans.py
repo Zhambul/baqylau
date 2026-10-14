@@ -67,6 +67,24 @@ def test_owner_rows_are_found_by_index(main: repository_dependencies.SqliteDatab
     assert not scans
 
 
+def test_stream_reads_find_new_rows_by_index(main: repository_dependencies.SqliteDatabase) -> None:
+    """Each read of a session stream starts its index range at the reader's position.
+
+    Before, one condition with OR let SQLite use only the session id, so each
+    read after a change notice went through every feed row of the session.
+    """
+    session = sqlite_test_migrations.SESSION
+    store = test_dependencies.SqliteSessionDataRepository(main)
+    entry = sqlite_test_migrations.an_entry("entry-one")
+    store.apply(session, repository_dependencies.SessionDataChanges(entries=(entry,)), 2)
+    read = store.delta(session, 1)
+
+    plans = _feed_plans(main, partial(store.delta, session, read.cursor, read.entry_cursor))
+
+    assert plans
+    assert all(">?" in plan for plan in plans.values()), plans
+
+
 def _read_summaries(store: test_dependencies.SqliteSessionDataRepository) -> None:
     store.visible()
     store.read(sqlite_test_migrations.SESSION)
@@ -77,7 +95,7 @@ def _settle_and_switch(generations: SqliteProjectionGenerationRepository, candid
     generations.switch(candidate)
 
 
-def _feed_plans(main: repository_dependencies.SqliteDatabase, run: Callable[[], None]) -> dict[str, str]:
+def _feed_plans(main: repository_dependencies.SqliteDatabase, run: Callable[[], object]) -> dict[str, str]:
     statements: list[str] = []
     with main.read() as connection:
         connection.set_trace_callback(statements.append)

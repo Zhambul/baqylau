@@ -136,6 +136,8 @@ def pre_tool_hook_payload(tmp_path: library_dependencies.Path) -> bytes:
         "tool_name": "Bash",
         "tool_use_id": "tool-one",
         "tool_input": {"command": "printf hello"},
+        # The hook changes a command only in the mode where Claude Code allows each call.
+        "permission_mode": "bypassPermissions",
     }).encode()
 
 

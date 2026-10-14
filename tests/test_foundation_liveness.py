@@ -60,6 +60,8 @@ def test_terminal_ownership_transfer_finishes_old(
         session, foundation_components.liveness.ProcessProbe(), (window,),
     )
     assert not source.read(None)
+    # The next scan reads the terminal again; one read used again confirms nothing.
+    source.terminal_windows = (window,)
     raw_event = source.read(None)[0]
     assert raw_event.source_position == "displaced"
     translation = foundation_components.translators.LivenessTranslator().translate(raw_event)

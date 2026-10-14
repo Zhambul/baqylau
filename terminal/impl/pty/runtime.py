@@ -37,13 +37,15 @@ def open_process(
 ) -> tuple[RunningProcess, int]:
     """Open a PTY and start a process in a new session.
 
+    A failed start closes both PTY descriptors and gives its error to the
+    caller with the cause: an OSError when the operating system refuses the
+    process, or a ValueError when an argument or an environment value holds a
+    NUL. The cause is kept because a launch that fails only under load — no
+    descriptors, no processes — cannot be told apart from a missing program
+    without it.
+
     Returns:
         The process and its PTY descriptor.
-
-    Raises:
-        OSError: If the operating system refuses the process. The cause is kept
-            because a launch that fails only under load — no descriptors, no
-            processes — cannot be told apart from a missing program without it.
 
     """
     controller, program_side = pty.openpty()
@@ -58,11 +60,12 @@ def open_process(
             stderr=program_side,
             start_new_session=True,
         )
-    except OSError:
+    except BaseException:
         os.close(controller)
-        os.close(program_side)
         raise
-    os.close(program_side)
+    finally:
+        # The process has its own copy of the program side.
+        os.close(program_side)
     return process, controller
 
 
@@ -152,6 +155,10 @@ def _stop_root_process(
     timeout: float,
 ) -> None:
     if process.poll() is not None:
+        # A child that ignores the hangup stays in the group after the root ends. The
+        # root started a new session, so its process ID is the ID of its group.
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGTERM)
         return
     try:
         os.killpg(os.getpgid(process.pid), signal.SIGTERM)

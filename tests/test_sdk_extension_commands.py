@@ -76,3 +76,15 @@ def test_command_refuses_a_bad_request_key(request_key: str) -> None:
     """The route validates the key as the job binding does, so a bad key is a 400, not an internal error."""
     with pytest.raises(ValidationError):
         ExtensionCommandRequest(scope=SCOPE.model_dump_json(), request_key=request_key, arguments=ARGUMENTS)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"expected_state_revision": "state 1"}, {"expected_state_revision": "-state"}, {"arguments": ""}],
+    ids=["revision with a space", "revision that starts with -", "empty arguments"],
+)
+def test_command_refuses_bad_fields(change: dict[str, str]) -> None:
+    """The route validates the fields as the command request does, so a bad field is a 400, not an internal error."""
+    fields = {"scope": SCOPE.model_dump_json(), "request_key": REQUEST_KEY, "arguments": ARGUMENTS}
+    with pytest.raises(ValidationError):
+        ExtensionCommandRequest.model_validate({**fields, **change})

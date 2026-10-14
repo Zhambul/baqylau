@@ -18,10 +18,13 @@ if TYPE_CHECKING:
 
 def shell_output_events(
     hook_payload: HookPayload,
+    delivery: bytes,
     raw_event_source_context: RawEventSourceContext,
     reply: bytes,
 ) -> tuple[list[RawEvent], bytes]:
     """Build output-location events and return the current hook reply.
+
+    `delivery` is the hook body as Claude Code sent it.
 
     Returns:
         The new raw events and the hook reply.
@@ -29,7 +32,7 @@ def shell_output_events(
     """
     locations: tuple[ShellOutputLocated, ...] = ()
     if hook_payload.hook_event_name == "PreToolUse" and hook_payload.tool_name in {"Bash", "Monitor"}:
-        locations, reply = _pretool_output(hook_payload, reply)
+        locations, reply = _pretool_output(hook_payload, delivery, reply)
     elif hook_payload.hook_event_name in {"PostToolUse", "PostToolUseFailure"} and hook_payload.tool_name == "Bash":
         locations = _background_output(hook_payload)
     return (
@@ -48,11 +51,12 @@ def shell_output_events(
 
 def _pretool_output(
     hook_payload: HookPayload,
+    delivery: bytes,
     reply: bytes,
 ) -> tuple[tuple[ShellOutputLocated, ...], bytes]:
     shell_arguments = hook_payload.shell_input()
     if hook_payload.tool_name == "Bash" and not shell_arguments.run_in_background:
-        prepared = foreground.prepare(hook_payload)
+        prepared = foreground.prepare(hook_payload, delivery)
         if prepared is not None:
             return prepared.locations, prepared.reply
         return (), reply

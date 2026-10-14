@@ -35,6 +35,21 @@ def test_observer_cancel_stores_a_proven_stop(tmp_path: Path) -> None:
     assert not case.observer.requests
 
 
+def test_cancel_needs_no_active_observer(tmp_path: Path) -> None:
+    """The host cancels a job that did not start with no call, so the package of the job need not be active."""
+    case = observer_pass_fixture.a_case(tmp_path)
+    case.accept()
+    accepted = case.job()
+
+    outcome = JobControl((), case.stores, None).cancel(
+        JobKey(accepted.owner, accepted.scope, accepted.job_id),
+        JobCancelSubmission(expected_revision=accepted.revision, reason="stop"),
+    )
+
+    assert outcome.status == JobCancelStatus.CANCELED
+    assert case.job().state == JobState.CANCELED
+
+
 def test_observer_reconcile_settles_its_output(tmp_path: Path) -> None:
     """Reconciliation settles the resolved result and its observations without an observe call."""
     case = observer_pass_fixture.a_case(tmp_path)

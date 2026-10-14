@@ -11,7 +11,7 @@ from baqylau_extension_api.schemas import SchemaSet
 
 from domain.extension_jobs import JobState
 from domain.ids import ExtensionJobId
-from extensions import command_execution, command_packages, job_states, observer_models
+from extensions import command_execution, command_packages, job_states, observer_models, stored_requests
 from extensions.control_policy import ExtensionControlPolicy, require_extension_write
 from extensions.registry_package import RegistryPackage, active_owners
 from repository.contract.extension_jobs import CommandJobRequest, ExtensionJob, ExtensionJobRepository
@@ -93,7 +93,8 @@ def execute_command_job(
     longer accepts its request, also fails without a call, so it cannot apply
     an obsolete selection. A new runtime of the same package and settings
     runs the job. A job of a package that is not active waits; an active
-    package that no longer declares commands cannot run it, so it fails.
+    package that no longer declares commands cannot run it, so it fails. A
+    stored request that is not valid for this host version also fails.
 
     Returns:
         The stored job after its final state, or the job when it is not accepted or its package is not active.
@@ -116,7 +117,10 @@ def _selected_run(
         package, capability = command_packages.command_package(dispatch.packages, accepted.owner)
     except command_packages.CommandNotFoundError:
         return REMOVED if accepted.owner in active_owners(dispatch.packages) else None
-    request = command_packages.runnable_request(package, CommandRequest.model_validate_json(accepted.request))
+    stored = stored_requests.stored_request(CommandRequest, accepted)
+    if stored is None:
+        return stored_requests.INVALID_REQUEST
+    request = command_packages.runnable_request(package, stored)
     if request is None:
         return STALE
     if dispatch.policy.read_only and _writes(package, request):

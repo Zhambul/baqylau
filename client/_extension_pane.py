@@ -68,6 +68,9 @@ class PaneState:
     offset: int = 0
     status: str = ""
     focusable: tuple[FocusItem, ...] = field(default_factory=tuple)
+    # The focus that the pane last scrolled to. The pane scrolls again only when
+    # the focus moves, so that PgUp and PgDn can scroll away from the focus.
+    revealed: FocusItem | None = None
     # The painted actions, so that an action expects the state that the pane showed.
     actions: tuple[_model_terminal_items.TerminalActionDocument, ...] = ()
 

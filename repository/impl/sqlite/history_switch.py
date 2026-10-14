@@ -60,6 +60,12 @@ _LIFECYCLE_SQL = (
     "AND event_type IN ('session.started', 'session.finished') ORDER BY cursor DESC LIMIT 1), 'running') "
     "WHERE session_id=?"
 )
+# Every generation reads the session again from cursor 0, so no generation keeps rows of the old history.
+_DELETE_PROJECTED_SQL = (
+    "DELETE FROM extension_records WHERE session_id=?",
+    "DELETE FROM extension_candidate_records WHERE json_extract(scope, '$.session_id')=?",
+    "DELETE FROM extension_candidate_entries WHERE session_id=?",
+)
 _OBSERVERS_SQL = (
     "INSERT OR REPLACE INTO extension_observer_cursors(owner, scope, history_revision, generation, commit_cursor, "
     "updated_at) SELECT floors.owner, heads.scope, 'default', floors.generation, "
@@ -146,12 +152,15 @@ def _replace_read_model(
 
 
 def _reset_consumers(connection_handle: sqlite3.Connection, session_id: SessionId, head: int) -> None:
-    """Project the session again from its new facts; never observe replayed facts.
+    """Project the session again from its new facts in every generation; never observe replayed facts.
 
+    The live rows and the mirror rows of each candidate and retired generation
+    go, because a projection that runs again does not replace a mirror row.
     The new heads can be below a consumer's mark, so the marks go too.
     """
     now = time.time()
-    connection_handle.execute("DELETE FROM extension_records WHERE session_id=?", (session_id,))
+    for statement in _DELETE_PROJECTED_SQL:
+        connection_handle.execute(statement, (session_id,))
     connection_handle.execute(
         "UPDATE extension_projection_cursors SET commit_cursor=0, updated_at=? "
         "WHERE json_extract(scope, '$.session_id')=?",

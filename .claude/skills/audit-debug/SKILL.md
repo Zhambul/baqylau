@@ -95,9 +95,10 @@ different causes now, and `reaction_progress` tells them apart in one query.
   of the LAST raw event carrying its `source_identity` — recorded progress and evidence
   are the same rows and cannot drift. "How far has this source been read?" is:
   `SELECT source_position FROM raw_events WHERE source_identity=? ORDER BY id DESC LIMIT 1`.
-- **The untranslated backlog IS the queue**: raw events with no `interpretations`
-  row await the interpreter, in `raw_events.id` order. Every raw event leaves the backlog
-  exactly once, because the verdict and the facts are written in one transaction.
+- **The untranslated backlog IS the queue**: the `pending_raw_events` table holds each raw
+  event that has no verdict yet, in `raw_events.id` order. Every raw event leaves the backlog
+  exactly once, because the verdict, the facts and the delete from `pending_raw_events` are
+  written in one transaction.
 - **A translation that disagrees with its evidence is a VERDICT, not a crash.** Five
   envelope checks (`engine/interpret/loop.py:checked`) compare each canonical event
   against the raw event it came from; a violation lands as `decision='translation_failed'`
@@ -143,7 +144,7 @@ row (`func` = `<harness> hook (deliver)`, or `otel delivery (daemon unreachable)
 | table | one row per | key columns |
 |---|---|---|
 | `raw_events` | one observation, verbatim | **`id`** (arrival order), `raw_event_id` (unique), `session_id`, `harness`, **`source_type`**, **`source_identity`** (the resume key), `source_name`, `source_position`, `actor_id`, `parent_actor_id`, `observed_at`, `encoding`, `payload` (BLOB), `terminal_window_id`, `harness_process_id`, `account_id`, `account_display_name` |
-| `interpretations` | one translation verdict | `raw_event_id` (PK), `translator_version`, **`decision`** ∈ `translated` / `ignored_nonsemantic` / `ignored_unknown` / `translation_failed`, `reason`, `completed_at` — a raw row with NO verdict is the untranslated backlog |
+| `interpretations` | one translation verdict | `history_revision` + `raw_event_id` (PK, in this order: a lookup by `raw_event_id` alone SCANS the index, so always add `history_revision='default'`), `translator_version`, **`decision`** ∈ `translated` / `ignored_nonsemantic` / `ignored_unknown` / `translation_failed`, `reason`, `completed_at` — a raw row with NO verdict is the untranslated backlog |
 | `canonical_events` | one interpreted fact | **`cursor`** (monotonic), `event_id` (unique), `schema_version`, **`event_type`**, `session_id`, `actor_id`, `turn_id`, `parent_actor_id`, `harness`, **`occurred_at`** (NULLABLE), `terminal_window_id`, `harness_process_id`, `accepted_at`, `payload` (JSON) |
 | `interpretation_events` | one canonical event emitted by an interpretation | `event_id`, `raw_event_id`, `event_order`, **`storage_result`** ∈ `accepted` / `deduplicated` |
 | `sessions` | one observed session — a READ-MODEL, born from `session.started` | `session_id`, `lead_actor_id`, `harness`, `harness_session_id`, **`source_reference`** (the transcript/rollout path), `working_directory`, `terminal_window_id`, `harness_process_id`, `created_at` |
@@ -330,10 +331,13 @@ COLUMN.** The `browser-*` telemetry rows leave it empty and bury it in the JSON,
    the file the pulled sources read.
 2. **Measure the untranslated backlog** — the fastest health check of the interpreter:
    ```sql
-   SELECT count(*), min(id), max(id) FROM raw_events
-   LEFT JOIN interpretations USING(raw_event_id)
-   WHERE interpretations.raw_event_id IS NULL;
+   SELECT count(*), min(raw_event_row_id), max(raw_event_row_id) FROM pending_raw_events;
    ```
+   Do NOT join `raw_events` with `interpretations` for this: on the live store (10 GB)
+   that join reads the whole index, and a full scan stopped the live interpreter for
+   15 minutes. Run `EXPLAIN QUERY PLAN` first on any live query, and do not run a plan
+   that SCANs `raw_events`, `interpretations`, `canonical_events`, `session_entries` or
+   `interpretation_events`.
    No session filter, deliberately: there is no registration gate — facts legitimately
    precede their session, and one of them is what births it.
    A growing backlog with a stuck `min(id)` names the wedge (its `raw_event_id`); an
@@ -518,8 +522,11 @@ The translator's verdicts:
 
 ```sql
 SELECT t.decision, t.reason, count(*)
-FROM interpretations t JOIN raw_events r USING(raw_event_id)
+FROM raw_events r
+CROSS JOIN interpretations t ON t.history_revision='default' AND t.raw_event_id=r.raw_event_id
 WHERE r.session_id='<sid>' GROUP BY 1,2 ORDER BY 3 DESC;
+-- CROSS JOIN keeps raw_events (found by session_id) as the outer loop. With a
+-- plain JOIN, SQLite reads every interpretation of the default history first.
 ```
 
 - **`ignored_nonsemantic`** — plumbing the translator deliberately drops. Expected in bulk.

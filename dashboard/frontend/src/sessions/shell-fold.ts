@@ -108,6 +108,22 @@ export function foldShellEntries(
   );
 }
 
+/**
+ * The rows that a fold needs to know a running shell: its start row, and the
+ * row that moved it to the background.
+ */
+export function runningShellRows(
+  entries: readonly Entry[],
+  runningShellIds: readonly string[],
+): readonly Entry[] {
+  const running = new Set(runningShellIds);
+  return entries.filter(
+    (entry) =>
+      (entry.type === 'shell_started' || entry.type === 'shell_backgrounded') &&
+      running.has(entry.body.shellId),
+  );
+}
+
 export function monitorFolds(
   folds: readonly ShellFold[],
 ): readonly ShellFold[] {

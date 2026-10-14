@@ -16,6 +16,7 @@ from baqylau_extension_api.contracts.plugin import ExtensionCapabilities, Extens
 
 from domain.extension_jobs import JobState
 from extensions.observer_execution import REMOVED_CODE
+from extensions.stored_requests import INVALID_REQUEST
 from tests import command_package_fixture as packages, observer_pass_fixture
 from tests.extension_host import registry_fixture
 
@@ -55,3 +56,19 @@ def test_job_of_an_inactive_package_waits(tmp_path: Path) -> None:
     case.execute(registry_fixture.inactive(case.package))
 
     assert case.job().state == JobState.ACCEPTED
+
+
+def test_job_with_a_bad_stored_request_fails(tmp_path: Path) -> None:
+    """A host update can make a stored request not valid; the job can never run, so it fails once."""
+    case = observer_pass_fixture.a_case(tmp_path)
+    case.accept()
+    with case.database.write() as connection:
+        connection.execute("UPDATE extension_jobs SET request = '{}' WHERE kind = 'observer'")
+
+    case.execute(case.package)
+
+    job = case.job()
+    assert job.state == JobState.FAILED
+    assert job.diagnostic is not None
+    assert INVALID_REQUEST.code in job.diagnostic
+    assert not case.observer.requests

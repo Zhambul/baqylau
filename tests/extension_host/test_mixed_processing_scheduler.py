@@ -7,7 +7,7 @@ from unittest.mock import ANY, Mock, call
 import pytest
 
 from core import work_queue
-from engine import mixed_processing
+from engine import mixed_processing, stage_continuation
 from extensions.interpretation_contract import CoreInterpretation
 from extensions.processing_contract import ExtensionProcessing, ExtensionProcessingBatch
 from tests.extension_host import source_engine_fixture as engines, source_processing_fixture as sources
@@ -31,7 +31,7 @@ def test_one_mixed_page_precedes_reactions(monkeypatch: pytest.MonkeyPatch, comp
     assert trace.mock_calls == [
         call.interpret(engine.interpreter.translation, ANY, yield_requested=ANY), call.react(ANY, None),
     ]
-    delay = mixed_processing.CONTINUATION_SECONDS if completed else None
+    delay = stage_continuation.CONTINUATION_SECONDS if completed else None
     engine.queue.set_deadline.assert_called_once_with(
         work_queue.WorkKind.RAW, delay, mixed_processing.CONTINUATION_KEY,
     )
@@ -57,7 +57,7 @@ def test_continuation_delivers_once(monkeypatch: pytest.MonkeyPatch) -> None:
     queue = work_queue.WorkQueue()
     batch = Mock(spec=ExtensionProcessingBatch, interpret_pending=Mock(side_effect=[1, 0]))
     mixed_processing.read_mixed(batch, Mock(spec=CoreInterpretation), queue, bool)
-    clock.now += mixed_processing.CONTINUATION_SECONDS
+    clock.now += stage_continuation.CONTINUATION_SECONDS
     queue.put(work_queue.WorkKind.CANONICAL)
     assert queue.take() == {work_queue.WorkKind.RAW, work_queue.WorkKind.CANONICAL}
     mixed_processing.read_mixed(batch, Mock(spec=CoreInterpretation), queue, bool)
@@ -74,11 +74,11 @@ def test_empty_read_keeps_other_raw_deadline(monkeypatch: pytest.MonkeyPatch) ->
     queue = work_queue.WorkQueue()
     queue.schedule(work_queue.WorkKind.RAW, OTHER_DELAY, "other retry")
     queue.set_deadline(
-        work_queue.WorkKind.RAW, mixed_processing.CONTINUATION_SECONDS, mixed_processing.CONTINUATION_KEY,
+        work_queue.WorkKind.RAW, stage_continuation.CONTINUATION_SECONDS, mixed_processing.CONTINUATION_KEY,
     )
     batch = Mock(spec=ExtensionProcessingBatch, interpret_pending=Mock(return_value=0))
     mixed_processing.read_mixed(batch, Mock(spec=CoreInterpretation), queue, bool)
-    clock.now += mixed_processing.CONTINUATION_SECONDS
+    clock.now += stage_continuation.CONTINUATION_SECONDS
     queue.put(work_queue.WorkKind.CANONICAL)
     assert queue.take() == {work_queue.WorkKind.CANONICAL}
     clock.now += OTHER_DELAY

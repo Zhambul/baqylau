@@ -29,15 +29,15 @@ def terminal_width() -> int:
     return shutil.get_terminal_size((FALLBACK_WIDTH, 24)).columns or FALLBACK_WIDTH
 
 
-def _collapsed_shown(model: _model.SessionModel, width: int, opened: frozenset[str], shown: int) -> int:
-    """Count the feed items that a paint with no expanded item shows.
+def _kept_count(model: _model.SessionModel, width: int, widest: int, opened: frozenset[str], shown: int) -> int:
+    """Count the feed items that a paint at the widest width with no expanded item shows.
 
     Returns:
-        The count of the paint, or of a paint again with each item collapsed.
+        The count of this paint, or of a second paint at the widest width with each item collapsed.
 
     """
-    if opened:
-        return _render.mirror_rows(model, width).shown
+    if opened or width < widest:
+        return _render.mirror_rows(model, widest).shown
     return shown
 
 
@@ -50,7 +50,6 @@ class _PaneRenderingContext(Protocol):
     _busy: bool
     _resized: bool
     _widest: int
-    _widest_shown: int
     _opened: frozenset[str]
     _published: dict[str, str]
 
@@ -106,12 +105,12 @@ class PaneRendering:
             # A pane keeps only the feed that its widest paint shows, so it does not
             # grow with the session. A narrow paint, or a paint with an expanded
             # item, shows fewer items, and the pane must show them again when it
-            # gets wide or the item collapses.
-            shown = _collapsed_shown(self.model, self.width, self._opened, painted.shown)
-            if self.width >= self._widest:
-                self._widest = self.width
-                self._widest_shown = shown
-            self.model.keep_newest(max(shown, self._widest_shown))
+            # gets wide or the item collapses. The count comes from the feed of
+            # now: a count from an older wide paint is too small when the feed
+            # changed in a narrow period.
+            self._widest = max(self._widest, self.width)
+            kept = _kept_count(self.model, self.width, self._widest, self._opened, painted.shown)
+            self.model.keep_newest(max(painted.shown, kept))
             sections = _extension_sections.mirror_rows(self.sections.current(self.width), self.width)
             picture = _render.mirror_screen(painted.rows, self.width, sections)
             self._publish()
@@ -128,8 +127,13 @@ class PaneRendering:
         return _render.VIEW_SCHEME % (self.session_id, self.kind, entry_id)
 
     def _publish(self: _PaneRenderingContext) -> None:
-        """Publish current copy targets for click handlers."""
+        """Publish current copy targets for click handlers.
+
+        Only the pane that holds the lock writes the pane document. A second
+        pane of the session must not put its pid there, because `wake` signals
+        that pid after it finds the lock held.
+        """
         targets = _render.copy_targets(self.model)
-        if targets != self._published:
+        if targets != self._published and _handoff.holds():
             _handoff.publish(self.session_id, self.kind, targets)
             self._published = dict(targets)

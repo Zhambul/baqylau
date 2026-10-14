@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from domain.event_base import CanonicalEvent, EventPayload
     from harness.models.raw_events import RawEvent
 
+PLAN_MODE = "plan"
 PLAN_TURN = "turn-plan"
 NEXT_TURN = "turn-next"
 LOST_TURN = "turn-lost"
@@ -28,7 +29,7 @@ FORK_MARGIN_SECONDS = 100
 
 @pytest.mark.parametrize(
     ("mode", "state"),
-    [("default", outcomes.PlanState.APPROVED), ("plan", outcomes.PlanState.CHANGES_REQUESTED)],
+    [("default", outcomes.PlanState.APPROVED), (PLAN_MODE, outcomes.PlanState.CHANGES_REQUESTED)],
 )
 def test_next_turn_resolves_the_plan(tmp_path: Path, mode: str, state: outcomes.PlanState) -> None:
     """Resolve a plan that the person answered in the Codex terminal.
@@ -37,7 +38,7 @@ def test_next_turn_resolves_the_plan(tmp_path: Path, mode: str, state: outcomes.
     stayed on the session page after Codex started to implement it.
     """
     rollout = lines.rollout_lines(tmp_path, [
-        lines.task_started(PLAN_TURN, "plan"),
+        lines.task_started(PLAN_TURN, PLAN_MODE),
         lines.plan_completed(PLAN_TURN),
         lines.task_complete(PLAN_TURN),
         lines.task_started(NEXT_TURN, mode),
@@ -49,6 +50,48 @@ def test_next_turn_resolves_the_plan(tmp_path: Path, mode: str, state: outcomes.
     resolved = [event.payload for event in events if isinstance(event.payload, event_work.PlanResolved)]
     assert [plan.attention_id for plan in resolved] == [proposed[0].attention_id]
     assert [plan.state for plan in resolved] == [state]
+
+
+def test_restart_resolves_the_plan(tmp_path: Path) -> None:
+    """Resolve a plan when the daemon restarted while the plan waited for the person.
+
+    Before, only translator memory knew the open plan. A plan waits for the
+    person, so a restart in that gap is likely. After it, the plan card and
+    its buttons stayed on the session page until the session ended.
+    """
+    rollout = lines.rollout_lines(tmp_path, [
+        lines.task_started(PLAN_TURN, PLAN_MODE),
+        lines.plan_completed(PLAN_TURN),
+        lines.task_complete(PLAN_TURN),
+        lines.task_started(NEXT_TURN),
+    ])
+    before_restart = _translated(CodexCanonicalTranslator(), rollout[:-1])
+
+    events = _translated(CodexCanonicalTranslator(), rollout[-1:])
+
+    proposed = [event.payload for event in before_restart if isinstance(event.payload, event_work.PlanProposed)]
+    resolved = [event.payload for event in events if isinstance(event.payload, event_work.PlanResolved)]
+    assert [plan.attention_id for plan in resolved] == [proposed[0].attention_id]
+    assert [plan.state for plan in resolved] == [outcomes.PlanState.APPROVED]
+
+
+def test_restart_keeps_parent_plan_of_child_copy(tmp_path: Path) -> None:
+    """Leave the parent's plan alone when a child rollout starts with a copy of it."""
+    fork_seconds = datetime.fromisoformat(FORK_TIME).timestamp()
+    rollout = lines.rollout_lines(tmp_path, [
+        {
+            fixture.TYPE_FIELD: fixture.SESSION_META_ID,
+            fixture.PAYLOAD_FIELD: {"timestamp": FORK_TIME, "thread_source": "subagent"},
+        },
+        lines.task_started(PLAN_TURN, PLAN_MODE, started_at=fork_seconds - FORK_MARGIN_SECONDS),
+        lines.plan_completed(PLAN_TURN),
+        lines.task_complete(PLAN_TURN),
+        lines.task_started(NEXT_TURN, started_at=fork_seconds + 1),
+    ])
+
+    events = _translated(CodexCanonicalTranslator(), rollout[-1:])
+
+    assert not any(isinstance(event.payload, event_work.PlanResolved) for event in events)
 
 
 def test_restart_ends_lost_turn_and_its_command(tmp_path: Path) -> None:

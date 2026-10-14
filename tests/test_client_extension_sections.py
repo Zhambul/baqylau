@@ -12,6 +12,7 @@ terminal = test_client_loading.load_shared("_model_terminal")
 daemon = client_test_servers.daemon
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 WIDTH = 60
+SCOREBOARD_ROWS = 5
 REPLY_JSON = (
     b'{"views":[{"title":"Deploy","blocks":[{"kind":"status","block_id":"s","label":"Healthy","tone":"success"}]},'
     b'{"title":"Notes","blocks":[]}],"unavailable":["Logs"]}'
@@ -48,3 +49,34 @@ def test_cache_keeps_sections_when_daemon_stops(daemon: client_test_servers._Cap
     assert [view.title for view in first.views] == ["Deploy", "Notes"]
     assert again == first
     assert "/sessions/session%20one/mirror?columns=60" in daemon.delivery("/api/extension-terminal/sessions/").path
+
+
+def _session_model() -> object:
+    model = test_client_loading.load_shared("_model").SessionModel()
+    model.apply_snapshot({
+        "cursor": 1,
+        "session": {"session_id": "session-one", "lead_actor_id": "lead"},
+        "actors": [{"actor_id": "lead"}],
+    })
+    return model
+
+
+def test_chip_line_feed_adds_no_row() -> None:
+    """A line feed in a view title or status keeps the scoreboard at its fixed height.
+
+    The daemon pins the scoreboard pane to five rows. A sixth row pushed the
+    session row out of the pane.
+    """
+    render = test_client_loading.load_shared("_render")
+    reply = terminal.PaneSectionsReply.model_validate({"views": [
+        {"title": "CI", "blocks": [{"kind": "status", "block_id": "b", "label": "build failed\nsee the log"}]},
+        {"title": "Notes\nfor today", "blocks": []},
+    ]})
+
+    chips = sections.score_chips(reply)
+    screen = render.scoreboard(_session_model(), WIDTH * 2, chips)
+    painted = ANSI.sub("", screen).split("\n")
+
+    assert [chip.text for chip in chips] == ["CI: build failed see the log", "Notes for today"]
+    assert len(painted) == SCOREBOARD_ROWS
+    assert "session-one" in painted[0]

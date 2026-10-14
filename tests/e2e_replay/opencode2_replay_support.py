@@ -60,15 +60,17 @@ def replay(directory: Path, session_id: str, lines: list[str]) -> Replay:
     return Replay(provider_graph, entries)
 
 
-def register(server: RunningDaemon, record: str) -> None:
-    """Send one native record as a hook of the test terminal."""
-    status, _body = http_test_preferences.post_hook(
-        server, "opencode2", record.encode(), {"X-Baqylau-Terminal-Window": opencode2_support.WINDOW},
-    )
+def register(server: RunningDaemon, record: str, process_id: int | None = None) -> None:
+    """Send one native record as a hook of the test terminal, and of its TUI process when it is given."""
+    headers = {"X-Baqylau-Terminal-Window": opencode2_support.WINDOW}
+    if process_id is not None:
+        headers["X-Baqylau-Client-Process"] = str(process_id)
+    status, _body = http_test_preferences.post_hook(server, "opencode2", record.encode(), headers)
     assert status == HTTPStatus.OK
 
 
 def keep_terminal_process(monkeypatch: pytest.MonkeyPatch, process_id: int) -> None:
     """Keep one test terminal process alive, and let a hook name it as its process."""
     monkeypatch.setattr(liveness, "process_alive", lambda alive_id, _name: alive_id == process_id)
+    monkeypatch.setattr(liveness, "process_is_alive", lambda alive_id: alive_id == process_id)
     monkeypatch.setattr(hook_gateway, "nearest_ancestor_named", lambda _name, from_process_id=None: from_process_id)

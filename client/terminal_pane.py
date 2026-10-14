@@ -37,7 +37,6 @@ class Pane(_pane_rendering.PaneRendering, _pane_signals.PaneSignals, _pane_state
         self._busy = False
         self._resized = False
         self._widest = 0
-        self._widest_shown = 0
         self._opened = _handoff.opened(session_id, kind)
         self._published: dict[str, str] = {}
 

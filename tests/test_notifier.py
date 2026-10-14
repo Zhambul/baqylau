@@ -12,7 +12,7 @@ from notify import notifier as notifier_module, presence as presence_module
 from repository.contract.session_data import SessionDataRepository, SessionLead
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection
 
     from audit.recorder import AuditRecorder
     from core.repository import RepositoryQueries
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
 
 CODEX_HARNESS = domain_ids.HarnessName("codex")
+ON_SCREEN = domain_ids.SessionId("session-one")
 
 
 def _session_data(session_id_text: str) -> SessionLead:
@@ -43,32 +44,52 @@ def _session_data(session_id_text: str) -> SessionLead:
 
 
 class CountingTerminal:
-    """Represent counting terminal."""
+    """Show one session on screen, and count the window listings."""
 
     def __init__(self) -> None:
         """Initialize the object."""
         self.calls = 0
-        self.requested: tuple[domain_ids.SessionId, ...] = ()
 
-    def live_sessions(self, session_ids: Iterable[domain_ids.SessionId]) -> frozenset[domain_ids.SessionId]:
-        """Record a live-session query.
+    def live_sessions(self) -> frozenset[domain_ids.SessionId]:
+        """Record one window listing.
 
         Returns:
-            All requested session identifiers.
+            The one session on screen.
 
         """
         self.calls += 1
-        self.requested = tuple(session_ids)
-        return frozenset(self.requested)
+        return frozenset((ON_SCREEN,))
 
 
-def test_notice_scan_reads_one_terminal_snapshot() -> None:
-    """Verify notification scan reads one terminal snapshot for all sessions."""
-    visible = (_session_data("session-one"), _session_data("session-two"))
+class RecordingSessions:
+    """Record which sessions a scan reads."""
+
+    def __init__(self) -> None:
+        """Initialize the object."""
+        self.requested: frozenset[domain_ids.SessionId] = frozenset()
+
+    def lead_sessions(self, session_ids: Collection[domain_ids.SessionId]) -> tuple[SessionLead, ...]:
+        """Record one read.
+
+        Returns:
+            The named sessions.
+
+        """
+        self.requested = frozenset(session_ids)
+        return tuple(_session_data(str(session_id)) for session_id in sorted(self.requested))
+
+
+def test_scan_reads_only_sessions_on_screen() -> None:
+    """A scan lists the windows one time, then reads only the sessions that have a window.
+
+    A scan read each stored session with its lead actor after each store
+    commit, and the stored sessions grow with the history of the user.
+    """
     terminal = CountingTerminal()
+    sessions = RecordingSessions()
     notifier = notifier_module.Notifier(
         notifier_module.NotifierDependencies(
-            session_data_repository=cast("SessionDataRepository", SimpleNamespace(lead_sessions=lambda: visible)),
+            session_data_repository=cast("SessionDataRepository", sessions),
             terminal_adapter=cast("TerminalAdapter", terminal),
             repository_queries=cast("RepositoryQueries", SimpleNamespace(project_directory=lambda path: path)),
             dashboard_notification_state=DashboardNotificationState(),
@@ -86,7 +107,8 @@ def test_notice_scan_reads_one_terminal_snapshot() -> None:
     notifier.scan()
 
     assert terminal.calls == 1
-    assert terminal.requested == (domain_ids.SessionId("session-one"), domain_ids.SessionId("session-two"))
+    assert sessions.requested == frozenset((ON_SCREEN,))
+    assert notifier.previous_states == {ON_SCREEN: None}
 
 
 def test_dashboard_notice_state_publishes_each() -> None:

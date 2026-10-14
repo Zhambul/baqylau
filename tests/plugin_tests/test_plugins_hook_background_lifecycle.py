@@ -48,7 +48,7 @@ def test_claude_fg_post_tool_records_no_directive() -> None:
 
 def test_claude_bg_bash_locates_its_native_output(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Verify claude background bash locates its native output file."""
-    monkeypatch.setattr(claude_foreground, "BACKGROUND_OUTPUT_ROOT", tmp_path.as_posix())
+    monkeypatch.setenv(claude_foreground.CLAUDE_TEMPORARY_ROOT_VARIABLE, tmp_path.as_posix())
     output_path, document = support_terminal.background_post_tool_document(tmp_path)
 
     response = receive_claude_hook(document)
@@ -64,9 +64,23 @@ def test_claude_bg_bash_locates_its_native_output(monkeypatch: pytest.MonkeyPatc
     assert body[fixture.UNTIL] == fixture.SESSION_FINISHED_ID
 
 
+def test_claude_bg_output_root_is_claude_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Look for background output where Claude Code writes it.
+
+    Claude Code uses CLAUDE_CODE_TMPDIR, or /tmp, and not TMPDIR. Before, the
+    daemon looked in its own TMPDIR (/var/folders/... under its LaunchAgent),
+    and found no output until the command ended.
+    """
+    monkeypatch.delenv(claude_foreground.CLAUDE_TEMPORARY_ROOT_VARIABLE, raising=False)
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    assert claude_foreground.background_output_root() == Path("/tmp")  # noqa: S108
+    monkeypatch.setenv(claude_foreground.CLAUDE_TEMPORARY_ROOT_VARIABLE, str(tmp_path / "claude"))
+    assert claude_foreground.background_output_root() == tmp_path / "claude"
+
+
 def test_claude_bg_output_requires_native_task(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Verify claude background output requires the native task evidence."""
-    monkeypatch.setattr(claude_foreground, "BACKGROUND_OUTPUT_ROOT", str(tmp_path))
+    monkeypatch.setenv(claude_foreground.CLAUDE_TEMPORARY_ROOT_VARIABLE, str(tmp_path))
     _output_path, document = support_terminal.background_post_tool_document(tmp_path)
 
     foreground_document = json.loads(json.dumps(document))

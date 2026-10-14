@@ -15,7 +15,7 @@ function window(
     resetsAt: null,
     durationMinutes: minutes,
     scope,
-    modelId: null,
+    modelId: scope === 'model' ? key.replace('seven_day_', '') : null,
   };
 }
 
@@ -53,9 +53,22 @@ describe('account usage layout', () => {
       'account:m300',
       'account:m10080',
       'account:m43200',
-      'model:m10080',
+      'model:m10080:fable',
     ]);
     expect(columns[1]?.hosts).toEqual(new Set(['claude', 'codex']));
+  });
+
+  it('gives each model cap its own column, with the name of its model', () => {
+    const columns = usageColumns([
+      row('claude', [window('seven_day_opus', 10_080, 'model')]),
+      row('claude', [window('seven_day_sonnet', 10_080, 'model')]),
+    ]);
+
+    // Before, both caps had one column with the name of the first model.
+    expect(columns.map((column) => column.label)).toEqual([
+      'seven_day_opus',
+      'seven_day_sonnet',
+    ]);
   });
 
   it('reserves one shared authentication-warning track', () => {

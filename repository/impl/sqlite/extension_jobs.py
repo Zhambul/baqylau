@@ -7,6 +7,7 @@ import time
 from baqylau_extension_api.models.scopes import ExtensionScope
 from pydantic import TypeAdapter
 
+from core.work_queue import WorkKind
 from domain.extension_jobs import JobKind, JobState
 from domain.ids import CanonicalEventId, ExtensionJobId
 from repository.contract.extension_jobs import (
@@ -17,6 +18,7 @@ from repository.contract.extension_jobs import (
 )
 from repository.impl.sqlite import connection
 
+_OPEN_STATES = frozenset((JobState.ACCEPTED, JobState.RUNNING))
 _OPEN_JOBS_SQL = "SELECT COUNT(*) FROM extension_jobs WHERE state IN ('accepted', 'running') AND owner=?"
 _SCOPE_ADAPTER: TypeAdapter[ExtensionScope] = TypeAdapter(ExtensionScope)
 _SELECT_JOB_SQL = "SELECT * FROM extension_jobs WHERE owner=? AND scope=? AND job_id=?"
@@ -122,8 +124,22 @@ class SqliteExtensionJobRepository:
             The stored job after the change.
 
         """
-        with self.database.write() as connection_handle:
+        with self.database.write(*end_notices(job_state_change)) as connection_handle:
             return update_state(connection_handle, job_state_change)
+
+
+def end_notices(job_state_change: JobStateChange) -> tuple[WorkKind, ...]:
+    """Name the stage that a job end makes ready.
+
+    An owner at its open-job limit accepts no new observer job, and its
+    observer pass reads nothing. So the end of an open job starts the
+    observer stage again; the same pass also schedules the next accepted jobs.
+
+    Returns:
+        The CANONICAL stage when the change ends an open job; otherwise, nothing.
+
+    """
+    return () if job_state_change.state in _OPEN_STATES else (WorkKind.CANONICAL,)
 
 
 def accept_command(connection_handle: sqlite3.Connection, command_job_request: CommandJobRequest) -> ExtensionJob:

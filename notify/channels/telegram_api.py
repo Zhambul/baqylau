@@ -90,7 +90,7 @@ def _request_response(
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
     except httpx.HTTPError as error:
-        return telegram_models.Result(error=str(error))
+        return telegram_models.Result(error=str(error), unanswered=True)
     try:
         return telegram_models.TelegramResponse(
             telegram_models.TelegramApiResponse.model_validate_json(response.content or b"{}"),

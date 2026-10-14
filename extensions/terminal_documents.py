@@ -49,7 +49,7 @@ def view_document(
     request = query_calls.query_request(package, binding, TerminalViewInput(selection=focus).model_dump_json())
     try:
         return authority.run(package, scope, lambda: query_calls.ready_query(package, capability, request)).document
-    except Exception as error:
-        # Any worker failure or refused result is one host message; worker text never reaches the pane.
+    except Exception:  # noqa: BLE001 -- Any worker failure or refused result is one host message.
+        # The worker text reaches neither the pane nor the exception chain.
         message = "the extension view query failed"
-        raise TerminalViewFailedError(message) from error
+        raise TerminalViewFailedError(message) from None

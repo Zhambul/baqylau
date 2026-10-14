@@ -169,9 +169,10 @@ class Presence:
         # device_id -> monotonic last-seen, capped (see RecentTimes above)
         self.seen_at = RecentTimes()
         self.away: set[str] = set()
-        # session_id -> monotonic time of the last viewing beat, capped. A look
-        # stays known after the page goes away, so that a later alert of the
-        # session knows that the user saw it.
+        # session_id -> monotonic time of the last look, capped: a viewing beat
+        # of a page, or a notifier scan that found the terminal tab of the
+        # session in front. A look stays known after the user goes away, so
+        # that a later alert of the session knows that the user saw it.
         self.viewed_at = RecentTimes()
 
     def mark_viewing(self, session_id: SessionId) -> None:

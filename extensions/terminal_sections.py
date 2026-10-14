@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from baqylau_extension_api.manifest.views import TerminalView as TerminalContribution
 from baqylau_extension_api.terminal.models import TerminalView
 
+from extensions.registry_package import enabled_packages
 from extensions.terminal_presentation import ViewSelection, present_view
 from extensions.terminal_views import TerminalViewFailedError
 
@@ -62,7 +63,7 @@ def _pane_views(
 ) -> tuple[_PaneView, ...]:
     return tuple(
         _PaneView(package.manifest.extension_id, view)
-        for package in packages
+        for package in enabled_packages(packages)
         for view in package.manifest.contributions.terminal
         if view.pane == pane and scope.kind in view.scopes
     )

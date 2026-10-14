@@ -56,3 +56,16 @@ def active_owners(registry_packages: Iterable[RegistryPackage]) -> frozenset[str
 
     """
     return frozenset(package.manifest.extension_id for package in registry_packages if package.plugin is not None)
+
+
+def enabled_packages(registry_packages: tuple[RegistryPackage, ...]) -> tuple[RegistryPackage, ...]:
+    """Select the enabled packages.
+
+    A published snapshot also holds the installed packages that are disabled.
+    They have no plugin, so they have no presenter and run no capability.
+
+    Returns:
+        The enabled packages, in package order.
+
+    """
+    return tuple(package for package in registry_packages if package.entry.state == "enabled")

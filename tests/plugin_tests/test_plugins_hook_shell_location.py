@@ -2,6 +2,7 @@
 """Shell output location tests."""
 
 import json
+import types
 from pathlib import Path
 
 import pytest
@@ -15,25 +16,38 @@ from harness.impl.claude_code.hooks import foreground as claude_foreground, gate
 from tests.plugin_tests import support_hooks, vocabulary as fixture
 from tests.plugin_tests.hook_common_support import encoded_json_document
 
+NATIVE_INPUT = types.MappingProxyType({
+    fixture.COMMAND_FIELD: "printf hello",
+    fixture.DESCRIPTION_FIELD: "Print hello",
+    "timeout": 60000,
+    "dangerouslyDisableSandbox": True,
+})
+
 
 def test_claude_fg_prepare_rewrites_command_into(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Verify claude foreground prepare rewrites the command into an output location."""
+    """Verify claude foreground prepare rewrites the command into an output location.
+
+    Claude Code replaces the whole tool input with the changed input, so every
+    other native key stays. Before, the reply dropped `dangerouslyDisableSandbox`.
+    """
     monkeypatch.setenv(fixture.CLAUDE_CONFIG_DIR_ENV, str(tmp_path / fixture.CLAUDE))
     document = {
         fixture.SESSION_ID_FIELD: fixture.SESSION_ONE_ID,
         fixture.AGENT_ID_FIELD: fixture.CHILD_ONE_ID,
         fixture.CWD_FIELD: str(tmp_path),
         fixture.TOOL_USE_ID_FIELD: fixture.COMMAND_ONE,
-        fixture.TOOL_INPUT_FIELD: {fixture.COMMAND_FIELD: "printf hello"},
+        fixture.TOOL_INPUT_FIELD: dict(NATIVE_INPUT),
+        fixture.PERMISSION_MODE_FIELD: fixture.BYPASS_PERMISSIONS_MODE,
     }
 
-    prepared = claude_foreground.prepare(HookPayload.model_validate(document))
+    prepared = claude_foreground.prepare(HookPayload.model_validate(document), encoded_json_document(document))
 
     assert prepared is not None
-    native_output = json.loads(prepared.reply)
-    updated_command = native_output[fixture.HOOK_SPECIFIC_OUTPUT]["updatedInput"][fixture.COMMAND_FIELD]
-    assert native_output[fixture.HOOK_SPECIFIC_OUTPUT]["permissionDecision"] == fixture.ALLOW
+    native_output = json.loads(prepared.reply)[fixture.HOOK_SPECIFIC_OUTPUT]
+    updated_command = native_output["updatedInput"][fixture.COMMAND_FIELD]
+    assert native_output["permissionDecision"] == fixture.ALLOW
     assert "tee -a" in updated_command
+    assert native_output["updatedInput"] == {**NATIVE_INPUT, fixture.COMMAND_FIELD: updated_command}
     assert len(prepared.locations) == 1
     located = prepared.locations[0]
     _assert_foreground_location_identity(located)

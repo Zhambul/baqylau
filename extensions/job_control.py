@@ -52,8 +52,9 @@ class JobControl:
                 self.packages, self.stores.jobs, job, submission.reason,
             )
             return JobCancelOutcome(JobCancelStatus(command_result.status), stored.revision, command_result.diagnostic)
-        package = observer_package(self.packages, job.owner)
-        stored, observer_result = observer_recovery.cancel_observer_job(self.stores, package, job, submission.reason)
+        stored, observer_result = observer_recovery.cancel_observer_job(
+            self.stores, self.packages, job, submission.reason,
+        )
         return JobCancelOutcome(JobCancelStatus(observer_result.status), stored.revision, observer_result.diagnostic)
 
     def reconcile(self, job_key: JobKey, submission: JobReconcileSubmission) -> ExtensionJob:

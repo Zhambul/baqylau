@@ -118,7 +118,7 @@ def test_claude_plan_feedback_uses_cursor() -> None:
         sleep=lambda _seconds: None,
     )
 
-    assert outcome == plan_models.Fedback(feedback=True)
+    assert outcome == plan_models.Fedback("start with the tests")
     assert driver.keys == [fixture.DOWN, fixture.ENTER]
     assert driver.text == ["start with the tests"]
 

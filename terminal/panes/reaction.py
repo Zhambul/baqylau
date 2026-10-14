@@ -138,15 +138,30 @@ class PaneCanonicalEventReaction(CanonicalEventReaction):
             owner.plugin.harness_info.cli_process_name,
         )
 
+    def _shown(self, session: Session) -> bool:
+        """Tell if the panes of a session are open and its window names it.
+
+        One CLI can show another session in its window and then this session
+        again, and the panes of this session stay open in that time. Then the
+        new run must give the window to this session again.
+
+        Returns:
+            True when the window already shows the session with its panes.
+
+        """
+        return self.terminal.session_panes_are_open(session.session_id) and (
+            self.terminal.session_for_window(session.terminal_window_id) == session.session_id
+        )
+
     def _open(self, session_id: SessionId, *, trusted_transfer: bool = False) -> None:
-        if self.terminal.session_panes_are_open(session_id):
-            return
         # The session-upsert reaction already ran for this whole batch
         # (reaction-outer order), so the row exists and carries the window the
         # same delivery shipped.
         session = self.sessions.find(session_id)
         if session is None or session.terminal_window_id is None:
             return  # headless launch: no anchor, no panes
+        if self._shown(session):
+            return
         if not trusted_transfer and (
             session.plugin is None
             or not self.terminal.window_hosts_process(

@@ -1,10 +1,15 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Parse the visible Codex prompt composer state."""
 
-from harness.impl.codex.controls import dialog_screen_rows, dialog_screen_state, plan_screen
-from harness.impl.codex.controls.screen_lines import last_prompt_marker
+from harness.impl.codex.controls import dialog_screen_state
+from harness.impl.codex.controls.screen_lines import footer_rows, last_prompt_marker
 
 EMPTY_PROMPT = "Ask Codex to do anything"
+# The footer words of each Codex dialog: a command approval, a picker and a
+# question. Codex 0.156 writes "enter select" in the footer of a picker.
+DIALOG_FOOTS = ("to confirm", "to cancel", "enter select", dialog_screen_state.FOOT, dialog_screen_state.NOTES_FOOT)
+# Codex shows a paste of more characters than this as one placeholder.
+LARGE_PASTE_CHARACTERS = 1000
 
 
 def empty(screen: str | None) -> bool:
@@ -50,20 +55,20 @@ def visible(screen: str | None) -> bool:
 
     A dialog takes the place of the composer: a command approval, a picker or
     a question. The selected row of a dialog list starts with the same marker
-    as the composer, and then a row number. So the last marker row is the
-    composer only when it has no row number and no dialog footer is below it.
-    Enter in a dialog selects a row, so a control must not type there.
+    as the composer, and then a row number. A draft can start in the same
+    way, for example a numbered list, and its rows can have dialog words. So
+    only the footer of a dialog shows it. Enter in a dialog selects a row, so
+    a control must not type there.
 
     Returns:
         True when the last marker row is the composer.
 
     """
     text = screen or ""
-    lines = text.splitlines()
-    marker = last_prompt_marker(lines)
-    if marker is None or dialog_screen_rows.selected_row(lines[marker]):
+    if last_prompt_marker(text.splitlines()) is None:
         return False
-    return not plan_screen.picker_open(text) and not dialog_screen_state.dialog_open(text)
+    footer = footer_rows(text)
+    return not any(foot in footer for foot in DIALOG_FOOTS)
 
 
 def holds(screen: str | None, text: str) -> bool:
@@ -71,10 +76,12 @@ def holds(screen: str | None, text: str) -> bool:
 
     Codex wraps a long draft over several rows, and it keeps the blank rows
     between paragraphs. So the rows do not give the exact draft back, and the
-    comparison ignores the white space.
+    comparison ignores the white space. Codex shows a large paste as one
+    placeholder with the character count, and not as its words.
 
     Returns:
-        True when the composer rows start with the words of the text.
+        True when the composer rows start with the words of the text, or with
+        the placeholder of a paste of the text.
 
     """
     if not visible(screen):
@@ -83,8 +90,12 @@ def holds(screen: str | None, text: str) -> bool:
     marker = last_prompt_marker(lines)
     if marker is None:
         return False
+    words = _words_from(lines, marker)
     wanted = text.split()
-    return _words_from(lines, marker)[: len(wanted)] == wanted
+    if words[: len(wanted)] == wanted:
+        return True
+    placeholder = f"[Pasted Content {len(text)} chars]"
+    return len(text) > LARGE_PASTE_CHARACTERS and " ".join(words).startswith(placeholder)
 
 
 def _words_from(lines: list[str], marker: int) -> list[str]:

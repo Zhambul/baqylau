@@ -56,7 +56,7 @@ def test_target_schema_is_checked_at_commit(tmp_path: Path) -> None:
     """Even consistent raw and effective output must satisfy the registered schema."""
     case = fixture.migration_store(tmp_path)
     completion = lifecycle.completion(case.admit())
-    with pytest.raises(ValueError, match="not of type"):
+    with pytest.raises(ValueError, match="does not match its schema: type"):
         case.store.finish_extension_operation(completion.model_copy(update={
             "resolution": migration_result_fixture.invalid_target(case),
         }))

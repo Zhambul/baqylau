@@ -19,8 +19,9 @@ if TYPE_CHECKING:
     from harness.models.usage import UsageRow
 
 
-# The runner starts `/bin/sh -c <script> <output path> <provider command>`.
-OUTPUT_PATH_POSITION = 3
+# The runner starts `/bin/sh -c <script> <prompt path> <output path> <provider command>`.
+PROMPT_PATH_POSITION = 3
+OUTPUT_PATH_POSITION = 4
 
 
 class FakeClock:
@@ -84,7 +85,7 @@ def provider_command(launch: tabs.TabOpenRequest) -> tuple[str, ...]:
         The provider executable and its arguments.
 
     """
-    assert launch.command[:OUTPUT_PATH_POSITION] == (runner.SHELL, "-c", runner.OUTPUT_TO_FILE_SCRIPT)
+    assert launch.command[:PROMPT_PATH_POSITION] == (runner.SHELL, "-c", runner.PROVIDER_SCRIPT)
     return launch.command[OUTPUT_PATH_POSITION + 1 :]
 
 
@@ -97,16 +98,19 @@ class InferenceTerminal(FakeTerminal):
         self.outputs = list(outputs)
         self.stays_open = stays_open
         self.output_by_window: dict[str, str] = {}
+        self.prompts: list[str] = []
         self.next_id = 0
 
     def open_tab(self, request: tabs.TabOpenRequest) -> tab_results.TabOpenResponse:
-        """Record a tab request and write the next scripted output to its output file.
+        """Record a tab request and its prompt, and write the next scripted output to its output file.
 
         Returns:
             A successful response with a new test window identifier.
 
         """
         self.opened_tabs.append(request)
+        prompt_path = Path(request.command[PROMPT_PATH_POSITION])
+        self.prompts.append(prompt_path.read_text(encoding="utf-8"))
         self.next_id += 1
         window_id = f"model-{self.next_id}"
         output_path = Path(request.command[OUTPUT_PATH_POSITION])

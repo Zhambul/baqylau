@@ -7,7 +7,7 @@ import time
 from typing import TYPE_CHECKING
 
 from repository.contract.projection_generations import GenerationComparison, GenerationState, ProjectionSwitchError
-from repository.impl.sqlite import generation_heads, read_model_views, scope_heads
+from repository.impl.sqlite import consumer_floors, generation_heads, read_model_views, scope_heads
 
 if TYPE_CHECKING:
     import sqlite3
@@ -87,7 +87,7 @@ def make_live(connection_handle: sqlite3.Connection, owner: str, generations: tu
     history_revision = connection_handle.execute(
         "SELECT history_revision FROM extension_projection_generations WHERE generation=?", (target,),
     ).fetchone()["history_revision"]
-    scope_heads.ensure_floor(
+    consumer_floors.ensure_floor(
         connection_handle, scope_heads.ConsumerCursorTable.PROJECTION, (owner, history_revision, target),
     )
     read_model_views.bump(connection_handle)

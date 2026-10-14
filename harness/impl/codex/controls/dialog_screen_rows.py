@@ -45,17 +45,6 @@ def _numbered_rows(screen: str) -> list[OptionRow]:
     return option_rows
 
 
-def selected_row(line: str) -> bool:
-    """Return whether one screen line is the cursor row of a numbered list.
-
-    Returns:
-        True for a line that starts with the marker and a row number.
-
-    """
-    row_match = OPTION.match(line)
-    return row_match is not None and bool(row_match.group("cur"))
-
-
 def row_number(screen: str, label: str, prefix: str = "") -> str:
     """Return the option number that has the given label.
 

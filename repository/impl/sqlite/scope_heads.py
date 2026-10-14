@@ -3,14 +3,13 @@
 
 from __future__ import annotations
 
-import time
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from baqylau_extension_api.models.scopes import ExtensionScope
 from pydantic import TypeAdapter
 
-from repository.impl.sqlite import consumer_marks
+from repository.impl.sqlite import consumer_floors, consumer_marks
 
 if TYPE_CHECKING:
     import sqlite3
@@ -120,31 +119,6 @@ def consumer_cursor(
     if row is not None:
         return int(row["commit_cursor"])
     owner, _scope, history_revision, generation = cursor_key
-    return _floor(connection_handle, consumer_cursor_table, (owner, history_revision, generation))
-
-
-def ensure_floor(
-    connection_handle: sqlite3.Connection, consumer_cursor_table: ConsumerCursorTable, floor_key: tuple[str, ...],
-) -> None:
-    """Start one live consumer at the canonical head on its first pass; keep an existing floor.
-
-    The key is owner, history revision, and generation.
-    """
-    owner, history_revision, generation = floor_key
-    connection_handle.execute(
-        "INSERT OR IGNORE INTO extension_consumer_floors(consumer, owner, history_revision, generation, "
-        "floor_cursor, created_at) SELECT ?, ?, ?, ?, COALESCE(MAX(cursor), 0), ? FROM canonical_events "
-        "WHERE history_revision=?",
-        (consumer_cursor_table.consumer, owner, history_revision, generation, time.time(), history_revision),
-    )
-
-
-def _floor(
-    connection_handle: sqlite3.Connection, consumer_cursor_table: ConsumerCursorTable, floor_key: tuple[str, ...],
-) -> int:
-    floor = connection_handle.execute(
-        "SELECT floor_cursor FROM extension_consumer_floors "
-        "WHERE consumer=? AND owner=? AND history_revision=? AND generation=?",
-        (consumer_cursor_table.consumer, *floor_key),
-    ).fetchone()
-    return 0 if floor is None else int(floor["floor_cursor"])
+    return consumer_floors.floor_cursor(
+        connection_handle, consumer_cursor_table, (owner, history_revision, generation),
+    ) or 0

@@ -41,9 +41,10 @@ def private_body(body: CoreEntryBody) -> EntryBody:
     """
     try:
         return _map_to_private(body)
-    except (KeyError, ValueError) as error:
+    except (KeyError, ValueError):
+        # The body comes from a worker, and the validation text holds its data.
         message = "public core feed body cannot map to the host"
-        raise ExtensionContractError(message) from error
+        raise ExtensionContractError(message) from None
 
 
 def _map_to_public(body: EntryBody) -> CoreEntryBody:

@@ -126,7 +126,7 @@ def test_owned_packages_never_use_raw() -> None:
         "audit/failures.py": {"_states"},
         "audit/record.py": {"_recorders"},
         "client/_daemon_exchange.py": {"request_headers"},
-        "client/_handoff.py": {"published_targets"},
+        "client/_handoff.py": {"NO_TARGETS", "published_targets"},
         "client/_http.py": {"PANE_COMMAND_PATHS"},
         "client/_model_session.py": {"_entries", "_shells", "_places", ACTORS_REGISTRY},
         "client/_model_session_feed.py": {"ATTENTION_TWINS", "entries"},
@@ -313,7 +313,8 @@ def test_owned_packages_never_use_raw() -> None:
         "terminal/impl/pty/registry.py": {"child_environment", ENVIRONMENT_FIELD, "launch_environment", "windows"},
         "terminal/impl/pty/runtime.py": {"found_identities", "identities", "observed"},
         "terminal/impl/pty/window.py": {"descendant_identities", "tags"},
-        "terminal/processes.py": {"_children", "children"},
+        "terminal/process_parents.py": {"_parents", "parents"},
+        "terminal/processes.py": {"_children", "below", "children"},
         "terminal/tabs.py": {"_painted"},
         "terminal/theme.py": {"TAB_APPEARANCES"},
     }

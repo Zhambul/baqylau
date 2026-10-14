@@ -6,6 +6,8 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING
 
+import pytest
+
 from harness.impl.codex.plugin import build_plugin
 from harness.models import controls as control_models
 from harness.models.session import Session
@@ -20,6 +22,10 @@ from tests.plugin_tests import (
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+MESSAGE = "update the README"
+MODEL = "gpt-5.5"
+TWO_PARAGRAPHS = "Refactor the parser.\n\nThen add a test for the empty input case."
 
 APPROVAL_SCREEN = """\
 \u2022 Working (8s \u2022 esc to interrupt)
@@ -67,27 +73,75 @@ def test_busy_send_replaces_the_terminal_draft(tmp_path: Path) -> None:
     terminal = FakeTerminal()
     screen = screens.CodexScreen(terminal, "also check the docs", working=True)
     request = control_models.SendText(
-        state_values.PRIMARY_SESSION, state_values.PRIMARY_REQUEST, text="update the README",
+        state_values.PRIMARY_SESSION, state_values.PRIMARY_REQUEST, text=MESSAGE,
     )
 
     outcome = _execute(tmp_path, terminal, request, lead_active=True)
 
     assert outcome.status == control_models.MessageDeliveryStatus.QUEUED
-    assert [submission[1] for submission in terminal.submitted] == ["update the README"]
+    assert [submission[1] for submission in terminal.submitted] == [MESSAGE]
     assert screen.draft_at_submit == [""]
 
 
-def test_model_control_keeps_the_terminal_draft(tmp_path: Path) -> None:
-    """Open the model picker from an empty composer, then put the draft back."""
+def test_busy_send_with_a_numbered_terminal_draft(tmp_path: Path) -> None:
+    """Send while busy when the terminal draft starts like a dialog row.
+
+    Before, the composer row "1. also check the docs" read as the cursor row
+    of a dialog, so the send was refused with no dialog on the screen.
+    """
     terminal = FakeTerminal()
-    screen = screens.CodexScreen(terminal, "fix the flaky login test")
-    request = control_models.SelectModel(state_values.PRIMARY_SESSION, state_values.PRIMARY_REQUEST, "gpt-5.5")
+    screens.CodexScreen(terminal, "1. also check the docs", working=True)
+    request = control_models.SendText(
+        state_values.PRIMARY_SESSION, state_values.PRIMARY_REQUEST, text=MESSAGE,
+    )
+
+    outcome = _execute(tmp_path, terminal, request, lead_active=True)
+
+    assert outcome.status == control_models.MessageDeliveryStatus.QUEUED
+    assert [submission[1] for submission in terminal.submitted] == [MESSAGE]
+
+
+def test_busy_slash_command_is_refused(tmp_path: Path) -> None:
+    """Refuse a slash command while Codex works.
+
+    Codex does not queue a command and writes no prompt record for it. Before,
+    the send reported QUEUED, and the web queue kept "/compact" until the
+    session ended.
+    """
+    terminal = FakeTerminal()
+    screens.CodexScreen(terminal, "", working=True)
+    request = control_models.SendText(state_values.PRIMARY_SESSION, state_values.PRIMARY_REQUEST, text="/compact")
+
+    outcome = _execute(tmp_path, terminal, request, lead_active=True)
+
+    assert outcome.status == control_models.ControlAcknowledgement.REJECTED
+    assert not terminal.submitted
+
+
+@pytest.mark.parametrize(
+    ("draft", "status", "chosen"),
+    [
+        ("", control_models.ControlAcknowledgement.ACKNOWLEDGED, [MODEL]),
+        (TWO_PARAGRAPHS, control_models.ControlAcknowledgement.REJECTED, []),
+    ],
+)
+def test_model_control_needs_an_empty_composer(
+    tmp_path: Path, draft: str, status: control_models.ControlAcknowledgement, chosen: list[str],
+) -> None:
+    """Open the model picker only from an empty composer, and keep a draft as it is.
+
+    The screen does not give the exact draft back. Before, the control
+    cleared the draft and put back only its first paragraph, so the rest of
+    the draft was lost.
+    """
+    terminal = FakeTerminal()
+    screen = screens.CodexScreen(terminal, draft)
+    request = control_models.SelectModel(state_values.PRIMARY_SESSION, state_values.PRIMARY_REQUEST, MODEL)
 
     outcome = _execute(tmp_path, terminal, request)
 
-    assert outcome.status == control_models.ControlAcknowledgement.ACKNOWLEDGED
-    assert (screen.draft_at_submit, screen.chosen[0]) == ([""], "gpt-5.5")
-    assert screen.draft == "fix the flaky login test"
+    assert outcome.status == status
+    assert (screen.chosen[:1], screen.draft) == (chosen, draft)
 
 
 def test_slash_command_leaves_the_composer(tmp_path: Path) -> None:

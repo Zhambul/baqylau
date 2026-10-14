@@ -2,6 +2,7 @@
 """Typed durable command submissions."""
 
 from baqylau_extension_api.models.base import Identifier
+from baqylau_extension_api.models.documents import DocumentText
 from pydantic import BaseModel
 
 
@@ -10,5 +11,5 @@ class ExtensionCommandRequest(BaseModel):
 
     scope: str
     request_key: Identifier
-    arguments: str
-    expected_state_revision: str | None = None
+    arguments: DocumentText
+    expected_state_revision: Identifier | None = None

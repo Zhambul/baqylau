@@ -61,15 +61,24 @@ function savedDrafts(): string[] {
   return vi.mocked(saveComposerDraft).mock.calls.map((call) => call[1]);
 }
 
+function unconfirmed(id: RequestId): MessageSendOutcome {
+  return {
+    kind: 'basic',
+    requestId: id,
+    status: 'indeterminate',
+    reason: 'no submit confirmation',
+  };
+}
+
 async function send(
-  outcome: (id: RequestId) => MessageSendOutcome,
+  outcome: (id: RequestId, view: SessionViewState) => MessageSendOutcome,
 ): Promise<SessionViewState> {
   appState.connection = 'connected';
   vi.mocked(saveComposerDraft).mockResolvedValue(true);
-  vi.mocked(sendText).mockImplementation((_session, id) =>
-    Promise.resolve(outcome(id)),
-  );
   const view = sessionView(true);
+  vi.mocked(sendText).mockImplementation((_session, id) =>
+    Promise.resolve(outcome(id, view)),
+  );
   const user = userEvent.setup();
   render(Composer, { props: { view } });
 
@@ -87,12 +96,7 @@ describe('session composer', () => {
   });
 
   it('does not give back the text of a send that the session did not confirm', async () => {
-    const view = await send((id) => ({
-      kind: 'basic',
-      requestId: id,
-      status: 'indeterminate',
-      reason: 'no submit confirmation',
-    }));
+    const view = await send(unconfirmed);
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -105,6 +109,36 @@ describe('session composer', () => {
     expect(view.pendingPrompts.map((prompt) => prompt.text)).toEqual([
       'run the tests',
     ]);
+  });
+
+  it('clears the notice of an unconfirmed send when the feed settles its prompt', async () => {
+    const view = await send(unconfirmed);
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('check the terminal');
+    });
+
+    // The delivered prompt comes in the feed.
+    const [pending] = view.pendingPrompts;
+    if (pending !== undefined)
+      view.settlePendingPrompt(pending.requestId, 'reconciled');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
+  it('shows no notice for an unconfirmed send that the feed settled before the result', async () => {
+    await send((id, view) => {
+      // The delivered prompt comes before the send result.
+      view.settlePendingPrompt(id, 'reconciled');
+      return unconfirmed(id);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'send' })).toBeVisible();
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('gives back the text of a send that the session rejected', async () => {

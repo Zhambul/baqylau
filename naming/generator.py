@@ -9,7 +9,7 @@ from pydantic import TypeAdapter
 
 from inference.contract import ModelPromptRequest
 from naming.title_answer import TITLE_FORMAT
-from naming.titles import bounded_prompt, normalize_title
+from naming.titles import bounded_prompt
 
 if TYPE_CHECKING:
     from inference.contract import ModelFactory
@@ -38,6 +38,8 @@ class TitleGenerator:
     def generate(self, prompt: str, session_id: str) -> str:
         """Generate one normalized title from a bounded prompt.
 
+        The answer format of the title normalizes the title.
+
         Returns:
             Text result.
 
@@ -49,5 +51,4 @@ class TitleGenerator:
             session_id,
             TITLE_FORMAT,
         )
-        response = self.models.small().send(request)
-        return normalize_title(response.text)
+        return self.models.small().send(request).text

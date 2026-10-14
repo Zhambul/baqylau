@@ -16,6 +16,10 @@ if TYPE_CHECKING:
     from domain.ids import SessionId
 
 RETRACTION_RETRY_SECONDS = 30.0
+# An escalation often comes just after the computer wakes, before the network
+# is up. So a send that got no answer tries again, a few times.
+SEND_ATTEMPTS = 3
+SEND_RETRY_SECONDS = 30.0
 
 
 @dataclasses.dataclass
@@ -31,6 +35,8 @@ class TelegramHandle:
     outcome: str | None = None
     retry_at: float = 0
     deleting: bool = False
+    # The notifier took the alert back before the send ended, so the send does not try again.
+    withdrawn: bool = False
 
 
 def send_alert(alert: Alert, reason: str | None = None) -> TelegramHandle | None:
@@ -40,7 +46,7 @@ def send_alert(alert: Alert, reason: str | None = None) -> TelegramHandle | None
         The mutable retraction handle, or None when Telegram is disabled.
 
     """
-    message = _telegram_message(alert)
+    message = "{} — {}\n{}".format(*alert_text(alert))
     if not telegram_credentials.enabled():
         return None
     telegram_handle = TelegramHandle(
@@ -56,16 +62,30 @@ def send_alert(alert: Alert, reason: str | None = None) -> TelegramHandle | None
     return telegram_handle
 
 
-def _telegram_message(alert: Alert) -> str:
-    head, title, url = alert_text(alert)
-    return f"{head} — {title}\n{url}"
-
-
 def _telegram_send_body(
     telegram_handle: TelegramHandle,
     message: str,
     reason: str | None,
 ) -> None:
+    for attempt in range(SEND_ATTEMPTS):
+        if attempt:
+            time.sleep(SEND_RETRY_SECONDS)
+        if telegram_handle.withdrawn or not _send_once(telegram_handle, message, reason):
+            break
+    telegram_handle.done = True
+
+
+def _send_once(
+    telegram_handle: TelegramHandle,
+    message: str,
+    reason: str | None,
+) -> bool:
+    """Send the message one time, and record the result.
+
+    Returns:
+        True when the request got no answer, so that a later try can work.
+
+    """
     try:
         response = telegram_api.send_message(message)
     except (OSError, RuntimeError, ValueError):
@@ -74,8 +94,7 @@ def _telegram_send_body(
             "dashboard telegram notify",
             NotificationSessionAudit(session_id=telegram_handle.session_id),
         )
-        telegram_handle.done = True
-        return
+        return False
     if response.ok:
         telegram_handle.chat = response.chat
         telegram_handle.msg_id = response.message_id
@@ -94,7 +113,7 @@ def _telegram_send_body(
             message_id=response.message_id,
         ),
     )
-    telegram_handle.done = True
+    return response.unanswered
 
 
 def retract_alert(
@@ -107,6 +126,7 @@ def retract_alert(
 
     """
     if not telegram_handle.done:
+        telegram_handle.withdrawn = True
         return PENDING
     if telegram_handle.outcome in {OK, GONE}:
         return str(telegram_handle.outcome)

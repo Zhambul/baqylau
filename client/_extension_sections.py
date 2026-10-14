@@ -16,7 +16,7 @@ import _http
 import _model_terminal
 import _render_styles as styles
 from _render_extension_blocks import view_rows
-from _render_extension_text import TONE_COLORS, span
+from _render_extension_text import TONE_COLORS, one_line, span
 from _render_rows import rows
 from _render_styles import _ScorePart
 
@@ -84,12 +84,13 @@ def score_chips(reply: _model_terminal.PaneSectionsReply) -> tuple[_ScorePart, .
 
     """
     chips = [_chip(view) for view in reply.views]
-    chips.extend(_ScorePart(f"{title} unavailable", styles.FAILURE) for title in reply.unavailable)
+    unavailable = [one_line(f"{title} unavailable") for title in reply.unavailable]
+    chips.extend(_ScorePart(text, styles.FAILURE) for text in unavailable)
     return tuple(chips)
 
 
 def _chip(view: _model_terminal.TerminalViewDocument) -> _ScorePart:
     status = next((block for block in view.blocks if block.kind == "status"), None)
     if status is None:
-        return _ScorePart(view.title, styles.MUTED)
-    return _ScorePart(f"{view.title}: {status.label}", TONE_COLORS[status.tone])
+        return _ScorePart(one_line(view.title), styles.MUTED)
+    return _ScorePart(one_line(f"{view.title}: {status.label}"), TONE_COLORS[status.tone])

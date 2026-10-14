@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from time import monotonic
 
 from core.work_queue import WorkKind, WorkQueue
+from engine import stage_continuation
 from extensions.interpretation_contract import CoreInterpretation
 from extensions.processing_contract import ExtensionProcessingBatch
 
 MIXED_SECONDS = 1.0
-CONTINUATION_SECONDS = 0.01
 CONTINUATION_KEY = "mixed raw continuation"
 
 
@@ -43,5 +43,4 @@ def read_mixed(
     interval = ProcessingSlice(monotonic() + seconds)
     completed = batch.interpret_pending(core, stopped, yield_requested=interval.expired)
     pending = not stopped() and completed > 0
-    delay = CONTINUATION_SECONDS if pending else None
-    work_queue.set_deadline(WorkKind.RAW, delay, CONTINUATION_KEY)
+    stage_continuation.continue_stage(work_queue, WorkKind.RAW, CONTINUATION_KEY, worked=pending)

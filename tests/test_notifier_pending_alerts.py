@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
@@ -14,6 +15,9 @@ from domain import ids, lifecycle, session_state
 from domain.actor_state import ActorStatus
 from notify import notifier, presence
 from notify.channels import alert, retraction, telegram
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 SESSION = ids.SessionId("session-one")
 SETTLE_SECONDS = 60
@@ -25,7 +29,9 @@ class _ReadModel:
     def __init__(self) -> None:
         self.status: ActorStatus | None = ActorStatus.WORKING
 
-    def lead_sessions(self) -> tuple[SimpleNamespace, ...]:
+    def lead_sessions(self, session_ids: Collection[ids.SessionId]) -> tuple[SimpleNamespace, ...]:
+        if SESSION not in session_ids:
+            return ()
         facts = session_state.SessionFacts(
             session_id=SESSION,
             harness=ids.HarnessName("codex"),
@@ -84,7 +90,9 @@ def _notifier(read_model: _ReadModel, settings: _Settings) -> notifier.Notifier:
     return notifier.Notifier(
         notifier.NotifierDependencies(
             session_data_repository=Mock(lead_sessions=read_model.lead_sessions),
-            terminal_adapter=Mock(live_sessions=frozenset, session_tab_focused=lambda _session_id: False),
+            terminal_adapter=Mock(
+                live_sessions=lambda: frozenset((SESSION,)), session_tab_focused=lambda _session_id: False,
+            ),
             repository_queries=Mock(project_directory=str),
             dashboard_notification_state=Mock(),
             notification_setting_repository=Mock(

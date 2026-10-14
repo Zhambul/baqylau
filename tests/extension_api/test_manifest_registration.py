@@ -54,7 +54,7 @@ def test_settings_defaults_must_match_schema() -> None:
     manifest = full_manifest_sample.full_manifest()
     assert manifest.settings is not None
     invalid = manifest.settings.model_copy(update={"defaults": samples.encoded_document("123")})
-    with pytest.raises(ExtensionContractError, match="string"):
+    with pytest.raises(ExtensionContractError, match="type at"):
         validate_manifest(manifest.model_copy(update={"settings": invalid}))
 
 

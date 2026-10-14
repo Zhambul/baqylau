@@ -6,8 +6,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
+import pytest
 from baqylau_extension_api.models.scopes import ExtensionScope
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from api.extensions.job_models import ExtensionJobCancelRequest, ExtensionJobReconcileRequest
 from tests.sdk_test_resources import extensions_resource
@@ -92,6 +93,12 @@ def test_job_cancel_posts_the_exact_revision() -> None:
     assert isinstance(posted[1], ExtensionJobCancelRequest)
     assert posted[1].expected_revision == FIRST_REVISION
     assert (response.status, response.revision) == ("canceled", SECOND_REVISION)
+
+
+def test_job_cancel_refuses_an_empty_reason() -> None:
+    """The route validates the reason as the cancel request does, so an empty reason is a 400, not an internal error."""
+    with pytest.raises(ValidationError):
+        ExtensionJobCancelRequest(scope=SCOPE.model_dump_json(), expected_revision=FIRST_REVISION, reason="")
 
 
 def test_job_reconcile_posts_the_exact_revision() -> None:

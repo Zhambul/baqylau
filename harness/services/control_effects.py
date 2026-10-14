@@ -34,13 +34,6 @@ if TYPE_CHECKING:
 JSON_ENCODING = "json"
 
 
-def _message_text(send_text: SendText) -> str:
-    attachments = " ".join(attachment.local_path for attachment in send_text.attachments)
-    separator = "\n" if attachments and send_text.text else ""
-    text = attachments + separator
-    return (text + send_text.text).strip()
-
-
 class ControlEffectRecorder(control_contract.ControlEffects):
     """Make confirmed control effects durable for the interpreter."""
 
@@ -63,7 +56,10 @@ class ControlEffectRecorder(control_contract.ControlEffects):
         if session.plugin is None:
             message = f"session has no attached harness plugin: {session.session_id}"
             raise ValueError(message)
-        text = _message_text(send_text)
+        # Each harness puts the files of a prompt before its text, and in its
+        # own form. So the queue keeps only the text: the delivered prompt
+        # ends with it. A send of files only has no text, and no queue item.
+        text = send_text.text.strip()
         if not text:
             return
         harness = session.plugin.harness_info.name
@@ -128,7 +124,7 @@ class ControlEffectRecorder(control_contract.ControlEffects):
                         PlanDecisionObservation(
                             attention_id=decide_plan.attention_id,
                             state=plan_decision_result.state,
-                            feedback=decide_plan.feedback,
+                            feedback=plan_decision_result.feedback,
                             edited=False,
                             turn_id=pending_session_entry.turn_id,
                         ),

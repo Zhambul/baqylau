@@ -143,6 +143,7 @@ def foreground_background_hook(tmp_path: Path) -> BackgroundHookFixture:
         fixture.TOOL_NAME_FIELD: fixture.BASH_TOOL,
         fixture.TOOL_USE_ID_FIELD: "op-one",
         fixture.TOOL_INPUT_FIELD: {fixture.COMMAND_FIELD: "sleep 30; echo done"},
+        fixture.PERMISSION_MODE_FIELD: fixture.BYPASS_PERMISSIONS_MODE,
     }
     gateway = claude_hooks.ClaudeHookGateway()
     support_hooks.deliver_hook(gateway, encoded_json_document(document))

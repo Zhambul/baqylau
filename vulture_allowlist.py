@@ -334,6 +334,8 @@ reminder_id  # QueuedCommandAttachment Claude 2.1.296 field
 repeats_compact_summary  # UserRecord Claude 2.1.294 field
 requested_model  # AssistantRecord Claude 2.1.295 field
 thinking_display  # AssistantRecord Claude 2.1.296 field
+api_error_params  # AssistantRecord Claude 2.1.296 field
+usage_limit_note  # UserRecord Claude 2.1.296 field
 is_aborted_mid_stream  # AssistantRecord
 is_api_error_message  # AssistantRecord
 api_error_status  # AssistantRecord

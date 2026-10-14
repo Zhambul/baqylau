@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import time
 from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
@@ -13,21 +14,32 @@ from notify.notifier_processing import NOTIFICATION_RETRY_SECONDS, _NotifierRetr
 if TYPE_CHECKING:
     import threading
 
+# Each store commit wakes the notifier. One scan reads all the commits of a
+# short burst, so that a busy daemon does not scan after each commit.
+SCAN_INTERVAL_SECONDS = 0.5
+
 
 class Notifier(_NotifierRetraction):
     """Publish and deliver transitions into canonical attention states."""
 
     def run(self, stop: threading.Event) -> None:
-        """Wait for changed state, a delivery deadline, or a failed-delivery retry."""
+        """Wait for changed state, a delivery deadline, or a failed-delivery retry.
+
+        A change waits until one scan interval after the start of the last scan.
+        A delivery deadline does not wait.
+        """
         with ExitStack() as cleanup, self._changes.subscribe_thread() as changed:
             self._wake = changed
             cleanup.callback(setattr, self, "_wake", None)
             while not stop.is_set():
                 changed.clear()
+                scanned_at = time.monotonic()
                 delay = self._scan_or_retry()
+                deadline = None if delay is None else time.monotonic() + delay
                 if stop.is_set():
                     return
-                changed.wait(delay)
+                if changed.wait(delay):
+                    stop.wait(_rest(scanned_at, deadline))
 
     def stop(self) -> None:
         """Release the worker wait after its stop event is set."""
@@ -44,3 +56,16 @@ class Notifier(_NotifierRetraction):
     def _scan_delay(self) -> float | None:
         self.scan()
         return self._next_delay()
+
+
+def _rest(scanned_at: float, deadline: float | None) -> float:
+    """Return the wait before the scan of a change.
+
+    Returns:
+        The seconds until one scan interval after the last scan, or until the deadline when it comes first.
+
+    """
+    next_scan = scanned_at + SCAN_INTERVAL_SECONDS
+    if deadline is not None:
+        next_scan = min(next_scan, deadline)
+    return max(0, next_scan - time.monotonic())

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { answerQuestion } from '../../api/controls';
+import { saveDialogDraft } from '../../api/session-preferences';
 import { translateEntry } from '../../api/translators/entries';
 import { decodeSessionApplicationFrame } from '../../api/stream-decoder';
 import { AppState } from '../../app/app-state.svelte';
@@ -189,6 +190,25 @@ describe('question card state', () => {
     flushSync();
 
     expect(screen.getByRole('button', { name: /Deny/ })).toHaveClass('on');
+  });
+
+  it('saves the picked answer when a tab switch ends the card', async () => {
+    const view = answeringView();
+    const user = userEvent.setup();
+    const card = render(AskCard, {
+      props: { entry: permission(3, 'per-three', 'Run git push?'), view },
+    });
+    await user.click(screen.getByRole('button', { name: /Deny/ }));
+
+    // The person opens the jobs tab before the save delay ends.
+    card.unmount();
+
+    expect(saveDialogDraft).toHaveBeenCalledWith(
+      view.sessionId,
+      'per-three',
+      view.clientId,
+      [{ selected: ['Deny'], other: '' }],
+    );
   });
 
   it('lets the person answer the next open question after an answer', async () => {

@@ -41,7 +41,7 @@ def test_confirmed_plan_decision_becomes_one(
     feedback: str | None,
     state: outcomes.PlanState,
 ) -> None:
-    """Record the plan state that the harness applied, not a guess from the request."""
+    """Record the plan state and feedback that the harness applied, not a guess from the request."""
     attention_id = PLAN_ID
     control_fixture = recording.control_effect_fixture()
     pending = entries.pending_plan_entry(attention_id)
@@ -53,7 +53,7 @@ def test_confirmed_plan_decision_becomes_one(
         feedback,
     )
 
-    control_fixture.recorder.plan_decided(control_fixture.session, request, _applied(state), pending)
+    control_fixture.recorder.plan_decided(control_fixture.session, request, _applied(state, feedback), pending)
 
     event = control_fixture.translated_event()
     assert event.actor_id == control_values.TEST_ACTOR_ID
@@ -106,7 +106,8 @@ def test_plan_feedback_is_newer_revision() -> None:
     assert plan_resolution_phase(generic) != plan_resolution_phase(feedback)
 
 
-def _applied(state: outcomes.PlanState) -> control_models.PlanDecisionResult:
+def _applied(state: outcomes.PlanState, feedback: str | None = None) -> control_models.PlanDecisionResult:
     return control_models.PlanDecisionResult(
-        control_values.TEST_REQUEST_ID, control_models.ControlAcknowledgement.ACKNOWLEDGED, state=state,
+        control_values.TEST_REQUEST_ID, control_models.ControlAcknowledgement.ACKNOWLEDGED,
+        state=state, feedback=feedback,
     )

@@ -23,13 +23,16 @@ export function accountName(row: UsageRow): string {
 }
 
 // A model cap has its own slot after all account windows, so that the
-// account windows of each host stay side by side in the same columns.
+// account windows of each host stay side by side in the same columns. Each
+// model has its own slot, because a column shows the name of one model.
 function usageSlot(window: UsageWindow): string {
   const place =
     window.durationMinutes !== null && window.durationMinutes > 0
       ? `m${String(window.durationMinutes)}`
       : `k${window.key}`;
-  return `${window.scope}:${place}`;
+  return window.scope === 'model'
+    ? `model:${place}:${window.modelId ?? window.key}`
+    : `${window.scope}:${place}`;
 }
 
 export function windowsBySlot(
@@ -110,7 +113,7 @@ function slotScope(slot: string): number {
 }
 
 function slotMinutes(slot: string): number {
-  const place = slot.slice(slot.indexOf(':') + 1);
+  const place = slot.split(':')[1] ?? '';
   if (!place.startsWith('m')) return Number.MAX_SAFE_INTEGER;
   const minutes = Number.parseInt(place.slice(1), 10);
   return Number.isFinite(minutes) ? minutes : Number.MAX_SAFE_INTEGER;

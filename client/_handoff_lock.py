@@ -33,6 +33,16 @@ class PaneLock:
         self._descriptor = descriptor
         return True
 
+    @property
+    def held(self) -> bool:
+        """Tell whether this process holds a pane lock.
+
+        Returns:
+            True after a claim that succeeded.
+
+        """
+        return self._descriptor is not None
+
 
 pane_lock = PaneLock()
 

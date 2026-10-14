@@ -4,16 +4,20 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 from baqylau_extension_api.models.scopes import ExtensionScope, InstallationScope
 
 from repository.contract.extension_observers import ObserverCursor
 from repository.contract.pending_scope_query import PendingScopeQuery
 from repository.impl.sqlite.extension_observers import SqliteExtensionObserverRepository
+from repository.impl.sqlite.extension_projections import SqliteExtensionProjectionRepository
 from tests import sqlite_test_fixtures as core
 from tests.extension_host import canonical_history_fixture as history
 
 if TYPE_CHECKING:
+    import pytest
+
     from repository.impl.sqlite.connection import SqliteDatabase
 
 OWNER = "test.observer"
@@ -78,3 +82,16 @@ def test_first_live_pass_starts_at_the_head(main: SqliteDatabase) -> None:
     assert pending(main) == ()
     history.insert_core(main, core.a_started_event("after-enable"), DEFAULT)
     assert len(pending(main)) == 1
+
+
+def test_later_floor_pass_takes_no_write_lock(
+    main: SqliteDatabase, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only the first pass writes the floor; each later pass of each consumer reads it and takes no write lock."""
+    consumers = (SqliteExtensionObserverRepository(main), SqliteExtensionProjectionRepository(main))
+    for consumer in consumers:
+        consumer.ensure_floor(OWNER, DEFAULT, DEFAULT)
+    monkeypatch.setattr(main, "write", Mock(side_effect=AssertionError("a later pass took the write lock")))
+
+    for consumer in consumers:
+        consumer.ensure_floor(OWNER, DEFAULT, DEFAULT)

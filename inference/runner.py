@@ -19,13 +19,16 @@ if TYPE_CHECKING:
 
 PROVIDER_ATTEMPT_TIMEOUT_SECONDS = 30.0
 POLL_SECONDS = 0.05
+PROMPT_FILE_NAME = "prompt"
 OUTPUT_FILE_NAME = "output"
 SCHEMA_FILE_NAME = "answer-schema.json"
-# The terminal wraps a long line at its width, and a screen row loses the
-# space at its end. So the provider writes its standard output to a file, and
-# its error output stays on the screen.
+# The provider reads the prompt from a file on its standard input. A
+# command-line argument cannot hold a NUL, and the system limits all arguments
+# to about 1 MiB together. The terminal wraps a long line at its width, and a
+# screen row loses the space at its end. So the provider writes its standard
+# output to a file, and its error output stays on the screen.
 SHELL = "/bin/sh"
-OUTPUT_TO_FILE_SCRIPT = 'exec "$@" > "$0"'
+PROVIDER_SCRIPT = 'output="$1"; shift; exec "$@" < "$0" > "$output"'
 
 
 @dataclass(frozen=True)
@@ -91,29 +94,29 @@ class ModelRunner:
 
         """
         with ExitStack() as cleanup:
-            directory = cleanup.enter_context(
+            directory = Path(cleanup.enter_context(
                 tempfile.TemporaryDirectory(prefix="baqylau-model-"),
-            )
-            schema = _answer_schema(request.answer_format, Path(directory))
-            output_path = Path(directory) / OUTPUT_FILE_NAME
-            window_id = self._open(candidate, request, output_path, schema)
+            ))
+            schema = _answer_schema(request.answer_format, directory)
+            output_path = directory / OUTPUT_FILE_NAME
+            window_id = self._open(candidate, _prompt_file(request.prompt, directory), output_path, schema)
             cleanup.callback(self._close, window_id)
             return self._read_response(window_id, output_path, request.answer_format, deadline)
 
     def _open(
         self,
         candidate: commands.ProviderCandidate,
-        request: contract.ModelPromptRequest,
+        prompt_path: Path,
         output_path: Path,
         schema: commands.AnswerSchema | None,
     ) -> WindowId:
-        command = candidate.command(request.prompt, schema)
+        command = candidate.command(schema)
         provider_command = (candidate.executable, *command[1:])
         runtime_config = self.runtime_configs.for_harness(candidate.harness)
         opened = self.terminal.tabs.open_tab(
             tab_models.TabOpenRequest(
                 working_directory=str(output_path.parent),
-                command=(SHELL, "-c", OUTPUT_TO_FILE_SCRIPT, str(output_path), *provider_command),
+                command=(SHELL, "-c", PROVIDER_SCRIPT, str(prompt_path), str(output_path), *provider_command),
                 title="Baqylau internal model",
                 environment=commands.model_environment(candidate.harness, runtime_config),
             ),
@@ -162,6 +165,13 @@ def _answer_schema(answer_format: contract.AnswerFormat | None, directory: Path)
     schema_path = directory / SCHEMA_FILE_NAME
     schema_path.write_text(answer_format.schema_json, encoding="utf-8")
     return commands.AnswerSchema(answer_format.schema_json, str(schema_path))
+
+
+def _prompt_file(prompt: str, directory: Path) -> Path:
+    prompt_path = directory / PROMPT_FILE_NAME
+    # A prompt from session text can hold a lone surrogate, which UTF-8 cannot encode.
+    prompt_path.write_text(prompt, encoding="utf-8", errors="replace")
+    return prompt_path
 
 
 def _file_text(path: Path) -> str:

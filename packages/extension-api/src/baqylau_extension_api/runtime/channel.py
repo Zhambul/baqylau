@@ -106,9 +106,10 @@ class RpcChannel:
         response = await sender.send(self._peer, method, envelope)
         try:
             return response_adapter.validate_json(response.json_text, strict=True)
-        except ValueError as exc:
+        except ValueError:
+            # The validation text holds the reply data, which can hold feature data or a secret.
             message = "extension RPC reply does not match its public model"
-            raise ExtensionTransportError(message) from exc
+            raise ExtensionTransportError(message) from None
 
 
 def stream_channel(

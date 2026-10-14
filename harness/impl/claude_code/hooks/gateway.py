@@ -121,6 +121,7 @@ class ClaudeHookGateway(HarnessHookGateway):
         raw_events = _hook_events(harness_hook_request, hook_observation)
         output_events, reply = shell_output.shell_output_events(
             document,
+            harness_hook_request.payload,
             _source_context(hook_observation),
             permission.permission_reply(document),
         )

@@ -7,6 +7,7 @@
     saveComposerDraftOnExit,
   } from '../../api/session-preferences';
   import { getAppState } from '../../app/app-context';
+  import type { RequestId } from '../../app/domain-ids';
   import AttachmentButton from '../../attachments/AttachmentButton.svelte';
   import AttachmentStrip from '../../attachments/AttachmentStrip.svelte';
   import {
@@ -44,6 +45,12 @@
   let pendingRemote = $state<{ text: string; sequence: number } | null>(null);
   let sending = $state(false);
   let failure = $state<string | null>(null);
+  // The notice of a send that the session did not confirm. It shows only
+  // while the feed has that prompt as pending: a delivered prompt clears it.
+  let unconfirmedSend = $state<{
+    readonly requestId: RequestId;
+    readonly notice: string;
+  } | null>(null);
   let dropping = $state(false);
   let historyIndex = $state<number | null>(null);
   let historyBase = $state('');
@@ -87,6 +94,17 @@
     view.entries
       .filter(isDeliveredPrompt)
       .map((entry) => entry.body.content.text),
+  );
+  const unconfirmedNotice = $derived(
+    unconfirmedSend !== null &&
+      view.pendingPrompts.some(
+        (prompt) => prompt.requestId === unconfirmedSend?.requestId,
+      )
+      ? unconfirmedSend.notice
+      : null,
+  );
+  const shownFailure = $derived(
+    attachmentTray.failure ?? failure ?? unconfirmedNotice,
   );
 
   $effect(() => {
@@ -186,6 +204,7 @@
     edited = true;
     localSequence = Math.max(localSequence, Date.now());
     failure = null;
+    unconfirmedSend = null;
     historyIndex = null;
     scheduleDraft();
   }
@@ -240,6 +259,7 @@
     }
     sending = true;
     failure = null;
+    unconfirmedSend = null;
     if (canResume) {
       await resume(text, attachments);
       return;
@@ -270,7 +290,8 @@
       // The harness can have the text already. The prompt stays in the feed,
       // where the delivered message settles it, and the composer does not
       // give the text back for a second send.
-      failure = unconfirmed(outcome);
+      const notice = unconfirmed(outcome);
+      unconfirmedSend = notice === null ? null : { requestId, notice };
       if (outcome.kind === 'message-delivery' && outcome.status === 'queued') {
         view.settlePendingPrompt(requestId, 'dropped', 'queued');
         view.queuePendingPrompt(requestId, text);
@@ -571,9 +592,9 @@
         ? 'resume & send'
         : 'send'}
   </button>
-  {#if failure !== null || attachmentTray.failure !== null}
+  {#if shownFailure !== null}
     <div class="composer-error" role="alert">
-      {attachmentTray.failure ?? failure}
+      {shownFailure}
     </div>
   {/if}
   <SlashCommandMenu

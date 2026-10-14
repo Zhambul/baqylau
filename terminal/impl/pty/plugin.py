@@ -115,7 +115,7 @@ class PtyTabs(TerminalTabs):
                 tab_open_request.working_directory,
                 tab_open_request.environment,
             )
-        except OSError as error:
+        except (OSError, ValueError) as error:
             return TabOpenResponse(succeeded=False, window_id=None, reason=f"pty launch failed: {error}")
         return TabOpenResponse(succeeded=True, window_id=window.window_id)
 

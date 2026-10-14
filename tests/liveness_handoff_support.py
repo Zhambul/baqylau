@@ -69,7 +69,19 @@ class Scans:
         )
 
     def displaced(self, terminal_windows: TerminalWindows) -> list[str]:
-        """Scan the sessions with the same terminal read a few times.
+        """Scan the sessions a few times, each time with a new terminal read of the same windows.
+
+        Returns:
+            The sessions that liveness finished as displaced, until now.
+
+        """
+        for _ in range(SCANS):
+            # A new tuple is a new read: one read used again confirms no new owner.
+            self._puller.pull(tuple(iter(terminal_windows)))
+        return self._displaced()
+
+    def displaced_in_one_read(self, terminal_windows: TerminalWindows) -> list[str]:
+        """Scan the sessions a few times with one terminal read, as source passes in one second do.
 
         Returns:
             The sessions that liveness finished as displaced, until now.
@@ -77,6 +89,9 @@ class Scans:
         """
         for _ in range(SCANS):
             self._puller.pull(terminal_windows)
+        return self._displaced()
+
+    def _displaced(self) -> list[str]:
         return [
             str(raw_event.session_id) for raw_event in self.raw_events.recorded
             if raw_event.source_position == DISPLACED

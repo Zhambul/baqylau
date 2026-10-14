@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Bound one host model call, wait for it cheaply, and pass its prompt as a prompt."""
+"""Bound one host model call, wait for it cheaply, and pass its prompt on the standard input."""
 
 from __future__ import annotations
 
@@ -87,10 +87,10 @@ def test_wait_reads_only_the_model_window() -> None:
     ids=["codex", "claude"],
 )
 def test_list_prompt_is_not_read_as_an_option(outputs: tuple[str, ...], attempt: int) -> None:
-    """A prompt that starts with "-" follows "--", so the CLI does not read it as an option."""
+    """The prompt goes to the standard input of the CLI, so the CLI does not read a "-" at its start as an option."""
     terminal = InferenceTerminal(outputs)
 
     HostInferenceService(factory(terminal), "baqylau.git").infer(InferenceRequest(prompt=LIST_PROMPT))
 
-    command = provider_command(terminal.opened_tabs[attempt])
-    assert command[command.index(LIST_PROMPT) - 1] == "--"
+    assert terminal.prompts[attempt] == LIST_PROMPT
+    assert LIST_PROMPT not in provider_command(terminal.opened_tabs[attempt])

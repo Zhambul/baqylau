@@ -7,11 +7,10 @@ import time
 from pydantic import ValidationError
 
 from harness.contract import ControlHandler
-from harness.impl.claude_code import probe
+from harness.impl.claude_code import composer_state
 from harness.impl.claude_code.canonical import records, transcript_titles as transcript
 from harness.impl.claude_code.controls import controller_commands as commands, controller_values as control_values
 from harness.models import controls as control_models
-from harness.services import composer as composer_service
 from harness.services.terminal_driver import TerminalDriver
 
 
@@ -68,7 +67,7 @@ def _rename_command(
     )
 
 
-def _rename_with_preserved_draft(
+def _rename_in_empty_composer(
     request: control_models.ControlRequest,
     control_context: control_models.ControlContext,
     command: str,
@@ -81,27 +80,16 @@ def _rename_with_preserved_draft(
             control_models.ControlAcknowledgement.REJECTED,
             control_values.SESSION_NOT_LIVE_REASON,
         )
-    driver = TerminalDriver(control_context.terminal)
-    try:
-        return composer_service.with_preserved_draft(
-            probe.ClaudeCodeComposer(),
-            driver,
-            window_id,
-            lambda: _rename_command(request, control_context, command, expected),
-        )
-    except composer_service.ComposerRestoreError as error:
-        return control_models.ControlResult(
-            request.request_id,
-            control_models.ControlAcknowledgement.INDETERMINATE,
-            str(error),
-        )
-    except probe.ComposerError as error:
-        # The draft could not be cleared, so the rename was not typed.
+    refusal = composer_state.command_refusal(
+        TerminalDriver(control_context.terminal), window_id, "the /rename command was not typed",
+    )
+    if refusal is not None:
         return control_models.ControlResult(
             request.request_id,
             control_models.ControlAcknowledgement.REJECTED,
-            str(error),
+            refusal,
         )
+    return _rename_command(request, control_context, command, expected)
 
 
 class RenameSessionHandler(ControlHandler):
@@ -143,7 +131,7 @@ class RenameSessionHandler(ControlHandler):
                 request.request_id,
                 control_models.ControlAcknowledgement.ACKNOWLEDGED,
             )
-        return _rename_with_preserved_draft(request, control_context, f"/rename {request.name}", request.name)
+        return _rename_in_empty_composer(request, control_context, f"/rename {request.name}", request.name)
 
 
 class AutoNameSessionHandler(ControlHandler):
@@ -166,4 +154,4 @@ class AutoNameSessionHandler(ControlHandler):
         if not isinstance(request, control_models.AutoNameSession):
             msg = "auto_name_session handler requires AutoNameSession"
             raise TypeError(msg)
-        return _rename_with_preserved_draft(request, control_context, "/rename", None)
+        return _rename_in_empty_composer(request, control_context, "/rename", None)

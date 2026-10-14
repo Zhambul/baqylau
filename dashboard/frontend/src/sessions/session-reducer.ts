@@ -71,6 +71,15 @@ export function prependLiveEntries(
   ).slice(0, Math.max(MAXIMUM_FEED_ENTRIES, currentNewestFirst.length));
 }
 
+/** The rows of the feed before a change that the feed after it does not have. */
+export function pushedOutEntries(
+  before: readonly Entry[],
+  after: readonly Entry[],
+): readonly Entry[] {
+  const kept = new Set(after.map((entry) => entry.entryId));
+  return before.filter((entry) => !kept.has(entry.entryId));
+}
+
 export function appendOlderEntries(
   currentNewestFirst: readonly Entry[],
   olderOldestFirst: readonly Entry[],

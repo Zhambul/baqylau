@@ -16,13 +16,13 @@ from baqylau_extension_api.models.observer_jobs import (
 from baqylau_extension_api.observers import requests as observer_requests, results as observer_results
 
 from domain.extension_jobs import JobCancelStatus, JobState
-from extensions import job_settlement, job_states, observer_calls
+from extensions import job_settlement, job_states, observer_calls, observer_packages
 
 if TYPE_CHECKING:
     from baqylau_extension_api.models.documents import EncodedDocument
 
     from extensions.observer_models import ObserverRun, ObserverStores
-    from extensions.observer_packages import ObserverPackage
+    from extensions.registry_package import RegistryPackage
     from repository.contract.extension_jobs import ExtensionJob
 
 PROVEN_STOPS = (JobCancelStatus.CANCELED, JobCancelStatus.OUTCOME_UNKNOWN)
@@ -32,12 +32,13 @@ CANCELED_BEFORE_START = Diagnostic(
 
 
 def cancel_observer_job(
-    stores: ObserverStores, package: ObserverPackage, job: ExtensionJob, reason: str,
+    stores: ObserverStores, packages: tuple[RegistryPackage, ...], job: ExtensionJob, reason: str,
 ) -> tuple[ExtensionJob, ObservationCancelResult]:
     """Stop one job; only a running attempt gets a cancel call, and only a proven stop is stored.
 
-    The host cancels a job that did not start. A job that ended keeps its
-    state and its result.
+    The host cancels a job that did not start, with no call, so the package
+    of that job need not be active. A job that ended keeps its state and its
+    result.
 
     Returns:
         The stored job and the checked acknowledgment.
@@ -45,13 +46,13 @@ def cancel_observer_job(
     """
     current, answer = job_states.host_cancel(stores.jobs, job, CANCELED_BEFORE_START)
     if answer is None:
-        return _cancel_running(stores, package, current, reason)
+        return _cancel_running(stores, observer_packages.observer_package(packages, current.owner), current, reason)
     binding = ObservationJobBinding.model_validate_json(current.binding)
     return current, ObservationCancelResult(binding=binding, status=answer)
 
 
 def _cancel_running(
-    stores: ObserverStores, package: ObserverPackage, job: ExtensionJob, reason: str,
+    stores: ObserverStores, package: observer_packages.ObserverPackage, job: ExtensionJob, reason: str,
 ) -> tuple[ExtensionJob, ObservationCancelResult]:
     binding = observer_calls.current_binding(package, ObservationJobBinding.model_validate_json(job.binding))
     cancel_request = observer_requests.validate_observation_cancel(package.manifest, ObservationCancelRequest(

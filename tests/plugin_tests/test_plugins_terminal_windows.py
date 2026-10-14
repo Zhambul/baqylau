@@ -41,7 +41,7 @@ def test_terminal_adapter_does_not_give_untagged() -> None:
     )
 
     assert adapter.window_for_session(PRIMARY_SESSION) is None
-    assert adapter.live_sessions((PRIMARY_SESSION,)) == frozenset()
+    assert adapter.live_sessions() == frozenset()
 
 
 def test_terminal_adapter_rejects_copied_window() -> None:
@@ -120,12 +120,7 @@ def test_terminal_adapter_gives_shared_window() -> None:
 
     assert adapter.window_for_session(SessionId("session-old")) is None
     assert adapter.window_for_session(SessionId(fixture.SESSION_NEW_ID)) == fixture.WINDOW_ONE_ID
-    assert adapter.live_sessions(
-        (
-            SessionId("session-old"),
-            SessionId(fixture.SESSION_NEW_ID),
-        ),
-    ) == frozenset((SessionId(fixture.SESSION_NEW_ID),))
+    assert adapter.live_sessions() == frozenset((SessionId(fixture.SESSION_NEW_ID),))
 
 
 def test_terminal_adapter_measures_activity_pane() -> None:
@@ -176,7 +171,7 @@ def test_adapter_reads_processes_for_ownership() -> None:
     adapter = TerminalAdapter(terminal.plugin(), FakeSessions({fixture.SESSION_ONE_ID: fixture.WINDOW_ONE_ID}))
 
     assert adapter.window_for_session(PRIMARY_SESSION) == fixture.WINDOW_ONE_ID
-    assert adapter.live_sessions((PRIMARY_SESSION,)) == frozenset((PRIMARY_SESSION,))
+    assert adapter.live_sessions() == frozenset((PRIMARY_SESSION,))
     window_id = WindowId(fixture.WINDOW_ONE_ID)
     assert adapter.window_hosts_process(window_id, fixture.WINDOW_PROCESS_ID, fixture.CODEX_HARNESS)
     assert terminal.descendant_reads == 0

@@ -134,10 +134,18 @@ def line_spans(line: terminal.TextLineDocument) -> list[styles.Span]:
     return [span(run.text, run.tone, bold=run.bold) for run in line.spans]
 
 
-def one_line_spans(line: terminal.TextLineDocument) -> list[styles.Span]:
-    """Paint one line of styled runs in one terminal row.
+def one_line(text: str) -> str:
+    """Put text in one terminal row: a line feed becomes a space.
 
-    A line feed becomes a space, for a layout that has one row for the line.
+    Returns:
+        The text with no line feed.
+
+    """
+    return text.replace("\n", " ")
+
+
+def one_line_spans(line: terminal.TextLineDocument) -> list[styles.Span]:
+    """Paint one line of styled runs in one terminal row, for a layout that has one row for the line.
 
     Returns:
         The spans with their tone colors.
@@ -145,6 +153,6 @@ def one_line_spans(line: terminal.TextLineDocument) -> list[styles.Span]:
     """
     painted: list[styles.Span] = []
     for run in line.spans:
-        text = run.text.replace("\n", " ")
+        text = one_line(run.text)
         painted.append(span(text, run.tone, bold=run.bold))
     return painted

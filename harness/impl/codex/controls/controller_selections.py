@@ -6,18 +6,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from harness.contract import ControlHandler
-from harness.impl.codex.controls import backtrack, composer, composer_state, modeldialog, modeldialog_steps
+from harness.impl.codex.controls import backtrack, composer, modeldialog, modeldialog_steps
 from harness.impl.codex.controls.controller_results import error_detail
 from harness.impl.codex.controls.controller_values import SESSION_NOT_LIVE_REASON
 from harness.models import controls as control_models
-from harness.services.composer import ComposerRestoreError, with_preserved_draft
 from harness.services.terminal_driver import TerminalDriver
 
 if TYPE_CHECKING:
     from domain.ids import RequestId
     from harness.impl.codex.continuity import RewindContinuity
-
-PICKER_BLOCKED_REASON = "the Codex composer is not visible, so the model picker was not opened"
 
 
 class ApplyRewindHandler(ControlHandler):
@@ -125,11 +122,11 @@ def _select(
     model: str = "",
     effort: str | None = "",
 ) -> control_models.ControlResult:
-    """Drive the model picker and keep the terminal draft.
+    """Drive the model picker from an empty composer.
 
-    The picker opens with a paste of /model and Enter. A draft in the composer
-    would join that text, and Codex would submit both as a prompt. In a
-    dialog, Enter would select a row of the dialog.
+    The picker opens with a paste of /model and Enter. A draft would join
+    that text, so the control refuses a composer that is not empty, and the
+    draft stays as it is.
 
     Returns:
         The control result.
@@ -141,18 +138,12 @@ def _select(
             request_id, control_models.ControlAcknowledgement.REJECTED, SESSION_NOT_LIVE_REASON,
         )
     driver = TerminalDriver(control_context.terminal)
-    if not composer_state.visible(driver.read_text(window_id)):
-        return control_models.ControlResult(
-            request_id, control_models.ControlAcknowledgement.REJECTED, PICKER_BLOCKED_REASON,
-        )
+    refusal = composer.command_refusal(driver, window_id, "the model picker was not opened")
+    if refusal is not None:
+        return control_models.ControlResult(request_id, control_models.ControlAcknowledgement.REJECTED, refusal)
     try:
-        with_preserved_draft(
-            composer.CodexComposer(),
-            driver,
-            window_id,
-            lambda: modeldialog.set_model_effort(driver, window_id, model=model, effort=effort),
-        )
-    except (modeldialog_steps.CodexModelError, ComposerRestoreError) as error:
+        modeldialog.set_model_effort(driver, window_id, model=model, effort=effort)
+    except modeldialog_steps.CodexModelError as error:
         return control_models.ControlResult(
             request_id, control_models.ControlAcknowledgement.INDETERMINATE, str(error),
         )

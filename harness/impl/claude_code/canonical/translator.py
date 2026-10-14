@@ -11,6 +11,7 @@ from harness.contract import HarnessTranslator
 from harness.impl.claude_code.canonical import (
     hooks,
     messages,
+    output_copies,
     prompt_turns,
     records,
     required_translation,
@@ -68,7 +69,7 @@ class _ClaudeTranslatorState:
             tuple[ClaudeCodeCompactionId, transcript.CompactTranscriptRecord],
         ] = {}
         # The shells whose whole output Claude Code reported.
-        self._reported_outputs: set[tuple[domain_ids.SessionId, domain_ids.ShellId]] = set()
+        self._reported_outputs: set[output_copies.ShellKey] = set()
 
     def _translate(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
         raise NotImplementedError
@@ -104,7 +105,7 @@ class _ClaudeTurnStamping(_ClaudeTranslatorState, HarnessTranslator):
         for key in tuple(self._pending_compactions):
             if key[0] == session_id:
                 self._pending_compactions.pop(key, None)
-        self._reported_outputs = {shell for shell in self._reported_outputs if shell[0] != session_id}
+        self._reported_outputs = {shell for shell in self._reported_outputs if shell.session_id != session_id}
 
     def _translate_stamped(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
         observed_turn = self._turns.current(raw_event)
@@ -171,12 +172,12 @@ class _ClaudeSourceTranslation(_ClaudeTranslatorState):
                 message,
                 context=raw_event.source_position,
             ) from error
-        self._reported_outputs.update(
-            (canonical.session_id, canonical.payload.shell_id)
-            for canonical in translated.canonical_events
-            if isinstance(canonical.payload, event_shell.ShellProgressed)
-            and canonical.payload.mode == outcomes.OutputMode.REPLACE
-        )
+        outputs = output_copies.reported_outputs(translated)
+        self._reported_outputs.update(outputs.reported)
+        # The result of a command that went to the background has only a
+        # notice. The command runs on and writes its output to the copy, so
+        # that output is new and is not dropped.
+        self._reported_outputs.difference_update(outputs.backgrounded)
         return translated
 
     def _translate_output_chunk(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
@@ -189,11 +190,12 @@ class _ClaudeSourceTranslation(_ClaudeTranslatorState):
             message = "malformed foreground output"
             raise raw_events.TranslationError(message) from error
         # The copy of a foreground command's output shows the output while
-        # the command runs. Claude Code's result then has the whole output, and
-        # a command that went to the background writes to its own task file.
-        # So a later part of the copy shows the same text a second time.
-        if (raw_event.session_id, chunk.shell_id) in self._reported_outputs and shell.is_output_copy(
-            raw_event.source_name,
+        # the command runs. Claude Code's result then has the whole output.
+        # So a later part of the copy shows the same text a second time,
+        # unless the command went to the background before its result.
+        if (
+            output_copies.ShellKey(raw_event.session_id, chunk.shell_id) in self._reported_outputs
+            and shell.is_output_copy(raw_event.source_name)
         ):
             return raw_events.TranslationResult(
                 (),

@@ -87,7 +87,7 @@ def _checked_view(
 ) -> terminal_models.TerminalView:
     try:
         return validate_terminal_view(request, presenter.present(request))
-    except Exception as error:
-        # Any worker failure or refused result is one host message; worker text never reaches the pane.
+    except Exception:  # noqa: BLE001 -- Any worker failure or refused result is one host message.
+        # The worker text reaches neither the pane nor the exception chain.
         message = "the extension view failed"
-        raise TerminalViewFailedError(message) from error
+        raise TerminalViewFailedError(message) from None

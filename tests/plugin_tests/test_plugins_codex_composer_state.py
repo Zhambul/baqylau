@@ -1,7 +1,10 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Codex composer screen parsing tests."""
 
+import pytest
+
 from harness.impl.codex.controls import composer_state
+from tests.plugin_tests import codex_screen_support as screens
 
 PROMPT_MARKER = "\u203a"
 PLAN_PICKER_SCREEN = f"""  Implement this plan?
@@ -45,3 +48,23 @@ def test_transcript_dialog_words_keep_composer() -> None:
     assert composer_state.typed(transcript) == "fix the README too"
     assert composer_state.typed(QUESTION_DIALOG_SCREEN) is None
     assert composer_state.typed(PLAN_PICKER_SCREEN) is None
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        "1. Move the validation into its own module. 2. Add a test for the empty input.",
+        "Then add a validation step that runs before the person is allowed to submit the form.",
+    ],
+)
+def test_draft_like_a_dialog_is_the_composer(draft: str) -> None:
+    """Read a draft as the composer when it starts like a dialog row or has dialog words.
+
+    Before, a numbered draft read as the cursor row of a dialog, and "to
+    submit" on a wrapped draft row read as a question footer. So the controls
+    did not type, and a send after a rewind was rejected.
+    """
+    screen = screens.wrapped_composer(draft)
+
+    assert composer_state.visible(screen)
+    assert composer_state.holds(screen, draft)

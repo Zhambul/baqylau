@@ -115,43 +115,65 @@ def test_live_codex_rename_waits_for_native_title(monkeypatch: pytest.MonkeyPatc
     assert not terminal.renamed_tabs
 
 
-def test_live_claude_rename_restores_visual_mode(tmp_path: Path) -> None:
-    """Verify live claude rename restores a visual mode draft."""
+@pytest.mark.parametrize(
+    "draft",
+    [fixture.TEST, "first line\n  \n  third line", "keep  two  spaces"],
+    ids=["one-line", "blank-line", "spaces"],
+)
+def test_live_claude_rename_refuses_a_draft(tmp_path: Path, draft: str) -> None:
+    """Refuse a live Claude rename and keep the draft as it is.
+
+    The screen does not give the exact draft back: the read removes blank
+    lines and extra spaces, and it shows a large paste as one placeholder.
+    Before, the control cleared the draft and put back the changed text.
+    """
+    terminal = control_draft_support.ClaudeDraftTerminal(tmp_path / fixture.SESSION_ONE_JSONL_PATH)
+    terminal.text = draft
+
+    outcome = _claude_rename(tmp_path, terminal)
+
+    assert outcome.status == control_models.ControlAcknowledgement.REJECTED
+    assert terminal.text == draft
+    assert (terminal.inserted, terminal.submitted, terminal.keys) == ([], [], [])
+
+
+def test_live_claude_rename_types_into_empty(tmp_path: Path) -> None:
+    """Rename a live Claude session when its composer is empty."""
+    terminal = control_draft_support.ClaudeDraftTerminal(tmp_path / fixture.SESSION_ONE_JSONL_PATH)
+    terminal.text = ""
+
+    outcome = _claude_rename(tmp_path, terminal)
+
+    assert outcome.status == fixture.ACKNOWLEDGED
+    assert terminal.submitted[-1][1] == "/rename New title"
+
+
+def _claude_rename(
+    tmp_path: Path, terminal: control_draft_support.ClaudeDraftTerminal,
+) -> control_models.ControlOutcome:
     source = tmp_path / fixture.SESSION_ONE_JSONL_PATH
     source.write_text("", encoding=fixture.TEXT_ENCODING)
-    terminal = control_draft_support.ClaudeDraftTerminal(source)
     session = Session(
         domain_ids.SessionId(fixture.SESSION_ONE_ID),
         domain_ids.ActorId(fixture.SESSION_ONE_LEAD_ID),
         str(source),
         str(tmp_path),
     )
-
-    outcome = control_driver_support.controller(CLAUDE_CODE_HARNESS).execute(
+    return control_driver_support.controller(CLAUDE_CODE_HARNESS).execute(
         control_models.RenameSession(
             session.session_id, domain_ids.RequestId(fixture.REQUEST_ONE_ID), fixture.NEW_TITLE_TEXT,
         ),
         support_controls.control_context(session, terminal.plugin()),
     )
 
-    assert outcome.status == fixture.ACKNOWLEDGED
-    assert terminal.text == fixture.TEST
-    assert terminal.submitted[-1][1] == "/rename New title"
-    assert terminal.keys[0][1] == fixture.ESCAPE
-    assert terminal.keys[1][1] == "i"
 
+def test_live_codex_rename_refuses_a_draft() -> None:
+    """Refuse a live Codex rename and keep the draft as it is.
 
-def test_live_codex_rename_restores_existing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify live codex rename restores an existing draft."""
+    The screen does not give the exact draft back, so the control does not
+    clear the draft and put it back.
+    """
     terminal = control_draft_support.CodexDraftTerminal()
-    monkeypatch.setattr(
-        "harness.impl.codex.canonical.title.CodexThreadTitleRepository.read_title",
-        lambda _self, _source_reference: (
-            codex_title.CodexNativeTitle(fixture.NEW_TITLE_TEXT, work_state.TitleOrigin.AUTOMATIC)
-            if terminal.submitted
-            else None
-        ),
-    )
     session = Session(
         domain_ids.SessionId(fixture.SESSION_ONE_ID),
         domain_ids.ActorId(fixture.SESSION_ONE_LEAD_ID),
@@ -166,7 +188,5 @@ def test_live_codex_rename_restores_existing(monkeypatch: pytest.MonkeyPatch) ->
         support_controls.control_context(session, terminal.plugin()),
     )
 
-    assert outcome.status == fixture.ACKNOWLEDGED
-    assert terminal.text == fixture.TEST
-    assert terminal.submitted[-1][1] == "/rename New title"
-    assert fixture.ESCAPE not in [key for _window, key in terminal.keys]
+    assert outcome.status == control_models.ControlAcknowledgement.REJECTED
+    assert (terminal.text, terminal.submitted, terminal.keys) == (fixture.TEST, [], [])

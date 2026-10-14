@@ -27,14 +27,14 @@ class AnswerSchema:
 
 @dataclass(frozen=True)
 class ProviderCandidate:
-    """Describe one command-line model provider."""
+    """Describe one command-line model provider. The provider reads the prompt from its standard input."""
 
     harness: HarnessName
     executable: str
-    command: Callable[[str, AnswerSchema | None], tuple[str, ...]]
+    command: Callable[[AnswerSchema | None], tuple[str, ...]]
 
 
-def codex_command(prompt: str, schema: AnswerSchema | None) -> tuple[str, ...]:
+def codex_command(schema: AnswerSchema | None) -> tuple[str, ...]:
     """Build an isolated Codex command.
 
     Returns:
@@ -61,11 +61,12 @@ def codex_command(prompt: str, schema: AnswerSchema | None) -> tuple[str, ...]:
     )
     if schema is not None:
         arguments.extend(("--output-schema", schema.path))
-    arguments.extend(("--color", "never", "--json", *_prompt_arguments(prompt)))
+    # The prompt "-" tells Codex to read the prompt from its standard input.
+    arguments.extend(("--color", "never", "--json", "-"))
     return tuple(arguments)
 
 
-def claude_command(prompt: str, schema: AnswerSchema | None) -> tuple[str, ...]:
+def claude_command(schema: AnswerSchema | None) -> tuple[str, ...]:
     """Build an isolated Claude command.
 
     Returns:
@@ -85,16 +86,8 @@ def claude_command(prompt: str, schema: AnswerSchema | None) -> tuple[str, ...]:
     arguments.extend(("--effort", "low", "--output-format", "json"))
     if schema is not None:
         arguments.extend(("--json-schema", schema.text))
-    arguments.extend(_prompt_arguments(prompt))
+    # With no prompt argument, Claude reads the prompt from its standard input.
     return tuple(arguments)
-
-
-def _prompt_arguments(prompt: str) -> tuple[str, ...]:
-    # A prompt can be a Markdown list, and the CLI reads an argument that
-    # starts with "-" as an option.
-    if prompt.startswith("-"):
-        return ("--", prompt)
-    return (prompt,)
 
 
 def model_environment(

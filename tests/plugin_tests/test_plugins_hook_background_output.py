@@ -31,7 +31,7 @@ FOREGROUND_CHUNK_ORDINAL = 3
 
 def test_claude_bg_output_streams_into_operation(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Verify claude background output streams into the operation."""
-    monkeypatch.setattr(claude_foreground, "BACKGROUND_OUTPUT_ROOT", str(tmp_path / "native"))
+    monkeypatch.setenv(claude_foreground.CLAUDE_TEMPORARY_ROOT_VARIABLE, str(tmp_path / "native"))
     monkeypatch.setenv(fixture.BAQYLAU_DATA_DIR_ENV, str(tmp_path / fixture.DATA_FIELD))
     output_path, document = support_terminal.background_post_tool_document(
         tmp_path / "native", session_id=fixture.SESSION_ONE_ID,

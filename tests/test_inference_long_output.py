@@ -59,7 +59,7 @@ def test_title_keeps_space_at_terminal_wrap(tmp_path: Path) -> None:
     candidate = commands.ProviderCandidate(
         HarnessName("claude_code"),
         "/bin/cat",
-        lambda _prompt, _schema: ("cat", str(answer_path)),
+        lambda _schema: ("cat", str(answer_path)),
     )
     terminal = pty_plugin.pty_plugin()
     runner = model_runner.ModelRunner(

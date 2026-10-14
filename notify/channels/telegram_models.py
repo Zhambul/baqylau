@@ -58,6 +58,8 @@ class Result:
     error: str = ""
     message_id: int | None = None
     chat: int | str | None = None
+    # The request got no answer, for example with no network. A later try can work.
+    unanswered: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

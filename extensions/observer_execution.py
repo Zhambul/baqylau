@@ -11,7 +11,7 @@ from baqylau_extension_api.observers.registration import observer_selection
 
 from domain.extension_jobs import JobState
 from domain.ids import CanonicalEventId
-from extensions import job_settlement, job_states, observer_calls, observer_packages, registry_package
+from extensions import job_settlement, job_states, observer_calls, observer_packages, registry_package, stored_requests
 from extensions.observer_models import ObserverRun
 
 if TYPE_CHECKING:
@@ -37,30 +37,42 @@ def run_observer_job(stores: ObserverStores, context: ObserverJobContext, accept
 
     A package that is not active can return with its observer, so its job waits.
     An active package that no longer declares the observer, or whose observer no
-    longer selects the job, cannot run the job, so the job fails; otherwise the
-    engine would submit it again after every batch.
+    longer selects the job, cannot run the job. A stored request that is not
+    valid cannot run either. Such a job fails; otherwise the engine would submit
+    it again after every batch.
 
     Returns:
         The stored job after its final state, or the accepted job when its package is not active.
 
     """
-    try:
-        package = observer_packages.observer_package(context.packages, accepted.owner)
-    except observer_packages.ObserverNotFoundError:
-        if accepted.owner not in registry_package.active_owners(context.packages):
-            return accepted
-        removed = Diagnostic(code=REMOVED_CODE, message=REMOVED_MESSAGE)
-        return job_states.settle(stores.jobs, accepted, JobState.FAILED, diagnostic=removed)
-    request = observer_calls.current_request(
-        package, ObservationJobRequest.model_validate_json(accepted.request), accepted.scope, accepted.job_id,
-    )
-    if request is None:
-        not_selected = Diagnostic(code=NOT_SELECTED_CODE, message=NOT_SELECTED_MESSAGE)
-        return job_states.settle(stores.jobs, accepted, JobState.FAILED, diagnostic=not_selected)
+    selected = _selected_run(context, accepted)
+    if selected is None:
+        return accepted
+    if isinstance(selected, Diagnostic):
+        return job_states.settle(stores.jobs, accepted, JobState.FAILED, diagnostic=selected)
+    package, request = selected
     refused = _refusal(stores, context, package, request)
     if refused is not None:
         return job_states.settle(stores.jobs, accepted, JobState.FAILED, diagnostic=refused)
     return execute_observer_job(stores, ObserverRun(package, context.manager_id), accepted, request, context.health)
+
+
+def _selected_run(
+    context: ObserverJobContext, accepted: ExtensionJob,
+) -> tuple[observer_packages.ObserverPackage, ObservationJobRequest] | Diagnostic | None:
+    try:
+        package = observer_packages.observer_package(context.packages, accepted.owner)
+    except observer_packages.ObserverNotFoundError:
+        if accepted.owner not in registry_package.active_owners(context.packages):
+            return None
+        return Diagnostic(code=REMOVED_CODE, message=REMOVED_MESSAGE)
+    stored = stored_requests.stored_request(ObservationJobRequest, accepted)
+    if stored is None:
+        return stored_requests.INVALID_REQUEST
+    request = observer_calls.current_request(package, stored, accepted.scope, accepted.job_id)
+    if request is None:
+        return Diagnostic(code=NOT_SELECTED_CODE, message=NOT_SELECTED_MESSAGE)
+    return package, request
 
 
 def _refusal(

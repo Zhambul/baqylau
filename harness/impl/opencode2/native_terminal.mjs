@@ -17,10 +17,6 @@ export async function registerTerminal(context, save, notification) {
   const runs = new Map();
   // The root sessions that run a turn now.
   const running = new Set();
-  // A session in a tab that the terminal does not show goes on with its turn.
-  // These are the terminals that left each such session. They end their runs
-  // at the end of the turn.
-  const hidden = new Map();
   // The session of each last attachment. A deleted session has no native row,
   // so its last record uses this copy.
   const attachedSessions = new Map();
@@ -41,7 +37,6 @@ export async function registerTerminal(context, save, notification) {
   const detach = async (sessionID, key) => {
     const left = runs.get(sessionID)?.get(key);
     runs.delete(sessionID);
-    hidden.delete(sessionID);
     if (terminals.get(sessionID)?.key === key) terminals.delete(sessionID);
     if (left === undefined) return;
     const session = await context.session.get({ sessionID }).catch(() => attachedSessions.get(sessionID));
@@ -49,9 +44,12 @@ export async function registerTerminal(context, save, notification) {
     await save(detached);
     notification.send(detached, left);
   };
+  // A session in a tab that the terminal does not show goes on with its turn,
+  // and a native notice can start its next turn there. So the terminal keeps
+  // its run of a session that works, and sends the hooks of that session,
+  // until the terminal shows it again or the TUI exits.
   const leave = async (sessionID, key) => {
-    if (!running.has(sessionID)) return detach(sessionID, key);
-    hidden.set(sessionID, new Set([...(hidden.get(sessionID) ?? []), key]));
+    if (!running.has(sessionID)) await detach(sessionID, key);
   };
   const registration = await context.rpc.register(terminalContract, {
     attach: async (terminal) => {
@@ -62,10 +60,12 @@ export async function registerTerminal(context, save, notification) {
       // The terminal shows the new session also when the end of the old run fails.
       shown.set(key, session.id);
       if (left !== undefined && left !== session.id) await leave(left, key);
-      hidden.get(session.id)?.delete(key);
       attachedSessions.set(session.id, session);
       const sessionRuns = runs.get(session.id) ?? new Map();
-      const run = sessionRuns.get(key)?.run ?? randomUUID();
+      // An attachment of the session that the terminal shows now keeps its
+      // run. Each other attachment is a new time that the terminal shows the
+      // session, also for a tab that the terminal shows again.
+      const run = (left === session.id ? sessionRuns.get(key)?.run : undefined) ?? randomUUID();
       const attachedTerminal = { ...terminal, key, run };
       sessionRuns.set(key, attachedTerminal);
       runs.set(session.id, sessionRuns);
@@ -78,15 +78,12 @@ export async function registerTerminal(context, save, notification) {
   });
   return {
     // Send the start or the end of a root session's turn as a hook of its terminal.
-    async send(record) {
+    send(record) {
       const sessionID = record.root_id;
-      const ended = EXECUTION_ENDS.includes(record.event.type);
-      if (!ended) running.add(sessionID);
+      if (EXECUTION_ENDS.includes(record.event.type)) running.delete(sessionID);
+      else running.add(sessionID);
       const terminal = terminals.get(sessionID);
       if (terminal) notification.send({ ...record, terminal_run: terminal.run }, terminal);
-      if (!ended) return;
-      running.delete(sessionID);
-      for (const key of [...(hidden.get(sessionID) ?? [])]) await detach(sessionID, key);
     },
     close: () => registration.dispose(),
   };

@@ -24,9 +24,9 @@ class Decided:
 
 @dataclass(frozen=True)
 class Fedback:
-    """Report that the user sent plan feedback."""
+    """Report the plan feedback text that the dialog got."""
 
-    feedback: bool
+    feedback: str
 
 
 @dataclass(frozen=True)

@@ -38,10 +38,13 @@ class PlanDecisionResult(ControlResult):
 
     The harness names the state, because one gesture can mean different
     states. In one harness "keep planning" rejects the plan. In another, the
-    model goes on with the same plan and asks for changes.
+    model goes on with the same plan and asks for changes. The harness also
+    names the feedback text that it sent, because it can change the text
+    that the person typed (for example, to one line).
     """
 
     state: PlanState
+    feedback: str | None = None
 
 
 @dataclass(frozen=True)

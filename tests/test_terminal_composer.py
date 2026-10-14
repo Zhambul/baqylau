@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING, cast
 
 from domain.ids import WindowId
 from harness.impl.claude_code.probe import ClaudeCodeComposer
-from harness.impl.codex.controls.composer import CodexComposer
-from harness.services.composer import with_preserved_draft
 from harness.services.terminal_driver import TerminalDriver
 from tests.fake_terminal import FakeTerminal
 
@@ -119,80 +117,6 @@ class ClaudeDriver:
             self.text = self.text[:-1]
 
 
-class CodexDriver:
-    """Represent codex driver."""
-
-    def __init__(self, text: str) -> None:
-        """Initialize the object."""
-        self.text = text
-        self.keys: list[str] = []
-        self.insertions: list[str] = []
-        self.reads: list[tuple[WindowId, str, bool]] = []
-        self.submissions: list[tuple[str, bool]] = []
-
-    def read_text(self, window_id: WindowId, extent: str = "screen", *, ansi: bool = False) -> str:
-        """Return text.
-
-        Returns:
-            Text.
-
-        """
-        self.reads.append((window_id, extent, ansi))
-        content = self.text or "Ask Codex to do anything"
-        return f"\u203a {content}\n\n  gpt-5.6-sol high"
-
-    def send_key(self, _window_id: WindowId, *keys: str) -> bool:
-        """Record keys and apply supported text deletion commands.
-
-        Returns:
-            True for every key request.
-
-        """
-        self.keys.extend(keys)
-        if any(key in {"ctrl+u", "ctrl+k"} for key in keys):
-            self.text = ""
-        elif "backspace" in keys:
-            self.text = self.text[:-1]
-        return True
-
-    def insert_text(self, _window_id: WindowId, text: str, *, paste: bool = True) -> bool:
-        """Append pasted text to the fake composer.
-
-        Returns:
-            True after the text is recorded.
-
-        Raises:
-            AssertionError: If paste mode is disabled.
-
-        """
-        if not paste:
-            message = "the fake requires paste input"
-            raise AssertionError(message)
-        self.text += text
-        self.insertions.append(text)
-        return True
-
-    def submit_text(self, _window_id: WindowId, text: str, *, paste: bool = True) -> bool:
-        """Record a submission and clear the fake composer.
-
-        Returns:
-            True if the submitted text is not empty.
-
-        """
-        self.submissions.append((text, paste))
-        self.text = ""
-        return bool(text)
-
-    def as_composer_driver(self) -> ComposerDriver:
-        """Expose the operations used by the composer test.
-
-        Returns:
-            This test double with the composer protocol type.
-
-        """
-        return cast("ComposerDriver", self)
-
-
 def test_shared_driver_maps_all_text_operations() -> None:
     """Verify the shared driver maps all text operations to one terminal."""
     terminal = FakeTerminal()
@@ -241,22 +165,3 @@ def test_claude_clear_waits_for_readable_composer() -> None:
 
     assert not driver.text
     assert len(driver.reads) > 1
-
-
-def test_codex_draft_preservation_never_sends_vim() -> None:
-    """Verify codex draft preservation never sends vim keys."""
-    driver = CodexDriver(TEST_TEXT)
-    composer = CodexComposer()
-    observed: list[str] = []
-
-    with_preserved_draft(
-        composer,
-        driver.as_composer_driver(),
-        TEST_WINDOW_ID,
-        lambda: observed.append(driver.text),
-    )
-
-    assert observed == [""]
-    assert driver.text == TEST_TEXT
-    assert ESCAPE_KEY not in driver.keys
-    assert INSERT_MODE_KEY not in driver.keys

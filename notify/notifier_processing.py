@@ -107,11 +107,21 @@ class _NotifierScan(_NotifierState):
             self.previous_states = current_states
             return
         now = time.monotonic()
+        self._record_terminal_looks(current_states, now)
         badge = notifier_models.attention_count(current_states)
         self._resolve_changes(alertable_sessions, current_states, now, badge)
         self._resolve_stale_deliveries(current_states, now, badge)
         self.previous_states = current_states
         notifier.deliver_due(current_states, now)
+
+    def _record_terminal_looks(self, current_states: dict[SessionId, ActorStatus | None], now: float) -> None:
+        # The terminal cannot report a look. So each scan records the sessions
+        # whose terminal tab is in front, as a viewing beat records a look of a
+        # page. A look counts in the escalation wait, also when the user goes
+        # to another tab after it.
+        for session_id in current_states:
+            if self._terminal.session_tab_focused(session_id):
+                self._presence.viewed_at[session_id] = now
 
     def _next_delay(self) -> float | None:
         now = time.monotonic()
@@ -129,8 +139,9 @@ class _NotifierScan(_NotifierState):
         return min(delays, default=None)
 
     def _alertable_sessions(self) -> tuple[notifier_models.Alertable, ...]:
-        visible = self._read_model.lead_sessions()
-        attended = self._terminal.live_sessions(session_record.session.session_id for session_record in visible)
+        # The terminal names the few sessions on screen first, so that a scan
+        # does not read each stored session.
+        attended = self._terminal.live_sessions()
         return tuple(
             notifier_models.Alertable(
                 session_id=session_record.session.session_id,
@@ -141,8 +152,7 @@ class _NotifierScan(_NotifierState):
                 or str(session_record.session.session_id),
                 status=None if session_record.lead is None else session_record.lead.status,
             )
-            for session_record in visible
-            if session_record.session.session_id in attended
+            for session_record in self._read_model.lead_sessions(attended)
         )
 
     def _resolve_changes(
@@ -231,62 +241,64 @@ class _NotifierScheduling(_NotifierScan):
         now: float,
     ) -> None:
         """Deliver due notifications and remove notifications for stale states."""
-        for session_id, notification in list(self.pending.items()):
-            self._deliver_pending(session_id, notification, current_states, now)
-
-    def _deliver_pending(
-        self,
-        session_id: SessionId,
-        notification: notifier_models.PendingNotification,
-        current_states: dict[SessionId, ActorStatus | None],
-        now: float,
-    ) -> None:
-        if current_states.get(session_id) == notification.state:
-            self._deliver_current(notification, current_states, now)
-        else:
-            self.pending.pop(session_id, None)
-
-    def _deliver_current(
-        self,
-        notification: notifier_models.PendingNotification,
-        current_states: dict[SessionId, ActorStatus | None],
-        now: float,
-    ) -> None:
-        if now >= notification.due_at:
-            self._deliver_ready(notification, current_states, now)
-
-    def _deliver_ready(
-        self,
-        notification: notifier_models.PendingNotification,
-        current_states: dict[SessionId, ActorStatus | None],
-        now: float,
-    ) -> None:
         notifier = self._operations()
-        if self._alerts_stopped(notification.session_id):
-            # The user muted the session or turned alerts off after the alert
-            # was scheduled.
-            self.pending.pop(notification.session_id, None)
-        elif notification.pushed_at is None:
-            self._announce(notification, current_states, now)
-        else:
-            notifier.escalate(notification)
+        announced: list[notifier_models.PendingNotification] = []
+        for notification in self._due(current_states, now):
+            if self._alerts_stopped(notification.session_id):
+                # The user muted the session or turned alerts off after the alert
+                # was scheduled.
+                self.pending.pop(notification.session_id, None)
+            elif notification.pushed_at is None:
+                announced.append(notification)
+            else:
+                notifier.escalate(notification)
+        self._announce(announced, current_states, now)
+
+    def _due(
+        self,
+        current_states: dict[SessionId, ActorStatus | None],
+        now: float,
+    ) -> list[notifier_models.PendingNotification]:
+        due: list[notifier_models.PendingNotification] = []
+        for session_id, notification in list(self.pending.items()):
+            if current_states.get(session_id) != notification.state:
+                self.pending.pop(session_id, None)
+            elif now >= notification.due_at:
+                due.append(notification)
+        return due
 
     def _announce(
         self,
-        notification: notifier_models.PendingNotification,
+        notifications: list[notifier_models.PendingNotification],
         current_states: dict[SessionId, ActorStatus | None],
         now: float,
     ) -> None:
         # The page shows the notice only when it is in front of the user when
         # the notice comes. So the notice comes at the due time, after the
         # settle wait, and the external alert reads the presence at that time.
+        # The page shows only the newest notice. So when one scan has more than
+        # one notice, only the last notice can count on the page.
+        for notification in notifications:
+            self._notification_state.publish_notification(
+                notification.session_id, notification.kind, notification.project, notification.title,
+            )
+        newest = notifications[-1] if notifications else None
+        for notification in notifications:
+            self._alert_outside_the_page(notification, current_states, now, on_page=notification is newest)
+
+    def _alert_outside_the_page(
+        self,
+        notification: notifier_models.PendingNotification,
+        current_states: dict[SessionId, ActorStatus | None],
+        now: float,
+        *,
+        on_page: bool,
+    ) -> None:
         notifier = self._operations()
-        self._notification_state.publish_notification(
-            notification.session_id, notification.kind, notification.project, notification.title,
-        )
-        if self._presence.web_viewing(notification.session_id) or self._presence.device_active():
+        session_id = notification.session_id
+        if self._presence.web_viewing(session_id) or (on_page and self._presence.device_active()):
             notifier.suppress(notification, "browser-present")
-        elif self._terminal.session_tab_focused(notification.session_id):
+        elif self._terminal.session_tab_focused(session_id):
             notifier.suppress(notification, "tab-focused")
         else:
             notifier.route_notification(notification, current_states, now)
@@ -304,10 +316,10 @@ class _NotifierDelivery(_NotifierScheduling):
         # still needs attention, Telegram is the nudge on another channel.
         notifier = self._operations()
         session_id = notification.session_id
-        # A look in the wait counts, also when the user went away after it.
+        # A look in the wait counts, also when the user went away after it. The
+        # scan records a look at the terminal tab before it delivers.
         last_view = self._presence.viewed_at.get(session_id)
-        viewed = last_view is not None and last_view >= (notification.pushed_at or 0)
-        if viewed or self._terminal.session_tab_focused(session_id):
+        if last_view is not None and last_view >= (notification.pushed_at or 0):
             notifier.suppress(notification, "viewed")
             return
         self.pending.pop(session_id, None)

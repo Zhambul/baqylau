@@ -52,6 +52,16 @@ describe('session stream', () => {
     );
   });
 
+  it('closes on an error, so that the view connects again from its position', () => {
+    const handlers = callbacks();
+    const source = open(3, handlers, 40);
+
+    source.onerror?.();
+
+    expect(source.close).toHaveBeenCalledOnce();
+    expect(handlers.disconnected).toHaveBeenCalledOnce();
+  });
+
   it('closes on a reset and reports the new view revision', () => {
     const handlers = callbacks();
     const source = open(3, handlers);

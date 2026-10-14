@@ -8,7 +8,8 @@ import re
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from inference.contract import AnswerFormat
-from naming.titles import MINIMUM_TITLE_WORDS
+from naming.errors import EmptyModelTitleError, ShortModelTitleError
+from naming.titles import normalize_title
 
 TITLE_SCHEMA_JSON = (
     '{"type":"object","properties":{"title":{"type":"string"}},"required":["title"],"additionalProperties":false}'
@@ -24,16 +25,23 @@ class TitleDocument(BaseModel):
 
 
 def title_answer(answer: str) -> str | None:
-    """Read the title from one model answer.
+    """Read the title from one model answer, and normalize it.
+
+    The check uses the normalized title, because the normalization removes
+    tags, marks, and all lines after the first. A title that becomes too short
+    is a wrong answer, so the provider tries again.
 
     Returns:
-        The title, or None when the answer has no title of the requested shape.
+        The normalized title, or None when the answer has no title of the requested shape.
 
     """
     title = _document_title(answer) or _field_title(answer)
-    if title is None or len(title.split()) < MINIMUM_TITLE_WORDS:
+    if title is None:
         return None
-    return title
+    try:
+        return normalize_title(title)
+    except (EmptyModelTitleError, ShortModelTitleError):
+        return None
 
 
 def _document_title(answer: str) -> str | None:

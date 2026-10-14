@@ -11,6 +11,8 @@ from harness.impl.claude_code.controls.screen_protocols import ScreenDriver
 
 PROCEED_MARKER = "Would you like to proceed?"
 FEEDBACK_LABEL = "Tell Claude what to change"
+APPROVAL_LABEL = "Yes,"
+CLEAR_CONTEXT_LABEL = "Yes, clear context"
 ROW_PATTERN = re.compile(r"^\s*(?P<cursor>\u276f\s+)?(?P<digit>\d+)\.\s+(?P<label>.+?)\s*$")
 
 

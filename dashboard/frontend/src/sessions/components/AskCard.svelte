@@ -77,7 +77,12 @@
   });
 
   onDestroy(() => {
-    if (timer !== null) clearTimeout(timer);
+    // A tab switch ends the card. The save goes now, so that the next card
+    // gets the answers from the saved draft.
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+    saveDraft();
   });
 
   // The typed text is the answer only while the card shows it as active: a
@@ -96,19 +101,23 @@
     }));
   }
 
+  function saveDraft(): void {
+    void saveDialogDraft(
+      view.sessionId,
+      entry.body.attentionId,
+      view.clientId,
+      snapshot(),
+    ).catch((error: unknown) => {
+      failure = error instanceof Error ? error.message : String(error);
+    });
+  }
+
   function scheduleSave(): void {
     edited = true;
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      void saveDialogDraft(
-        view.sessionId,
-        entry.body.attentionId,
-        view.clientId,
-        snapshot(),
-      ).catch((error: unknown) => {
-        failure = error instanceof Error ? error.message : String(error);
-      });
+      saveDraft();
     }, SAVE_DELAY_MS);
   }
 

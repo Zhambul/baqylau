@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""A long Codex message after a rewind is sent when the composer shows it on wrapped rows."""
+"""A long Codex message after a rewind is sent when the composer shows it on wrapped rows or as a paste."""
 
 from __future__ import annotations
 
@@ -28,6 +28,8 @@ LONG_MESSAGE = (
     "Keep the parser change, but move the new validation into its own module "
     "and add a test for the empty input case."
 )
+# Codex shows a paste of more than 1000 characters as one placeholder.
+LARGE_MESSAGE = (f"{LONG_MESSAGE} " * 10).strip()
 REWOUND_SESSION = SessionId("old-session")
 NEW_ROLLOUT = "codex-home/sessions/2026/08/28/rollout-2026-08-28T20-00-00-new-session.jsonl"
 
@@ -43,16 +45,31 @@ def rewind_expected() -> Iterator[None]:
 @pytest.mark.usefixtures("rewind_expected")
 def test_long_message_after_rewind_is_sent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Press Enter after the rewind when the composer shows the message on wrapped rows."""
+    outcome = _send_after_rewind(monkeypatch, tmp_path, LONG_MESSAGE)
+
+    assert outcome.status != control_models.ControlAcknowledgement.REJECTED
+
+
+@pytest.mark.usefixtures("rewind_expected")
+def test_large_message_after_rewind_is_sent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Press Enter after the rewind when the composer shows the message as a paste placeholder.
+
+    Before, the words of the message were never on the screen, so the send
+    was rejected after 3 seconds, and the text stayed in the composer.
+    """
+    outcome = _send_after_rewind(monkeypatch, tmp_path, LARGE_MESSAGE)
+
+    assert outcome.status != control_models.ControlAcknowledgement.REJECTED
+
+
+def _send_after_rewind(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> control_models.ControlOutcome:
     control_fixture = control_rewind_support.rewind_control_fixture(monkeypatch, tmp_path)
     terminal = control_fixture.terminal
     native_key = type(terminal).send_key.__get__(terminal)
     terminal.screen_text = screens.wrapped_composer("")
     monkeypatch.setattr(terminal, "insert_text", partial(screens.insert_wrapped, terminal))
     monkeypatch.setattr(terminal, "send_key", partial(send_rewind_key, native_key, tmp_path / NEW_ROLLOUT, terminal))
-    request = control_models.SendText(REWOUND_SESSION, RequestId("request-one"), text=LONG_MESSAGE)
-
-    outcome = support_values.controller_of(control_fixture.plugin).execute(
+    request = control_models.SendText(REWOUND_SESSION, RequestId("request-one"), text=text)
+    return support_values.controller_of(control_fixture.plugin).execute(
         request, support_controls.control_context(control_fixture.session, terminal.plugin()),
     )
-
-    assert outcome.status != control_models.ControlAcknowledgement.REJECTED

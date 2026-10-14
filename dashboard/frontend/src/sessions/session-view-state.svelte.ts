@@ -51,15 +51,22 @@ import {
   initialEntriesNewestFirst,
   mergeActors,
   prependLiveEntries,
+  pushedOutEntries,
 } from './session-reducer';
 import type { Actor, Session, SessionSnapshot } from './model';
 import {
   deliveredPrompt,
   mergeQueuedPrompts,
+  oldestPromptMatch,
   promptMatches,
   restoredPromptIsQueued,
 } from './optimistic-prompts';
-import { foldShellEntries, jobFolds, monitorFolds } from './shell-fold';
+import {
+  foldShellEntries,
+  jobFolds,
+  monitorFolds,
+  runningShellRows,
+} from './shell-fold';
 
 const HISTORY_FETCH = 40;
 const HISTORY_REQUEST_LIMIT = 400;
@@ -107,11 +114,31 @@ function cancelled(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
+function highestRow(
+  highest: number | null,
+  entries: readonly Entry[],
+): number | null {
+  return entries.reduce<number | null>(
+    (row, entry) => Math.max(row ?? 0, entry.cursor),
+    highest,
+  );
+}
+
 export class SessionViewState {
   private stream: SessionStream | null = null;
   private streamSignal: AbortSignal | null = null;
+  // Aborts when the view ends, so that a read of older pages stops.
+  private readonly lifetime = new AbortController();
   // The history view that the loaded rows belong to; null until a reset names one.
   private viewRevision: number | null = null;
+  // The highest entry row of the first page and of the stream, from all rows
+  // before the actor filter. The stream starts after it. An older page does
+  // not change it: a late row of an old fact can have a high row, and the
+  // stream must send the late rows below that row.
+  private entryCursor: number | null = null;
+  // The request ids that the server queue showed. From then on, the server
+  // queue owns the queued prompt, also when the harness gives it back.
+  private readonly serverQueuedRequests = new SvelteSet<string>();
   private readonly streamRecovery = new StreamRecovery(() => {
     const signal = this.streamSignal;
     if (signal === null || signal.aborted) return;
@@ -155,10 +182,14 @@ export class SessionViewState {
   dismissMenusSequence = $state(0);
   pendingPrompts = $state<readonly PendingPrompt[]>([]);
   pendingQueuedPrompts = $state<readonly PendingQueuedPrompt[]>([]);
+  // Live rows can push the start row of a running shell out of the feed. The
+  // jobs tab, the monitors tab and the running slots know a shell only from
+  // its start row, so the view keeps these rows, newest first.
+  pushedShellRows = $state<readonly Entry[]>([]);
 
   readonly shellFolds = $derived(
     foldShellEntries(
-      this.entries,
+      [...this.entries, ...this.pushedShellRows],
       this.scopedActor?.background.runningShellIds ?? [],
     ),
   );
@@ -253,6 +284,7 @@ export class SessionViewState {
         actorId === null ? page.items : entriesForActor(page.items, actorId);
       this.entries = initialEntriesNewestFirst(entries);
       this.oldestCursor = page.hasMore ? page.oldestCursor : null;
+      this.entryCursor = highestRow(null, page.items);
     } catch (error) {
       if (cancelled(signal)) return;
       this.loadFailure = message(error);
@@ -269,6 +301,7 @@ export class SessionViewState {
   }
 
   destroy(): void {
+    this.lifetime.abort();
     this.streamRecovery.destroy();
     this.streamSignal = null;
     this.stream?.close();
@@ -281,7 +314,9 @@ export class SessionViewState {
   }
 
   async loadOlder(want = HISTORY_FETCH): Promise<void> {
-    if (this.loadingOlder || this.oldestCursor === null) return;
+    const signal = this.lifetime.signal;
+    if (this.loadingOlder || this.oldestCursor === null || cancelled(signal))
+      return;
     this.loadingOlder = true;
     this.olderFailure = null;
     const startedVisible = this.visibleFeedCount;
@@ -297,7 +332,9 @@ export class SessionViewState {
         const page = await readEntryPage(this.sessionId, {
           before,
           limit: requestSize,
+          signal,
         });
+        if (cancelled(signal)) return;
         const actorId = this.scopedActorId;
         const entries =
           actorId === null ? page.items : entriesForActor(page.items, actorId);
@@ -322,7 +359,7 @@ export class SessionViewState {
         );
       }
     } catch (error) {
-      this.olderFailure = message(error);
+      if (!cancelled(signal)) this.olderFailure = message(error);
     } finally {
       this.loadingOlder = false;
     }
@@ -511,7 +548,7 @@ export class SessionViewState {
   }
 
   queuePendingPrompt(requestId: RequestId, text: string): void {
-    if (text.length === 0) return;
+    if (text.length === 0 || this.serverQueuedRequests.has(requestId)) return;
     this.pendingQueuedPrompts = [
       ...this.pendingQueuedPrompts,
       { requestId, text },
@@ -568,7 +605,9 @@ export class SessionViewState {
   private async loadApplication(signal: AbortSignal): Promise<void> {
     this.applicationState = 'loading';
     try {
-      this.application = await readSessionApplication(this.sessionId, signal);
+      const application = await readSessionApplication(this.sessionId, signal);
+      this.application = application;
+      this.adoptServerQueue(application);
       if (!cancelled(signal)) this.applicationState = 'ready';
     } catch (error) {
       if (cancelled(signal)) return;
@@ -617,7 +656,7 @@ export class SessionViewState {
       {
         cursor,
         viewRevision: this.viewRevision,
-        entryCursor: this.entryCursor(),
+        entryCursor: this.entryCursor,
       },
       {
         opened: () => {
@@ -646,23 +685,19 @@ export class SessionViewState {
         },
         application: (application) => {
           const current = this.application;
+          // The view saves the other preferences itself, and a frame can
+          // come before the server has that save.
           this.application =
             current === null
               ? application
               : {
-                  ...current,
+                  ...application,
                   preferences: {
                     ...current.preferences,
                     goalHidden: application.preferences.goalHidden,
                   },
-                  composer: {
-                    ...current.composer,
-                    draft: application.composer.draft,
-                    queue: application.composer.queue,
-                  },
-                  terminal: application.terminal,
-                  errors: application.errors,
                 };
+          this.adoptServerQueue(application);
           this.applicationState = 'ready';
         },
         reset: (viewRevision) => {
@@ -671,7 +706,9 @@ export class SessionViewState {
           this.stream = null;
           this.viewRevision = viewRevision;
           this.entries = [];
+          this.pushedShellRows = [];
           this.oldestCursor = null;
+          this.entryCursor = null;
           void this.initialize(signal);
         },
         invalid: (error) => {
@@ -694,10 +731,12 @@ export class SessionViewState {
     );
   }
 
-  private entryCursor(): number | null {
-    return this.entries.length === 0
-      ? null
-      : Math.max(...this.entries.map((entry) => entry.cursor));
+  private adoptServerQueue(application: SessionApplication): void {
+    const items = application.composer.queue?.items ?? [];
+    for (const item of items) this.serverQueuedRequests.add(item.requestId);
+    this.pendingQueuedPrompts = this.pendingQueuedPrompts.filter(
+      (prompt) => !this.serverQueuedRequests.has(prompt.requestId),
+    );
   }
 
   private applyDelta(frame: SessionStreamDelta, cursor: number): void {
@@ -710,6 +749,7 @@ export class SessionViewState {
     }
     this.actors = mergeActors(this.actors, frame.actors);
     this.cursor = cursor;
+    this.entryCursor = highestRow(this.entryCursor, frame.entries);
     const actorId = this.scopedActorId;
     const entries =
       actorId === null
@@ -717,24 +757,39 @@ export class SessionViewState {
         : entriesForActor(frame.entries, actorId);
     this.reconcilePrompts(entries);
     this.reconcilePendingActions(entries);
-    const oldest = this.entries.at(-1);
-    this.entries = prependLiveEntries(this.entries, entries);
-    if (oldest !== undefined && !this.entries.includes(oldest))
-      // Live rows pushed the oldest rows out, so the next older page reads them again.
-      this.oldestCursor = Math.min(
-        ...this.entries.map((entry) => entry.cursor),
-      );
+    const current = this.entries;
+    this.entries = prependLiveEntries(current, entries);
+    const pushedOut = pushedOutEntries(current, this.entries);
+    if (pushedOut.length === 0) return;
+    // Live rows pushed the oldest rows out, so the next older page reads them again.
+    this.oldestCursor = Math.min(...this.entries.map((entry) => entry.cursor));
+    this.pushedShellRows = [
+      ...runningShellRows(
+        pushedOut,
+        this.scopedActor?.background.runningShellIds ?? [],
+      ),
+      ...this.pushedShellRows,
+    ];
   }
 
+  /**
+   * The harness takes prompts in the order that they come. So a delivered
+   * prompt settles the oldest pending prompt with the same end, and also each
+   * older pending prompt: the harness lost it, or a person changed its text
+   * in the terminal.
+   */
   private reconcilePrompts(entries: readonly Entry[]): void {
     for (const entry of entries) {
       const delivered = deliveredPrompt(entry);
       if (delivered === null) continue;
-      const pending = this.pendingPrompts.find((prompt) =>
-        promptMatches(delivered, prompt.text),
-      );
-      if (pending !== undefined)
+      const index = oldestPromptMatch(this.pendingPrompts, delivered);
+      const pending = this.pendingPrompts[index];
+      if (pending !== undefined) {
+        const older = this.pendingPrompts.slice(index + 1);
         this.settlePendingPrompt(pending.requestId, 'reconciled');
+        for (const prompt of older)
+          this.settlePendingPrompt(prompt.requestId, 'dropped', 'superseded');
+      }
       const queued = this.pendingQueuedPrompts.find((prompt) =>
         promptMatches(delivered, prompt.text),
       );

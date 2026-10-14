@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from domain.entries import SessionEntry
     from domain.ids import SessionId
@@ -69,8 +69,8 @@ class SessionDataAggregateRead(Protocol):
         """Read known working directories."""
         ...
 
-    def lead_sessions(self) -> tuple[SessionLead, ...]:
-        """Read each session with its lead actor."""
+    def lead_sessions(self, session_ids: Collection[SessionId]) -> tuple[SessionLead, ...]:
+        """Read the named sessions, each with its lead actor."""
         ...
 
     def high_water_cursor(self) -> int:

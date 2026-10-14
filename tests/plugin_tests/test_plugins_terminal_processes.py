@@ -23,30 +23,13 @@ GRANDCHILD_PROCESS_ID = 3
 UNKNOWN_PROCESS_ID = 9
 
 
-def test_sample_skips_unreadable_process(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Skip one protected process and keep the readable process tree."""
-    unreadable = Mock()
-    unreadable.as_dict.side_effect = SystemError("protected process")
-    readable = Mock()
-    readable.as_dict.return_value = {
-        "pid": CHILD_PROCESS_ID,
-        "ppid": ROOT_PROCESS_ID,
-        "cmdline": ["child"],
-    }
-    monkeypatch.setattr(psutil, "process_iter", lambda: iter((unreadable, readable)))
-
-    sampled = processes.ProcessTree.sample()
-
-    assert sampled.descendants(ROOT_PROCESS_ID) == (WindowProcess(CHILD_PROCESS_ID, ("child",)),)
-
-
 def test_kitty_window_reports_only_its_program(monkeypatch: pytest.MonkeyPatch) -> None:
     """Read no process table for a window list.
 
     Each loop of the daemon lists the windows several times each second, and a
     read of the whole process table took 349 ms on a busy machine.
     """
-    monkeypatch.setattr(psutil, "process_iter", Mock(side_effect=AssertionError("the process table was read")))
+    monkeypatch.setattr(psutil, "pids", Mock(side_effect=AssertionError("the process table was read")))
     tab = remote_tree.KittyTab(id=1, windows=[_opencode_window()])
     remote = Mock()
     remote.ls.return_value = [remote_tree.KittyOSWindow(tabs=[tab])]

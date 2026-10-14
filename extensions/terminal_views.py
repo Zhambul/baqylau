@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 
 from baqylau_extension_api.models.scopes import ExtensionScope
 
+from extensions.registry_package import enabled_packages
+
 if TYPE_CHECKING:
     from baqylau_extension_api.manifest.views import TerminalView
 
@@ -55,7 +57,7 @@ def declaring_view(
         TerminalViewNotFoundError: If no active package declares it for the scope kind.
 
     """
-    for package in packages:
+    for package in enabled_packages(packages):
         view = declared_view(package, view_id) if package.manifest.extension_id == extension_id else None
         if view is not None and scope_kind in view.scopes:
             return package, view
@@ -72,7 +74,7 @@ def available_views(
         The views with the scope each one opens in.
 
     """
-    return tuple(found for package in packages for found in _package_views(package, scopes))
+    return tuple(found for package in enabled_packages(packages) for found in _package_views(package, scopes))
 
 
 def _package_views(package: RegistryPackage, scopes: tuple[ExtensionScope, ...]) -> tuple[AvailableView, ...]:

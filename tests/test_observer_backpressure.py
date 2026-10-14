@@ -5,8 +5,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
+from core.work_queue import WorkKind, WorkQueue
 from domain.extension_jobs import JobState
+from extensions import job_states
 from tests import observer_doubles, observer_pass_fixture, observer_storage_doubles as storage_doubles
 
 if TYPE_CHECKING:
@@ -43,3 +46,19 @@ def test_room_is_used_then_the_owner_waits(tmp_path: Path) -> None:
     assert case.job().state == JobState.ACCEPTED
     assert case.stores.jobs.open_jobs(observer_doubles.OWNER) == 1
     assert case.cursor() == storage_doubles.COMMIT_CURSOR
+
+
+def test_job_end_starts_the_full_owner_again(tmp_path: Path) -> None:
+    """A full owner reads nothing, so no later page asks for a pass; the end of its job must wake the stage."""
+    case = limited(observer_pass_fixture.a_case(tmp_path), 1)
+    case.accept()
+    notices = Mock(spec=WorkQueue)
+    case.database.work_queue = notices
+
+    claim = job_states.state_change(case.job(), JobState.RUNNING)
+    running = job_states.claim(case.stores.jobs, claim)
+    notices.put.assert_not_called()
+    assert running is not None
+    job_states.settle(case.stores.jobs, running, JobState.FAILED)
+
+    notices.put.assert_called_once_with(WorkKind.CANONICAL)

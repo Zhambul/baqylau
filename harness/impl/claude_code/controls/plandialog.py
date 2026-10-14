@@ -118,7 +118,8 @@ def feedback(
     """Reject the plan with text through its feedback row.
 
     Returns:
-        The completed feedback decision.
+        The completed feedback decision, with the one-line text that the
+        dialog got.
 
     """
     normalized_text = plan_feedback.normalize(text)
@@ -130,7 +131,7 @@ def feedback(
         sleep,
         SUBMIT_TIMEOUT_SECONDS,
     )
-    return Fedback(feedback=True)
+    return Fedback(normalized_text)
 
 
 def dismiss(

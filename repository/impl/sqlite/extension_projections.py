@@ -12,6 +12,7 @@ from repository.contract.projection_generations import ProjectionSwitchError
 from repository.impl.sqlite import (
     candidate_records,
     connection,
+    consumer_floors,
     extension_records,
     generation_heads,
     scope_heads,
@@ -47,10 +48,9 @@ class SqliteExtensionProjectionRepository:
 
     def ensure_floor(self, owner: str, history_revision: str, generation: str) -> None:
         """Start the owner at the canonical head on its first live pass; keep an existing floor."""
-        with self.database.write(notify_readers=False) as connection_handle:
-            scope_heads.ensure_floor(
-                connection_handle, scope_heads.ConsumerCursorTable.PROJECTION, (owner, history_revision, generation),
-            )
+        consumer_floors.ensure_live_floor(
+            self.database, scope_heads.ConsumerCursorTable.PROJECTION, (owner, history_revision, generation),
+        )
 
     def pending_scopes(self, pending_scope_query: PendingScopeQuery) -> tuple[ExtensionScope, ...]:
         """Read the declared scopes with facts after this owner's projection cursor.

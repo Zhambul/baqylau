@@ -69,7 +69,12 @@ export class SessionStream {
       `/sessionData/${encodeURIComponent(sessionId)}/stream?after_cursor=${encodeURIComponent(String(position.cursor))}${view}${entries}`,
     );
     this.source.onopen = callbacks.opened;
-    this.source.onerror = callbacks.disconnected;
+    // A reconnect of the browser keeps the first URL and its old entry row.
+    // So the stream closes, and the view connects again from its position.
+    this.source.onerror = () => {
+      this.source.close();
+      callbacks.disconnected();
+    };
     this.source.addEventListener('sessionData', (event) => {
       try {
         callbacks.delta(
