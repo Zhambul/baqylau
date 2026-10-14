@@ -8,6 +8,7 @@ from harness.impl.claude_code.canonical.transcript_model_activity import (
     AssistantTranscriptRecord,
     BackgroundCommandCompletedTranscriptRecord,
     GoalTranscriptRecord,
+    QueueReturnedTranscriptRecord,
     ResultsTranscriptRecord,
     TeammateIdleTranscriptRecord,
     TeamMessageTranscriptRecord,
@@ -92,6 +93,7 @@ type TranscriptRecord = (
     | TeammateIdleTranscriptRecord
     | AssistantTranscriptRecord
     | GoalTranscriptRecord
+    | QueueReturnedTranscriptRecord
     | BackgroundCommandCompletedTranscriptRecord
     | MonitorEventTranscriptRecord
     | MonitorEndedTranscriptRecord

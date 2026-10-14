@@ -48,6 +48,17 @@ class PtyMetadata(TerminalMetadata):
                 if window.process.poll() is None
             )
 
+    @override
+    def window_open(self, window_id: WindowId) -> bool:
+        """Tell whether one PTY window's process still runs, with no process-tree read.
+
+        Returns:
+            True while the window's process runs.
+
+        """
+        window = self.pty_windows.get(window_id)
+        return window is not None and window.process.poll() is None
+
     def tag_window(self, window_tag_request: WindowTagRequest) -> WindowTagResponse:
         """Add tags to one PTY window.
 

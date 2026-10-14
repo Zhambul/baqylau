@@ -36,6 +36,7 @@ class SendConfirmation:
             self._rename_confirmed(control_context, send_state)
             or self._confirmed_prompt(send_state) is not None
             or self._rewind_confirmed(control_context, send_state)
+            or _command_taken(window_id, send_state)
         )
 
     def _rewind_confirmed(
@@ -111,6 +112,28 @@ def _plan_mode_confirmed(
         operations.controller_rollout_modes.plan_mode_applied_after(position.path, position.position)
         for position in send_state.source_positions
     )
+
+
+def _command_taken(
+    window_id: models.ids.WindowId,
+    send_state: operations.controller_send_state.SendState,
+) -> bool:
+    # Codex writes no prompt record for most slash commands, for example
+    # /compact, /status or /review. It runs the command and empties its
+    # composer, or it shows the picker of the command there. /plan, /goal and
+    # /rename have their own signs.
+    message = send_state.expected_message
+    if not message.startswith("/") or _has_own_sign(message):
+        return False
+    screen = send_state.driver.read_text(window_id)
+    return screen is not None and not operations.composer_state.holds(screen, message)
+
+
+def _has_own_sign(message: str) -> bool:
+    commands = operations.controller_values
+    if message == commands.PLAN_COMMAND:
+        return True
+    return message.startswith((commands.GOAL_COMMAND_PREFIX, commands.RENAME_COMMAND_PREFIX))
 
 
 def _goal_confirmed(send_state: operations.controller_send_state.SendState) -> bool:

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BaseModel, Field
@@ -92,6 +93,13 @@ class HookEffort(BaseModel):
 
     model_config = FOREIGN
     level: str | None = None
+
+
+class CliGoesOnReason(StrEnum):
+    """A session end reason after which the same CLI process shows another session."""
+
+    CLEAR = "clear"
+    RESUME = "resume"
 
 
 class HookPayload(BaseModel):

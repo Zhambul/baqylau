@@ -195,11 +195,21 @@ def test_closing_active_session_confirms(
     assert terminal.closed_tabs == [fixture.WINDOW_ONE_ID]
 
 
-def test_claude_active_send_retries_until_native(
+@pytest.mark.parametrize(
+    ("confirm_seconds", "status"),
+    [(0, "indeterminate"), (1.0, fixture.QUEUED)],
+)
+def test_claude_send_types_a_taken_message_once(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    confirm_seconds: float,
+    status: str,
 ) -> None:
-    """Verify claude active send retries until the native queue accepts it."""
+    """Verify a Claude send does not type a message again that the TUI took.
+
+    A second paste gave Claude Code two copies when its queue record came
+    after the wait. A message that no record confirms is indeterminate.
+    """
     source = control_basic_support.session_event_source(tmp_path)
     control_basic_support.clear_event_source(source)
     delivered: list[tuple[str, bool]] = []
@@ -215,7 +225,7 @@ def test_claude_active_send_retries_until_native(
             ensure_submit=ensure_submit,
         ),
     )
-    monkeypatch.setattr(controller_values, "NATIVE_TEXT_CONFIRM_TIMEOUT_SECONDS", 0)
+    monkeypatch.setattr(controller_values, "NATIVE_TEXT_CONFIRM_TIMEOUT_SECONDS", confirm_seconds)
     session = Session(
         control_state_values.PRIMARY_SESSION,
         control_state_values.PRIMARY_ACTOR,
@@ -237,9 +247,5 @@ def test_claude_active_send_retries_until_native(
         ),
     )
 
-    assert isinstance(outcome, control_models.MessageDeliveryResult)
-    assert outcome.status == fixture.QUEUED
-    assert delivered == [
-        ("queued native prompt", False),
-        ("queued native prompt", False),
-    ]
+    assert outcome.status == status
+    assert delivered == [("queued native prompt", False)]

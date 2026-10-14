@@ -184,7 +184,7 @@ def test_codex_temporary_failure_keeps_last(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_codex_temporary_failure_does_not_keep(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify codex temporary failure does not keep an old result."""
+    """Verify codex temporary failure does not keep an old result, and tells why it has none."""
     expected = codex_usage.NormalizedRateLimits(plan="pro", windows=())
     monkeypatch.setattr(
         codex_usage.rate_limit_cache_store,
@@ -214,7 +214,7 @@ def test_codex_temporary_failure_does_not_keep(monkeypatch: pytest.MonkeyPatch) 
         HarnessRuntimeConfig(fixture.CODEX_HARNESS, Path(fixture.WORK_CODEX_HOME_PATH)),
     )
 
-    assert collection == codex_usage.RateLimitsCollection(None, None)
+    assert collection == codex_usage.RateLimitsCollection(None, "Codex app server ended early")
 
 
 def test_codex_usage_keeps_visible_row_when(

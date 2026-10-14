@@ -25,6 +25,8 @@ from tests.plugin_tests.source_team_support import TeamMessageCase, claude_team_
 if TYPE_CHECKING:
     from pathlib import Path
 
+TEAMMATE_TASK_KIND = "in_process_teammate"
+
 
 @pytest.mark.parametrize(
     "message_case",
@@ -103,10 +105,10 @@ def test_claude_teammate_idle_source_splits(tmp_path: Path) -> None:
     child_directory = tmp_path / fixture.SESSION_ONE_ID / fixture.SUBAGENTS
     child_directory.mkdir(parents=True)
     (child_directory / "agent-actor-one.meta.json").write_text(
-        json.dumps({fixture.NAME_FIELD: fixture.WORKER_ONE_ID}),
+        json.dumps({fixture.NAME_FIELD: fixture.WORKER_ONE_ID, "taskKind": TEAMMATE_TASK_KIND}),
     )
     (child_directory / "agent-actor-two.meta.json").write_text(
-        json.dumps({fixture.NAME_FIELD: "worker-two"}),
+        json.dumps({fixture.NAME_FIELD: "worker-two", "taskKind": TEAMMATE_TASK_KIND}),
     )
     source_path.write_text(
         json.dumps(

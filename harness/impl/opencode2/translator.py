@@ -62,7 +62,7 @@ def _lifecycle(raw_event: RawEvent, native_record: NativeRecord) -> tuple[Canoni
 
 
 def _session_matches(native_record: NativeRecord) -> bool:
-    session_id = native_record.event.details.session_id
+    session_id = native_record.native_session_id
     if session_id is not None:
         return session_id == native_record.session.id
     return native_record.event.type == "shell.exited" and native_record.shell is not None

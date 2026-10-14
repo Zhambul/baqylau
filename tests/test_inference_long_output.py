@@ -66,5 +66,8 @@ def test_title_keeps_space_at_terminal_wrap(tmp_path: Path) -> None:
         runner_resources.ModelRunnerResources(terminal, default_harness_runtime_configs(), TIMEOUT_SECONDS),
     )
     with closing(terminal):
-        response = runner.send(candidate, contract.ModelPromptRequest("Name this session", "session-one", TITLE_FORMAT))
+        response = runner.send(
+            candidate, contract.ModelPromptRequest("Name this session", "session-one", TITLE_FORMAT),
+            runner.call_deadline(),
+        )
     assert response.text == TITLE

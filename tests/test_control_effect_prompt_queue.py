@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+import pytest
+
 from dashboard.services.queued_prompts import QueuedPromptCanonicalEventReaction
 from domain import (
     content as domain_content,
     event_base,
     event_conversation,
+    event_session,
     ids as domain_ids,
     messaging,
     outcomes,
@@ -70,3 +73,38 @@ def test_turn_finish_does_not_submit_queued() -> None:
 
     assert not workspaces.removed
     assert len(workspaces.messages) == QUEUED_PROMPT_COUNT
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        event_session.SessionFinished(outcomes.Outcome.SUCCEEDED, "other"),
+        event_conversation.MessagesUnqueued(domain_content.TextContent("same prompt")),
+    ],
+)
+def test_dropped_harness_queue_empties_the_mirror(payload: event_base.EventPayload) -> None:
+    """Verify the mirror empties when the harness drops its queue with no delivery.
+
+    A CLI exits with its queue, and Claude Code gives the queued prompts back
+    to the input. Before, no prompt removed the rows, so the composer showed
+    them as queued for ever.
+    """
+    workspaces = stores.DurableQueue()
+    reaction = QueuedPromptCanonicalEventReaction(workspaces)
+
+    reaction.react(
+        event_base.CanonicalEvent(
+            event_id=domain_ids.CanonicalEventId("queue-dropped"),
+            session_id=control_values.TEST_SESSION_ID,
+            actor_id=control_values.TEST_ACTOR_ID,
+            turn_id=None,
+            parent_actor_id=None,
+            harness=CODEX_HARNESS,
+            occurred_at=1.0,
+            terminal_window_id=None,
+            harness_process_id=None,
+            payload=payload,
+        ),
+    )
+
+    assert not workspaces.messages

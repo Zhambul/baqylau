@@ -1,13 +1,15 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Dispatch Claude Code prompt translation."""
+"""Dispatch Claude Code prompt translation, and the queued prompts that go back to the input."""
 
-from domain import event_base, messaging
+from domain import content, event_base, event_conversation, messaging
 from harness.impl.claude_code.canonical import (
     message_models,
     message_prompt_building as building,
     message_prompt_outcomes as outcomes,
+    support,
     transcript,
 )
+from harness.models import raw_event_builders
 
 
 def translate_prompt(
@@ -32,3 +34,23 @@ def translate_prompt(
     if prompt_message.role != messaging.MessageRole.USER:
         return [prompt_message.created]
     return outcomes.user_prompt_events(source, prompt_message, semantics.turns)
+
+
+def queue_returned_event(
+    source: message_models.TranscriptSource,
+    record: transcript.QueueReturnedTranscriptRecord,
+) -> event_base.CanonicalEvent[event_base.EventPayload]:
+    """Translate the queued prompts that went back to the input.
+
+    Returns:
+        The canonical event that empties the queue.
+
+    """
+    draft = raw_event_builders.CanonicalEventDraft(
+        "message_queue",
+        source.native_identity,
+        "returned",
+        event_conversation.MessagesUnqueued(content.TextContent(record.text)),
+        occurred_at=source.occurred_at,
+    )
+    return support.event(source.raw_event, draft)

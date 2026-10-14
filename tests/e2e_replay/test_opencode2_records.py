@@ -32,7 +32,8 @@ def test_interrupted_step_keeps_reply_and_usage(tmp_path: Path) -> None:
     """Keep the text, the tokens and the cost of a step that an interrupt ended.
 
     OpenCode2 ends an interrupted step with `session.step.failed`. Its text
-    already ended, and the record has the usage of the step.
+    already ended, and the usage total of the session after it has the usage
+    of the step.
     """
     session_id = "ses_interruptedStep"
     lines = _interrupted(replay_support.fixture_lines(GREETING, session_id))
@@ -86,7 +87,7 @@ def _interrupted(lines: list[str]) -> list[str]:
     """End the greeting step as OpenCode2 ends an interrupted step.
 
     Returns:
-        The changed records. The cumulative usage record is not in them.
+        The changed records.
 
     """
     changed = []
@@ -101,8 +102,7 @@ def _interrupted(lines: list[str]) -> list[str]:
         if event_type == "session.execution.succeeded":
             event[TYPE] = "session.execution.interrupted"
             record["message"] = None
-        if event_type != "session.usage.updated":
-            changed.append(json.dumps(record))
+        changed.append(json.dumps(record))
     return changed
 
 

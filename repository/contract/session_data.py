@@ -18,6 +18,7 @@ from baqylau_extension_api.models import record_changes
 
 from domain.actor_state import ActorFacts
 from domain.entries import SessionEntry
+from domain.ids import ActorId, HarnessName, SessionId
 from domain.session_state import SessionFacts
 from repository.contract.session_data_protocols import (
     SessionDataAggregateRead,
@@ -102,6 +103,15 @@ class SessionLead:
 
     session: SessionFacts
     lead: ActorFacts | None
+
+
+@dataclass(frozen=True)
+class RunningActor:
+    """A running actor of a running session, with no other facts."""
+
+    session_id: SessionId
+    actor_id: ActorId
+    harness: HarnessName
 
 
 @dataclass(frozen=True)

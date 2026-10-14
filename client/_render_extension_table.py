@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import _render_styles as styles
-from _render_extension_text import NO_MARK, Layout, line_spans, span
+from _render_extension_text import NO_MARK, Layout, line_spans, one_line_spans, span
 from _render_rows import _RowOptions, rows
 from _render_span_operations import _take
 
@@ -26,11 +26,13 @@ def table_rows(block: terminal.TableBlockDocument, layout: Layout) -> list[str]:
     """
     header: Cells = [[span(column, "muted", bold=True)] for column in block.columns]
     body = [[line_spans(cell) for cell in row.cells] for row in block.rows]
-    widths = [_column_width(header, body, index) for index in range(len(header))]
+    # An aligned row is one terminal row, so its cells have no line feed.
+    aligned = [[one_line_spans(cell) for cell in row.cells] for row in block.rows]
+    widths = [_column_width(header, aligned, index) for index in range(len(header))]
     if not _fits(widths, layout):
         return [row for cells in body for row in _stacked(block.columns, cells, layout)]
     header_row = _aligned_row(styles.Span(NO_MARK), header, widths, layout)
-    return [header_row, *_body_rows(block, body, widths, layout)]
+    return [header_row, *_body_rows(block, aligned, widths, layout)]
 
 
 def _body_rows(

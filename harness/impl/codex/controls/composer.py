@@ -149,8 +149,7 @@ class CodexComposer(HarnessComposer):
     ) -> None:
         deadline = time.monotonic() + CLEAR_TIMEOUT_SECONDS
         while time.monotonic() < deadline:
-            state = self.read(composer_driver, window_id)
-            if state is not None and state.typed_text == expected:
+            if composer_state.holds(composer_driver.read_text(window_id), expected):
                 return
             time.sleep(POLL_SECONDS)
         state = self.read(composer_driver, window_id)

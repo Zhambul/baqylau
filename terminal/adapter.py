@@ -19,6 +19,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
+from domain.errors import UnsupportedRequestError
 from domain.ids import SessionId, WindowId
 from harness.contract import SessionTerminalState
 from terminal import pane_client
@@ -514,12 +515,12 @@ class _TerminalPaneControls(_TerminalPaneOpening):
             The session terminal result.
 
         Raises:
-            ValueError: If an input value is not valid.
+            UnsupportedRequestError: If the caller asks for a width outside 1 to 99 percent.
 
         """
         if not MINIMUM_PANE_WIDTH_PERCENT <= percent <= MAXIMUM_PANE_WIDTH_PERCENT:
             message = "activity pane width must be between 1 and 99 percent"
-            raise ValueError(message)
+            raise UnsupportedRequestError(message)
         geometry = self.activity_pane_geometry(session_id)
         if geometry is None:
             return SessionTerminalResult(succeeded=False, reason="activity pane is not open")

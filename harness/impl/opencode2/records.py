@@ -6,6 +6,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
 from domain.ids import AttentionId, MessageId, SessionId, TurnId
+from harness.impl.opencode2.form_records import FormReply, NativeForm
 from harness.impl.opencode2.shell_records import NativeShell
 from harness.impl.opencode2.tokens import NativeTokens
 from harness.impl.opencode2.tool_records import NativeContent, NativeMetadata, NativeTool, NativeToolError
@@ -75,6 +76,8 @@ class NativeData(BaseModel):
     content: tuple[NativeContent, ...] = ()
     metadata: NativeMetadata | None = None
     error: NativeToolError | None = None
+    # The values of a form reply, by field key.
+    answer: FormReply | None = None
 
 
 class NativeEvent(BaseModel):
@@ -107,3 +110,21 @@ class NativeRecord(BaseModel):
     # One time that a terminal shows the root session. A hook names it, so that
     # a terminal that shows the session again starts a new run.
     terminal_run: str | None = None
+    # The form of a form record. A reply names only the form ID, so the
+    # native plugin adds the form that it saw at its start.
+    form: NativeForm | None = None
+
+    @property
+    def native_session_id(self) -> SessionId | None:
+        """The native session that the event names.
+
+        A new form names its session only inside the form.
+
+        Returns:
+            The session ID, or None for an event of no session.
+
+        """
+        session_id = self.event.details.session_id
+        if session_id is None and self.event.type == "form.created" and self.form is not None:
+            return self.form.session_id
+        return session_id

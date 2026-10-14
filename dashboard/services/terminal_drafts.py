@@ -30,20 +30,32 @@ class TerminalDraftSync:
         self.terminal_gate = session_terminal_gate
         self.clock = clock
         self._terminal_text: dict[SessionId, str] = {}
+        self._last_states: dict[SessionId, TerminalSessionState] = {}
         self._terminal_text_lock = threading.Lock()
 
     def state(self, session_id: SessionId, *, attention_pending: bool) -> TerminalSessionState:
         """Read native input state and synchronize a visible composer.
 
+        A running control holds the terminal and changes its input, so the
+        read does not wait for it: it gives the last state that it read. The
+        session stream reads this state before each feed frame.
+
         Returns:
             The terminal state, with input state omitted while attention is pending.
 
         """
-        with self.terminal_gate.enter(session_id):
-            terminal_state = self.terminal_reader.state(session_id)
+        with self.terminal_gate.enter_if_free(session_id) as entered:
+            if entered:
+                terminal_state = self.terminal_reader.state(session_id)
+                with self._terminal_text_lock:
+                    self._last_states[session_id] = terminal_state
+            else:
+                with self._terminal_text_lock:
+                    terminal_state = self._last_states.get(session_id, TerminalSessionState(None, None))
             if attention_pending:
                 return TerminalSessionState(terminal_state.window_id, None)
-            self._synchronize(session_id, terminal_state)
+            if entered:
+                self._synchronize(session_id, terminal_state)
             return terminal_state
 
     def _synchronize(self, session_id: SessionId, terminal_session_state: TerminalSessionState) -> None:

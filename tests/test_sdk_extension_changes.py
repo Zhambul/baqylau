@@ -77,3 +77,10 @@ def test_sdk_change_read_reports_a_stream_error() -> None:
     transport_handle = EventStreamTransport(lines_for("error", '{"error":"stream failed"}'))
     with pytest.raises(ApiFailureError, match="stream failed"):
         resource_for(transport_handle).next(OWNER, SCOPE)
+
+
+def test_sdk_change_read_reports_a_dropped_stream() -> None:
+    """A stream that ends in the middle of an event is a typed SDK failure, not half a document."""
+    transport_handle = EventStreamTransport(["event: changes", 'data: {"records":[],"cur'])
+    with pytest.raises(ApiFailureError):
+        resource_for(transport_handle).next(OWNER, SCOPE)

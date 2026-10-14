@@ -9,6 +9,8 @@ cases must not finish a session that still runs:
   keeps the window, and only the older session is displaced.
 - A session runs a CLI from one of its tools, for example `claude -p`. That CLI
   is a descendant in the owner's window, and the owner does not displace it.
+- One OpenCode2 terminal shows its sessions as tabs. A session in a tab that
+  is not shown goes on with its turn, and the native plugin ends its run.
 """
 
 from __future__ import annotations
@@ -49,3 +51,13 @@ def test_cli_run_from_a_tool_is_not_displaced() -> None:
     snapshot = with_descendants((_tagged(OWNER, owner_cli),))
 
     assert not scans.displaced(snapshot)
+
+
+def test_session_in_hidden_tab_is_not_displaced() -> None:
+    """The tag names the shown tab, and the session in the other tab still runs its turn."""
+    cli = os.getpid()
+    scans = Scans((
+        cli_session(NEW, cli, reports_terminal_detach=True), cli_session(OLD, cli, reports_terminal_detach=True),
+    ))
+
+    assert not scans.displaced((_tagged(NEW, cli),))

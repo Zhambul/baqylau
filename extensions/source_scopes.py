@@ -10,7 +10,6 @@ from threading import Lock
 from baqylau_extension_api.models.scopes import ExtensionScope, InstallationScope, SessionScope
 from pydantic import TypeAdapter
 
-from domain.lifecycle import LifecycleState
 from extensions.source_scope_contract import ExtensionScopeRegistry, ExtensionSourceScopes
 from repository.contract.session_data_protocols import SessionDataAggregateRead
 
@@ -84,15 +83,16 @@ class SessionSourceScopes(ExtensionSourceScopes):
     def source_scopes(self) -> tuple[ExtensionScope, ...]:
         """Read complete actor identities without inferring repository IDs from path labels.
 
+        The engine reads this at the start and at the end of each batch, so it
+        reads only the running actor identities, not the session aggregates.
+
         Returns:
             Active core actors and the explicit non-session scope set.
 
         """
         scopes = set(self.explicit.source_scopes())
-        for session in self.sessions.running():
-            for actor in session.actors:
-                if actor.state is LifecycleState.RUNNING:
-                    scopes.add(SessionScope(
-                        session_id=actor.session_id, actor_id=actor.actor_id, harness=session.session.harness,
-                    ))
+        scopes.update(
+            SessionScope(session_id=actor.session_id, actor_id=actor.actor_id, harness=actor.harness)
+            for actor in self.sessions.running_actors()
+        )
         return tuple(sorted(scopes, key=lambda scope: scope.model_dump_json()))

@@ -6,6 +6,7 @@ from __future__ import annotations
 import tempfile
 import time
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -27,6 +28,32 @@ SHELL = "/bin/sh"
 OUTPUT_TO_FILE_SCRIPT = 'exec "$@" > "$0"'
 
 
+@dataclass(frozen=True)
+class CallDeadline:
+    """Hold the end of one model call, over all of its provider attempts."""
+
+    ends_at: float
+
+    @classmethod
+    def after(cls, seconds: float) -> CallDeadline:
+        """Start a deadline now.
+
+        Returns:
+            The deadline that ends after the given time.
+
+        """
+        return cls(time.monotonic() + seconds)
+
+    def remaining(self) -> float:
+        """Return the time that is left.
+
+        Returns:
+            The seconds before the deadline, or a negative value after it.
+
+        """
+        return self.ends_at - time.monotonic()
+
+
 class ModelRunner:
     """Run one provider command and read its terminal output."""
 
@@ -39,12 +66,25 @@ class ModelRunner:
         self.runtime_configs = resources.runtime_configs
         self.timeout_seconds = resources.timeout_seconds
 
+    def call_deadline(self) -> CallDeadline:
+        """Start the deadline of one model call.
+
+        Returns:
+            The deadline that all provider attempts of the call share.
+
+        """
+        return CallDeadline.after(self.timeout_seconds)
+
     def send(
         self,
         candidate: commands.ProviderCandidate,
         request: contract.ModelPromptRequest,
+        deadline: CallDeadline,
     ) -> contract.ModelPromptResponse:
         """Run one provider attempt and return its answer.
+
+        The attempt ends at its own time limit, or at the deadline of the
+        call, whichever comes first.
 
         Returns:
             The model prompt response.
@@ -58,7 +98,7 @@ class ModelRunner:
             output_path = Path(directory) / OUTPUT_FILE_NAME
             window_id = self._open(candidate, request, output_path, schema)
             cleanup.callback(self._close, window_id)
-            return self._read_response(window_id, output_path, request.answer_format)
+            return self._read_response(window_id, output_path, request.answer_format, deadline)
 
     def _open(
         self,
@@ -87,8 +127,9 @@ class ModelRunner:
         window_id: WindowId,
         output_path: Path,
         answer_format: contract.AnswerFormat | None,
+        deadline: CallDeadline,
     ) -> contract.ModelPromptResponse:
-        self._wait_for_exit(window_id)
+        self._wait_for_exit(window_id, deadline)
         time.sleep(POLL_SECONDS)
         screen = self.terminal.viewport.read_screen(
             viewport_models.ScreenReadRequest(window_id),
@@ -103,18 +144,12 @@ class ModelRunner:
             raise provider_errors.ProviderOutputParseError(error, provider_output) from error
         return contract.ModelPromptResponse(answer)
 
-    def _wait_for_exit(self, window_id: WindowId) -> None:
-        deadline = time.monotonic() + min(
-            self.timeout_seconds,
-            PROVIDER_ATTEMPT_TIMEOUT_SECONDS,
-        )
-        while self._is_window_open(window_id):
-            if time.monotonic() >= deadline:
+    def _wait_for_exit(self, window_id: WindowId, deadline: CallDeadline) -> None:
+        attempt = CallDeadline.after(min(deadline.remaining(), PROVIDER_ATTEMPT_TIMEOUT_SECONDS))
+        while self.terminal.metadata.window_open(window_id):
+            if attempt.remaining() <= 0:
                 raise provider_errors.ProviderTimeoutError
             time.sleep(POLL_SECONDS)
-
-    def _is_window_open(self, window_id: WindowId) -> bool:
-        return any(window.window_id == window_id for window in self.terminal.metadata.windows())
 
     def _close(self, window_id: WindowId) -> None:
         self.terminal.tabs.close_tab(tab_models.TabCloseRequest(window_id))

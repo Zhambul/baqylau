@@ -3,6 +3,7 @@
 
 import re
 
+from harness.impl.codex.controls import dialog_row_list
 from harness.impl.codex.controls.dialog_models import OptionRow, Prompt
 
 NONE_LABEL = "None of the above"
@@ -19,18 +20,40 @@ def _option_row(row_match: re.Match[str]) -> OptionRow:
 
 
 def rows(screen: str) -> list[OptionRow]:
-    """Return numbered option rows in display order.
+    """Return the numbered rows of the list that has the cursor, in display order.
+
+    Codex shows a dialog list below the transcript, and a past prompt in the
+    transcript can also start with the marker and a number. So only the rows
+    next to the last cursor row count: each row above it has the number before,
+    and each row below it has the number after. Other lines between the rows,
+    for example a wrapped description, are skipped.
 
     Returns:
-        Numbered option rows in display order.
+        The rows of the list that has the cursor, or of the last list.
 
     """
+    option_rows = _numbered_rows(screen)
+    return dialog_row_list.cursor_list(option_rows) if option_rows else []
+
+
+def _numbered_rows(screen: str) -> list[OptionRow]:
     option_rows: list[OptionRow] = []
     for screen_line in screen.splitlines():
         row_match = OPTION.match(screen_line)
         if row_match:
             option_rows.append(_option_row(row_match))
     return option_rows
+
+
+def selected_row(line: str) -> bool:
+    """Return whether one screen line is the cursor row of a numbered list.
+
+    Returns:
+        True for a line that starts with the marker and a row number.
+
+    """
+    row_match = OPTION.match(line)
+    return row_match is not None and bool(row_match.group("cur"))
 
 
 def row_number(screen: str, label: str, prefix: str = "") -> str:

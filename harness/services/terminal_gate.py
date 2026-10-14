@@ -25,7 +25,27 @@ class SessionTerminalGate:
     @contextmanager
     def enter(self, session_id: SessionId) -> Iterator[None]:
         """Return the enter."""
-        with self._guard:
-            lock = self._locks.setdefault(session_id, threading.Lock())
-        with lock:
+        with self._lock(session_id):
             yield
+
+    @contextmanager
+    def enter_if_free(self, session_id: SessionId) -> Iterator[bool]:
+        """Enter only when no terminal operation of the session runs.
+
+        A display read uses this, so that it does not wait for a long gesture.
+
+        Yields:
+            True when the gate was entered, False when an operation holds it.
+
+        """
+        lock = self._lock(session_id)
+        entered = lock.acquire(blocking=False)
+        try:
+            yield entered
+        finally:
+            if entered:
+                lock.release()
+
+    def _lock(self, session_id: SessionId) -> LockType:
+        with self._guard:
+            return self._locks.setdefault(session_id, threading.Lock())

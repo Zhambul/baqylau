@@ -71,7 +71,9 @@ def task_started(payload: record_task_payloads.TaskStartedPayload) -> record_tas
         The task start record.
 
     """
-    return record_task_records.TaskStartedRecord(at=payload.started_at, turn=payload.turn_id or "")
+    return record_task_records.TaskStartedRecord(
+        at=payload.started_at, turn=payload.turn_id or "", mode=payload.collaboration_mode_kind,
+    )
 
 
 def task_complete(payload: record_task_payloads.TaskCompletePayload) -> record_task_records.TaskCompleteRecord:

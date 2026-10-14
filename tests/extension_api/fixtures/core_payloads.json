@@ -16,6 +16,7 @@
   {"kind":"turn.aborted","reason":"user interrupt"},
   {"kind":"message.created","message_id":"message/2","role":"assistant","content":{"text":"Hello 世界","media_type":"text/markdown"},"phase":"end_turn","reply_to":"message/1","recipient_actor_id":"actor/2"},
   {"kind":"message.queued","request_id":"request/1","content":{"text":"Next task","media_type":"text/plain"}},
+  {"kind":"message.unqueued","content":{"text":"Next task","media_type":"text/plain"}},
   {"kind":"reasoning.created","reasoning_id":"reasoning/1","content":{"json_text":"{\"step\":1}"}},
   {"kind":"shell.started","shell_id":"shell/1","command":{"text":"git status --short","media_type":"text/plain"},"execution":"background","description":"Read worktree state"},
   {"kind":"shell.input_provided","shell_id":"shell/1","content":{"text":"yes\n","media_type":"text/plain"},"closed":true},

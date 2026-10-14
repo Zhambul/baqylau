@@ -70,6 +70,6 @@ def test_no_extension_manager_keeps_core_behavior() -> None:
     """Existing standalone engine consumers need no extension runtime owner."""
     boundary = BoundaryDouble()
     engine = EngineExtensionBoundary(None, WorkQueue(), boundary.record_failure)
-    expected = {WorkKind.SOURCES, WorkKind.EXTENSION_SOURCES, WorkKind.RAW, WorkKind.CANONICAL}
+    expected = {WorkKind.PROCESSES, WorkKind.SOURCES, WorkKind.EXTENSION_SOURCES, WorkKind.RAW, WorkKind.CANONICAL}
     assert engine.prepare(set(WorkKind)) == expected
     assert boundary.calls == 0

@@ -10,7 +10,13 @@ from baqylau_extension_api.models.observer_jobs import ObservationJobRequest
 from pydantic import BaseModel
 
 from domain.extension_jobs import JobState
+from extensions.job_requests import JobKey
 from repository.contract.extension_jobs import ExtensionJob, ExtensionJobRepository, JobStateChange
+
+FAILED_RUN = Diagnostic(
+    code="host.result_not_stored",
+    message="The job ran, but the host could not store its result, so its outcome is not known.",
+)
 
 
 def state_change(
@@ -110,3 +116,16 @@ def current(jobs: ExtensionJobRepository, job: ExtensionJob) -> ExtensionJob:
     """
     stored = jobs.read(job.owner, job.scope, job.job_id)
     return job if stored is None else stored
+
+
+def stop_failed_run(jobs: ExtensionJobRepository, job_key: JobKey) -> None:
+    """Mark the job of a failed run as outcome unknown when the run claimed it.
+
+    A run can fail after its worker call, for example when the store is busy
+    at the result write. Only an outcome-unknown job can be reconciled, and a
+    job that stays running waits for the next daemon start. If this write
+    fails too, that start recovers the job.
+    """
+    job = jobs.read(job_key.owner, job_key.scope, job_key.job_id)
+    if job is not None and job.state == JobState.RUNNING:
+        settle(jobs, job, JobState.OUTCOME_UNKNOWN, diagnostic=FAILED_RUN)

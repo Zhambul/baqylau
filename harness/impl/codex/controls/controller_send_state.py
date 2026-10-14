@@ -41,9 +41,10 @@ def queue_active_message(
 ) -> control_models.ControlResult | control_models.MessageDeliveryResult:
     """Submit a message while the session is active.
 
-    A question dialog or a plan picker can wait in the open turn. Enter then
-    selects an option of the dialog, so the message goes only to a visible
-    composer.
+    A dialog can wait in the open turn, for example a command approval or a
+    question. Enter then selects a row of the dialog, so the message goes only
+    to a visible composer. The browser composer shows the terminal draft, so
+    the message replaces the draft, as an idle send does.
 
     Returns:
         A queued delivery result on success, or a rejected control result.
@@ -66,9 +67,11 @@ def _queue_refusal(control_context: control_models.ControlContext) -> str | None
     window_id = control_context.terminal_window_id
     screen_driver = TerminalDriver(control_context.terminal)
     screen = None if window_id is None else screen_driver.read_text(window_id)
-    if screen is None:
+    if window_id is None or screen is None:
         return SCREEN_UNREADABLE_REASON
-    return DIALOG_OPEN_REASON if composer_state.composer_hidden(screen) else None
+    if not composer_state.visible(screen):
+        return DIALOG_OPEN_REASON
+    return clear_composer(screen_driver, window_id)
 
 
 def clear_composer(terminal_driver: TerminalDriver, window_id: WindowId) -> str | None:

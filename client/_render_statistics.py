@@ -68,7 +68,7 @@ def _active_seconds(model: SessionModel) -> float:
     lead_statistics = None if lead is None else lead.statistics
     if lead_statistics is None:
         return 0
-    active_increment = model.elapsed_since_frame() if lead_statistics.active else 0
+    active_increment = model.elapsed_since_lead() if lead_statistics.active else 0
     return lead_statistics.active_seconds + active_increment
 
 

@@ -16,7 +16,7 @@ from domain.ids import HarnessName, SessionId
 from harness.impl.claude_code import startup
 from harness.impl.codex import launcher as codex_launcher
 from harness.models.launch import LaunchRequest
-from terminal.models.values import WindowProcess
+from terminal.models.values import SESSION_WINDOW_TAG, WindowProcess
 from tests.fake_terminal import FakeTerminal, window
 from tests.plugin_tests import vocabulary as fixture
 from tests.plugin_tests.support_launch import CLAUDE_CODE_HARNESS, CODEX_HARNESS, _test_launcher
@@ -80,3 +80,25 @@ def test_second_resume_is_refused(harness: HarnessName, command: tuple[str, ...]
 
     assert (refused.status, refused.reason) == (fixture.REJECTED, "session is already live")
     assert not terminal.opened_tabs
+
+
+@pytest.mark.parametrize(("harness", "command"), [(CLAUDE_CODE_HARNESS, CLAUDE_RESUME), (CODEX_HARNESS, CODEX_RESUME)])
+def test_resume_after_the_cli_moved_on(harness: HarnessName, command: tuple[str, ...]) -> None:
+    """Allow a resume when the CLI that resumed the session now shows another session.
+
+    `/clear`, `/resume` and Codex `/new` keep the process, so its command line
+    still names the old session. The window tag names the session that the
+    window shows now.
+    """
+    process = WindowProcess(process_id=1, command=command)
+    moved_on = replace(
+        window(fixture.WINDOW_TWO_ID, tags={SESSION_WINDOW_TAG: fixture.SESSION_NEW_ID}),
+        processes=(process,),
+    )
+    terminal = FakeTerminal(windows=[moved_on])
+    request = LaunchRequest(fixture.WORK_PATH, fixture.HELLO, None, None, None, RESUMED_SESSION)
+
+    launched = _test_launcher(harness, terminal).launch(request)
+
+    assert launched.reason != "session is already live"
+    assert terminal.opened_tabs

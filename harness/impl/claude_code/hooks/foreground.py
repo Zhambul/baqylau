@@ -89,9 +89,7 @@ class PreparedForegroundCommand:
         configuration_directory = Path(configured_directory) if configured_directory else Path("~/.claude").expanduser()
         session_identity = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
         shell_identity = hashlib.sha256(shell_id.encode("utf-8")).hexdigest()
-        return str(
-            configuration_directory / "baqylau" / "foreground" / session_identity / f"{shell_identity}.out",
-        )
+        return str(shell.output_copy_folder(configuration_directory) / session_identity / f"{shell_identity}.out")
 
 
 class HookSpecificOutput(pydantic.BaseModel):

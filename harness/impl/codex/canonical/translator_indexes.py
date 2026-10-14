@@ -45,9 +45,9 @@ def is_pending_exec_candidate(
         return False
     if not isinstance(call_record, dependencies.record_canonical_namespaces.record_tool_records.ExecRecord):
         return False
-    if read_skill_name(call_record.cmd) is not None:
-        return False
-    return call_record.cmd in command_texts
+    # Each completion examines all calls of the source. The text test is
+    # cheap, so it comes first: only a call with the same text is parsed.
+    return call_record.cmd in command_texts and read_skill_name(call_record.cmd) is None
 
 
 def has_shell(

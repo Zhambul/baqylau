@@ -49,3 +49,9 @@ class ListBlockDocument(WireModel):
     block_id: str
     entries: tuple[ListItemDocument, ...] = ()
     selected_id: str | None = None
+
+
+class TerminalActionDocument(WireModel):
+    # The pane reads only the name and the state of an action; the daemon finds its command.
+    action_id: str
+    expected_state_revision: str | None = None

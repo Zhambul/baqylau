@@ -22,6 +22,7 @@ def paint_view(view: _model_terminal.TerminalViewDocument, state: PaneState, siz
     """Keep the focus on an item that still exists, then paint the visible rows."""
     state.focusable = focus_items(view)
     state.focus = moved(state.focusable, state.focus, "")
+    state.actions = view.actions
     painted = _render_extension_blocks.view_rows(view, size.columns, _identity(state.focus))
     show(visible_rows(painted, state, size.lines))
 

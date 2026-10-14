@@ -9,9 +9,14 @@ import { decodeSessionApplicationFrame } from '../api/stream-decoder';
 import { translateEntry } from '../api/translators/entries';
 import { translateSessionSnapshot } from '../api/translators/session-data';
 import { AppState } from '../app/app-state.svelte';
-import { requestId, sessionId } from '../app/domain-ids';
+import { actorId, requestId, sessionId } from '../app/domain-ids';
 import type { Entry } from '../entries/model';
-import { wireEntry, wireSession, wireSnapshot } from '../test/session-fixture';
+import {
+  wireActor,
+  wireEntry,
+  wireSession,
+  wireSnapshot,
+} from '../test/session-fixture';
 import { SessionViewState } from './session-view-state.svelte';
 
 vi.mock('../api/entries', () => ({ readEntryPage: vi.fn() }));
@@ -45,6 +50,30 @@ function entries(newest: number, count: number): readonly Entry[] {
   return Array.from({ length: count }, (_, index) =>
     translateEntry(wireEntry(newest - index)),
   );
+}
+
+function jobRow(cursor: number) {
+  const envelope = wireEntry(cursor);
+  if (cursor === 100)
+    return {
+      ...envelope,
+      type: 'shell_started' as const,
+      body: {
+        shell_id: 'shell-job',
+        command: { text: 'npm run build', media_type: 'text/plain' },
+        execution: 'background' as const,
+      },
+    };
+  return {
+    ...envelope,
+    type: 'shell_output' as const,
+    body: {
+      shell_id: 'shell-job',
+      stream: 'output' as const,
+      mode: 'append' as const,
+      content: { text: `line ${String(cursor)}\n`, media_type: 'text/plain' },
+    },
+  };
 }
 
 function prompt(cursor: number, text: string): Entry {
@@ -137,6 +166,74 @@ describe('session view state', () => {
 
     expect(view.entries.at(-1)?.cursor).toBe(view.oldestCursor);
     expect(view.entries.length).toBeGreaterThan(FEED_BOUND);
+  });
+
+  it('reads past the try limit until the feed of one agent shows a row', async () => {
+    const view = new SessionViewState(
+      sessionId('session-one'),
+      actorId('actor-child'),
+      new AppState('#/'),
+    );
+    view.oldestCursor = 9960;
+    // Only the rows below 3000 belong to the agent: that is more than the
+    // rows that the try limit reads in one call.
+    vi.mocked(readEntryPage).mockImplementation((_session, request) => {
+      const before = request.before ?? 0;
+      const oldest = Math.max(0, before - request.limit);
+      return Promise.resolve({
+        items: Array.from({ length: before - oldest }, (_, index) => {
+          const cursor = oldest + index;
+          return translateEntry(
+            wireEntry(cursor, cursor < 3000 ? 'actor-child' : 'actor-lead'),
+          );
+        }),
+        oldestCursor: oldest,
+        hasMore: oldest > 0,
+      });
+    });
+
+    await view.loadOlder();
+
+    expect(view.entries.length).toBeGreaterThan(0);
+    expect(view.oldestCursor).not.toBeNull();
+  });
+
+  it('reads the start row of a running job that the first page does not have', async () => {
+    vi.mocked(readSession).mockResolvedValue(
+      translateSessionSnapshot({
+        ...wireSnapshot(),
+        cursor: 200,
+        actors: [
+          {
+            ...wireActor(),
+            background: {
+              running_shell_ids: ['shell-job'],
+              monitor_count: 0,
+              background_job_count: 1,
+            },
+          },
+        ],
+      }),
+    );
+    // The job starts at cursor 100, and each later row is its output.
+    vi.mocked(readEntryPage).mockImplementation((_session, request) => {
+      const before = request.before ?? 200;
+      const oldest = Math.max(0, before - request.limit);
+      const items = Array.from({ length: before - oldest }, (_, index) =>
+        translateEntry(jobRow(oldest + index)),
+      ).filter((entry) => entry.cursor >= 100);
+      return Promise.resolve({
+        items,
+        oldestCursor: oldest,
+        hasMore: oldest > 0,
+      });
+    });
+    const view = sessionView();
+
+    await view.initialize(new AbortController().signal);
+
+    expect(view.jobs.map((job) => job.shellId)).toEqual(['shell-job']);
+    expect(view.jobs[0]?.output).toContain('line 199');
   });
 
   it('can read again the rows that live rows push out of a full feed', async () => {

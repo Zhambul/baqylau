@@ -40,4 +40,7 @@ class ExtensionActionRequest(WireModel):
     rows: Annotated[int, Field(ge=1, le=MAX_VIEWPORT_SIZE)]
     block_id: Identifier | None = None
     item_id: Identifier | None = None
-    request_key: Annotated[str, Field(min_length=1)]
+    request_key: Identifier
+    # The state revision of the action that the client showed. A client that
+    # sends none gets the action of the view that the host presents again.
+    expected_state_revision: Identifier | None = None

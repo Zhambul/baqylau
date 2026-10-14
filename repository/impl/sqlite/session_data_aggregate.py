@@ -18,6 +18,15 @@ if TYPE_CHECKING:
 
 SESSION_ID_COLUMN = "session_id"
 REVISION_COLUMN = "revision"
+# The newest feed cursor and time of each session row. Each MAX is its own
+# subquery, so that each is one index seek. One query with two MAX values
+# reads all feed rows of the session.
+NEWEST_ENTRY_COLUMNS = (
+    "(SELECT MAX(commit_cursor) FROM session_entries AS entry "
+    "WHERE entry.session_id = session_data.session_id) AS cursor, "
+    "(SELECT MAX(occurred_at) FROM session_entries AS entry "
+    "WHERE entry.session_id = session_data.session_id) AS occurred_at"
+)
 
 
 def session_facts(row: sqlite3.Row) -> SessionFacts:
@@ -50,16 +59,14 @@ def entry(row: sqlite3.Row) -> SessionEntry:
     return mapper.session_entry(rows.session_entry(row))
 
 
-def _column_value(row: sqlite3.Row | None, column: str) -> float | None:
-    return None if row is None else row[column]
-
-
 def aggregates(
     session_rows: Sequence[sqlite3.Row],
     actor_rows: Sequence[sqlite3.Row],
-    entry_cursors: Sequence[sqlite3.Row],
 ) -> tuple[SessionData, ...]:
     """Return all session aggregates from related row groups.
+
+    Each session row carries the `cursor` and `occurred_at` of its newest
+    feed row (`NEWEST_ENTRY_COLUMNS`).
 
     Returns:
         All session aggregates from related row groups.
@@ -68,13 +75,12 @@ def aggregates(
     actors_by_session: dict[str, list[sqlite3.Row]] = {}
     for row in actor_rows:
         actors_by_session.setdefault(row[SESSION_ID_COLUMN], []).append(row)
-    newest_by_session = {entry_cursor[SESSION_ID_COLUMN]: entry_cursor for entry_cursor in entry_cursors}
     return tuple(
         aggregate(
             session_row,
             actors_by_session.get(session_row[SESSION_ID_COLUMN], ()),
-            _column_value(newest_by_session.get(session_row[SESSION_ID_COLUMN]), "cursor"),
-            _column_value(newest_by_session.get(session_row[SESSION_ID_COLUMN]), "occurred_at"),
+            session_row["cursor"],
+            session_row["occurred_at"],
         )
         for session_row in session_rows
     )

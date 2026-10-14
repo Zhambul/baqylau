@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from domain import ids as domain_ids
 from harness import contract as harness_contract
-from harness.impl.claude_code import model
+from harness.impl.claude_code import ids as claude_ids, model
 from harness.impl.claude_code.canonical import (
     fork_history,
     task_sources,
@@ -139,11 +139,17 @@ def _child_source(
         return None
     meta = model.agent_meta(session.source_reference, actor_id)
     role = "teammate" if meta.task_kind == "in_process_teammate" else "child"
+    # A subagent that another subagent started names its caller.
+    parent_actor_id = (
+        claude_ids.actor_id_from_claude_code(claude_ids.ClaudeCodeActorId(meta.parent_agent_id))
+        if meta.parent_agent_id
+        else session.lead_actor_id
+    )
     context = raw_event_models.RawEventSourceContext(
         session_id=session.session_id,
         lead_actor_id=session.lead_actor_id,
         actor_id=actor_id,
-        parent_actor_id=session.lead_actor_id,
+        parent_actor_id=parent_actor_id,
         source_reference=str(child_path),
     )
     return ClaudeTranscriptRawEventSource(context, role, fork_history.spawn_call_id(meta))

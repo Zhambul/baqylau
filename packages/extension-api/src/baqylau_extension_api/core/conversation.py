@@ -51,6 +51,13 @@ class MessageQueued(CorePayloadModel):
     content: Content
 
 
+class MessagesUnqueued(CorePayloadModel):
+    """Record queued messages that a harness gave back with no delivery."""
+
+    kind: Literal["message.unqueued"] = "message.unqueued"
+    content: Content
+
+
 class ReasoningCreated(CorePayloadModel):
     """Record a visible reasoning block."""
 

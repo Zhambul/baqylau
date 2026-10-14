@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from harness.contract import ControlHandler
@@ -31,6 +32,16 @@ def _wait_for_native_text_state(source_reference: str, after_position: int, expe
         operations.time.sleep(control_values.NATIVE_TEXT_CONFIRM_POLL_SECONDS)
 
 
+@dataclass(frozen=True)
+class NativeTextDelivery:
+    """Tell what Claude Code did with a message that the control typed."""
+
+    state: str | None
+    failure: str | None = None
+    # The TUI took the text, so it can arrive with no record that the wait saw.
+    typed: bool = False
+
+
 def deliver_native_text(
     control_context: control_models.ControlContext,
     terminal_driver: TerminalDriver,
@@ -38,11 +49,14 @@ def deliver_native_text(
     message: str,
     *,
     ensure_submit: bool = False,
-) -> tuple[str | None, str | None]:
-    """Submit text and require a native acknowledgement.
+) -> NativeTextDelivery:
+    """Submit text one time and require a native acknowledgement.
+
+    The text is not typed again when no record comes. The TUI took it, so a
+    second paste gives Claude Code a second copy when the record is late.
 
     Returns:
-        The native state and an optional failure reason.
+        The native state, or the failure and whether the TUI took the text.
 
     """
     source_reference = control_context.session.source_reference
@@ -52,17 +66,13 @@ def deliver_native_text(
         # A session launched without a prompt creates its transcript on send.
         transcript_position = 0
     except OSError:
-        return None, "Claude Code transcript could not be read"
-    for _ in range(control_values.NATIVE_TEXT_DELIVERY_ATTEMPTS):
-        native_state = operations.native_text_state(source_reference, transcript_position, message)
-        if native_state is not None:
-            return native_state, None
-        if not _type_native_text(terminal_driver, window_id, message, ensure_submit=ensure_submit):
-            return None, "terminal message was not delivered"
-        native_state = _wait_for_native_text_state(source_reference, transcript_position, message)
-        if native_state is not None:
-            return native_state, None
-    return None, "Claude Code did not confirm the message"
+        return NativeTextDelivery(None, "Claude Code transcript could not be read")
+    if not _type_native_text(terminal_driver, window_id, message, ensure_submit=ensure_submit):
+        return NativeTextDelivery(None, "terminal message was not delivered")
+    native_state = _wait_for_native_text_state(source_reference, transcript_position, message)
+    if native_state is None:
+        return NativeTextDelivery(None, "Claude Code did not confirm the message", typed=True)
+    return NativeTextDelivery(native_state)
 
 
 def _type_native_text(
@@ -126,22 +136,24 @@ def _send_text_result(
             str(error),
         )
     message = claude_attachments.control_prompt_with_attachments(request.text, request.attachments)
-    native_state, reason = deliver_native_text(
+    delivery = deliver_native_text(
         control_context,
         terminal_driver,
         window_id,
         message,
         ensure_submit=bool(request.attachments),
     )
-    if native_state is not None:
+    if delivery.state is not None:
         delivery_status = (
             control_models.MessageDeliveryStatus.QUEUED
-            if native_state == control_values.NATIVE_TEXT_QUEUED
+            if delivery.state == control_values.NATIVE_TEXT_QUEUED
             else control_models.MessageDeliveryStatus.SENT
         )
         return control_models.MessageDeliveryResult(request.request_id, delivery_status)
     return control_models.ControlResult(
         request.request_id,
-        control_models.ControlAcknowledgement.REJECTED,
-        reason,
+        control_models.ControlAcknowledgement.INDETERMINATE
+        if delivery.typed
+        else control_models.ControlAcknowledgement.REJECTED,
+        delivery.failure,
     )

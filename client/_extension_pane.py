@@ -11,6 +11,7 @@ from urllib.parse import quote
 import _extension_paint
 import _http
 import _model_terminal
+import _model_terminal_items
 from _daemon_exchange import connection, get_exchange
 from _extension_focus import FocusItem
 
@@ -61,12 +62,23 @@ class ExtensionPaneTarget:
 
 @dataclass
 class PaneState:
-    """Keep the pane's focus, scroll offset, status line, and focusable items between paints."""
+    """Keep the pane's focus, scroll offset, status line, focusable items, and action states between paints."""
 
     focus: FocusItem | None = None
     offset: int = 0
     status: str = ""
     focusable: tuple[FocusItem, ...] = field(default_factory=tuple)
+    # The painted actions, so that an action expects the state that the pane showed.
+    actions: tuple[_model_terminal_items.TerminalActionDocument, ...] = ()
+
+    def shown_revision(self, action_id: str) -> str | None:
+        """Return the state revision of one painted action.
+
+        Returns:
+            The revision, or None when the painted view has no such action or no revision.
+
+        """
+        return next((action.expected_state_revision for action in self.actions if action.action_id == action_id), None)
 
 
 def paint_once(target: ExtensionPaneTarget, state: PaneState) -> bool:

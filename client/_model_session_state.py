@@ -11,6 +11,8 @@ from _model_entry import EntryPageDocument, EntryRecord, SnapshotDocument, Strea
 from _model_shell import ShellFold
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from _model_actor import ActorRecord
     from _model_base import SessionRecord
 
@@ -29,7 +31,7 @@ class _SessionModelState:
     session: SessionRecord
     actors: dict[str, ActorRecord]
     live: bool
-    _framed_at: float
+    _lead_at: float
     _order: list[str]
     _places: Places
     _entries: dict[str, EntryRecord]
@@ -42,7 +44,7 @@ class _SessionModelIngress(_SessionModelState):
 
     def apply_snapshot(self, document: SnapshotDocument) -> None:
         document = SnapshotDocument.model_validate(document)
-        self._framed_at = time.monotonic()
+        self._lead_at = time.monotonic()
         self.cursor = document.cursor
         self.session = document.session
         self.live = document.live
@@ -56,11 +58,14 @@ class _SessionModelIngress(_SessionModelState):
     def apply_frame(self, document: StreamFrameDocument) -> None:
         """Apply one stream frame."""
         document = StreamFrameDocument.model_validate(document)
-        self._framed_at = time.monotonic()
         if document.session is not None:
             self.session = document.session
         for actor in document.actors:
             self.actors[actor.actor_id] = actor
+            # The lead's clock carries forward from the time of its own record.
+            # A frame without the lead does not make that record newer.
+            if actor.actor_id == self.session.lead_actor_id:
+                self._lead_at = time.monotonic()
         for entry in document.entries:
             self._apply_entry(entry)
 
@@ -106,6 +111,23 @@ class _SessionModelIngress(_SessionModelState):
         self._places.pop(key, None)
         self._entries.pop(entry.entry_id, None)
         self._dropped.add(entry.entry_id)
+
+
+def lacks_shell_start(entries: Iterable[EntryRecord]) -> bool:
+    """Tell whether a shell part has no start among the entries.
+
+    Returns:
+        True if a part of a shell comes without the start of that shell.
+
+    """
+    started: set[str] = set()
+    parts: set[str] = set()
+    for entry in entries:
+        if entry.type == "shell_started":
+            started.add(entry.body.shell_id)
+        elif entry.type in SHELL_ENTRIES:
+            parts.add(entry.body.shell_id)
+    return not parts <= started
 
 
 def _place(order: list[str], places: Places, key: str, entry: EntryRecord) -> None:

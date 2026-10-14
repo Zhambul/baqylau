@@ -33,11 +33,11 @@ class SessionModel(_SessionModelIngress, _SessionModelActors, _SessionModelFeed)
         self.session = SessionRecord()
         self.actors: dict[str, ActorRecord] = {}
         self.live = False
-        # When this model last took a frame, on a monotonic clock. The only thing
-        # it is for is carrying a running clock forward between frames: the
-        # daemon measures elapsed time when it BUILDS a frame, and frames arrive
-        # on change, not on a tick.
-        self._framed_at = time.monotonic()
+        # When this model last took the lead's record, on a monotonic clock. The
+        # only thing it is for is carrying a running clock forward between
+        # frames: the daemon measures elapsed time when it BUILDS the lead's
+        # record, and frames arrive on change, not on a tick.
+        self._lead_at = time.monotonic()
         # Feed order, and the two things that order can hold: an entry, or a
         # command being folded. Each item sits at the fact that it belongs to,
         # then at its row; a shell takes the place of its START and grows in

@@ -14,6 +14,7 @@ from harness.models.usage import (
     UsageWindow,
     UsageWindowSample,
     UsageWindowScope,
+    duration_label,
 )
 
 if TYPE_CHECKING:
@@ -28,13 +29,17 @@ class WindowDefinition:
     """Represent window definition."""
 
     key: str
-    label: str
     minutes: int
+
+    @property
+    def label(self) -> str:
+        """The shared label of the window duration."""
+        return duration_label(self.minutes)
 
 
 WINDOWS = (
-    WindowDefinition("five_hour", "5h", 5 * 60),
-    WindowDefinition("seven_day", "7d", 7 * 24 * 60),
+    WindowDefinition("five_hour", 5 * 60),
+    WindowDefinition("seven_day", 7 * 24 * 60),
 )
 UNKNOWN_WINDOW_MINUTES = 7 * 24 * 60
 

@@ -4,7 +4,7 @@
 from http import HTTPStatus
 
 from baqylau_extension_api.errors import ExtensionContractError
-from baqylau_extension_api.models.scopes import ExtensionScope
+from baqylau_extension_api.models import base, scopes
 from baqylau_extension_api.runtime.models import ExtensionTransportError
 from fastapi import APIRouter, HTTPException
 from pydantic import TypeAdapter, ValidationError
@@ -19,13 +19,13 @@ from extensions.registry_package import RegistryPackage
 router = APIRouter()
 WORKER_UNAVAILABLE = "the extension worker is busy or unavailable"
 
-SCOPE_ADAPTER: TypeAdapter[ExtensionScope] = TypeAdapter(ExtensionScope)
+SCOPE_ADAPTER: TypeAdapter[scopes.ExtensionScope] = TypeAdapter(scopes.ExtensionScope)
 
 
 @router.post("/api/extensions/{extension_id}/queries/{query_id}")
 def extension_query(
     extension_id: str,
-    query_id: str,
+    query_id: base.Identifier,
     extension_query_request: ExtensionQueryRequest,
     registry: Registry,
     host: ExtensionQueryHost,
@@ -41,7 +41,7 @@ def extension_query(
         return _answer(read.snapshot.packages, selection, extension_query_request, host)
 
 
-def _scope(extension_query_request: ExtensionQueryRequest) -> ExtensionScope:
+def _scope(extension_query_request: ExtensionQueryRequest) -> scopes.ExtensionScope:
     try:
         return SCOPE_ADAPTER.validate_json(extension_query_request.scope)
     except ValidationError as error:

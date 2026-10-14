@@ -98,7 +98,7 @@ def resolve_probe(
             PERMANENT_FAILURE_SECONDS,
         )
     if probe_result.failure is not None and probe_result.failure.recoverable:
-        return recoverable_resolution(cache_entry, now)
+        return recoverable_resolution(cache_entry, now, probe_result.failure.message)
     message = "Codex usage failed" if probe_result.failure is None else probe_result.failure.message
     return ProbeResolution(
         RateLimitsCollection(None, message),
@@ -111,8 +111,12 @@ def resolve_probe(
 def recoverable_resolution(
     cache_entry: CacheEntry | None,
     now: float,
+    message: str,
 ) -> ProbeResolution:
     """Return the retry result, with a recent successful value when available.
+
+    With no recent value, the failure text is the result, so the person can
+    see why the usage is empty.
 
     Returns:
         The retry result, with a recent successful value when available.
@@ -124,7 +128,7 @@ def recoverable_resolution(
         last_good = None
         last_good_at = None
     return ProbeResolution(
-        RateLimitsCollection(last_good, None),
+        RateLimitsCollection(last_good, message if last_good is None else None),
         last_good,
         last_good_at,
         RETRY_SECONDS,

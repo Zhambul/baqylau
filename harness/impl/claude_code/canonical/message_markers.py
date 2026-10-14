@@ -14,12 +14,12 @@ def compaction_event(
     """Translate a completed compaction summary.
 
     Returns:
-        The compaction event with its summary and prior token count.
+        The compaction event with its summary and its token counts.
 
     """
     payload = event_telemetry.CompactionFinished(
         record.before_tokens,
-        None,
+        record.after_tokens,
         support.content(record.text, markdown=True),
     )
     draft = raw_event_builders.CanonicalEventDraft(

@@ -15,6 +15,7 @@ from harness.models.raw_event_builders import CanonicalEventDraft as CanonicalEv
 
 if TYPE_CHECKING:
     from domain.event_base import CanonicalEvent, EventPayload
+    from harness.impl.claude_code.canonical.record_tool_response import HookPayload
     from harness.models.raw_events import RawEvent
 
 # The transcript's model field on a machine-injected assistant record. Not a
@@ -84,3 +85,16 @@ def event(
 
     """
     return canonical_event(raw_event, canonical_event_draft)
+
+
+def hook_delivery(raw_event: RawEvent, hook_payload: HookPayload) -> str:
+    """Name one hook delivery.
+
+    The same hook bytes can come again for a new run, for example a teammate
+    that runs again. The delivery name keeps the facts of each run apart.
+
+    Returns:
+        The native hook id, or the position of the delivery.
+
+    """
+    return str(hook_payload.hook_event_id or hook_payload.uuid or raw_event.source_position)

@@ -80,6 +80,7 @@ ToolResponse = tool_response_records.ToolResponse
 ToolCallNative = tool_response_records.ToolCallNative
 HookEffort = tool_response_records.HookEffort
 HookPayload = tool_response_records.HookPayload
+CliGoesOnReason = tool_response_records.CliGoesOnReason
 OTelAttributeValue = otel_records.OTelAttributeValue
 OTelAttribute = otel_records.OTelAttribute
 OTelDataPoint = otel_records.OTelDataPoint

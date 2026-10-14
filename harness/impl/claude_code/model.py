@@ -178,14 +178,20 @@ def context_used(usage: records.MessageUsage) -> int:
 def agent_meta(
     tpath: str,
     agent_id: ActorId,
+    *,
+    wait: bool = True,
 ) -> records.AgentMetaFile:
     """Return the agent meta.
 
-    The agent's meta.json sidecar (present at SubagentStart for teammates; may
-        lag a beat for ordinary subagents, so retry briefly). Carries
+    The agent's meta.json sidecar can come a short time after the subagent
+        starts, so the read tries again for a short time. Carries
         `customAgentType` — the DEFINITION's name, which for a teammate differs from
         its short display type (agentType "container" vs def "task-container") — and
         its configured `model`. An empty AgentMetaFile when it never appears.
+
+        With `wait=False`, the read occurs one time. Claude Code writes the
+        sidecar after the SubagentStart hook returns, so a wait in the hook
+        only holds the hook.
 
     Returns:
         Agent meta.
@@ -193,7 +199,7 @@ def agent_meta(
     """
     base = tpath.removesuffix(".jsonl")
     metadata_path = Path(base) / "subagents" / f"agent-{agent_id}.meta.json"
-    for _ in range(METADATA_READ_ATTEMPTS):
+    for _ in range(METADATA_READ_ATTEMPTS if wait else 1):
         metadata, retry = _read_agent_meta(metadata_path)
         if metadata is not None:
             return metadata

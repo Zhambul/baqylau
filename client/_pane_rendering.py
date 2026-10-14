@@ -29,6 +29,18 @@ def terminal_width() -> int:
     return shutil.get_terminal_size((FALLBACK_WIDTH, 24)).columns or FALLBACK_WIDTH
 
 
+def _collapsed_shown(model: _model.SessionModel, width: int, opened: frozenset[str], shown: int) -> int:
+    """Count the feed items that a paint with no expanded item shows.
+
+    Returns:
+        The count of the paint, or of a paint again with each item collapsed.
+
+    """
+    if opened:
+        return _render.mirror_rows(model, width).shown
+    return shown
+
+
 class _PaneRenderingContext(Protocol):
     kind: str
     session_id: str
@@ -92,12 +104,14 @@ class PaneRendering:
                 opened=self._opened,
             )
             # A pane keeps only the feed that its widest paint shows, so it does not
-            # grow with the session. A narrow paint shows fewer items, and the pane
-            # must show them again when it gets wide.
+            # grow with the session. A narrow paint, or a paint with an expanded
+            # item, shows fewer items, and the pane must show them again when it
+            # gets wide or the item collapses.
+            shown = _collapsed_shown(self.model, self.width, self._opened, painted.shown)
             if self.width >= self._widest:
                 self._widest = self.width
-                self._widest_shown = painted.shown
-            self.model.keep_newest(max(painted.shown, self._widest_shown))
+                self._widest_shown = shown
+            self.model.keep_newest(max(shown, self._widest_shown))
             sections = _extension_sections.mirror_rows(self.sections.current(self.width), self.width)
             picture = _render.mirror_screen(painted.rows, self.width, sections)
             self._publish()

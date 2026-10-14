@@ -42,16 +42,16 @@ def test_unknown_tool_input_keeps_the_log(tmp_path: Path) -> None:
     assert all(OpenCodeTranslator().translate(observation) for observation in observations)
 
 
-def test_step_output_includes_reasoning_tokens() -> None:
+def test_usage_output_includes_reasoning_tokens() -> None:
     """Count reasoning tokens as output tokens, as Codex and Claude Code do.
 
     OpenCode reports reasoning apart from output. In real steps the reasoning
     was larger than the output, so the feed did not show most of the tokens.
     """
     tokens = {"input": INPUT_TOKENS, "output": OUTPUT_TOKENS, "reasoning": REASONING_TOKENS}
-    step = _native("session.step.ended", tokens=tokens)
+    usage = _native("session.usage.updated", tokens=tokens)
 
-    reported = telemetry.payloads(step)[0].tokens
+    reported = telemetry.payloads(usage)[0].tokens
 
     assert reported.output_tokens == OUTPUT_TOKENS + REASONING_TOKENS
     assert reported.input_tokens == INPUT_TOKENS

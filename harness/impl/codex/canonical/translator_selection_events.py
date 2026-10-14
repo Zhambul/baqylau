@@ -71,37 +71,6 @@ def attention_prompts(
     )
 
 
-def plan_event(
-    record_source: RecordSource,
-    record: dependencies.record_canonical_namespaces.record_interaction_records.PlanRecord,
-) -> dependencies.translator_type_dependencies.event_base.CanonicalEvent[
-    dependencies.translator_type_dependencies.event_base.EventPayload
-]:
-    """Build a proposed plan from its native record.
-
-    Returns:
-        The plan event with its attention identifier and content.
-
-    """
-    attention_id = dependencies.translator_id_dependencies.ids_attention.attention_id_from_codex(
-        dependencies.translator_id_dependencies.ids_conversation_types.CodexAttentionId(
-            record.id or record_source.native_identity,
-        ),
-    )
-    content = dependencies.translator_codex_dependencies.support.content(record.text or "", markdown=True)
-    payload = dependencies.translator_domain_values.event_work.PlanProposed(attention_id, content)
-    return dependencies.translator_codex_dependencies.support.event(
-        record_source.raw_event,
-        dependencies.translator_service_dependencies.CanonicalEventDraft(
-            "plan",
-            str(attention_id),
-            "proposed",
-            payload,
-            occurred_at=record_source.occurred_at,
-        ),
-    )
-
-
 def goal_state(native_state: str) -> dependencies.translator_domain_values.work_state.GoalState:
     """Map a native goal state to its canonical value.
 

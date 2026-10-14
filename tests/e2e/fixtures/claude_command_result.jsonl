@@ -1,0 +1,3 @@
+{"type": "user", "uuid": "u-1", "promptId": "p-1", "message": {"role": "user", "content": "Find it."}}
+{"type": "assistant", "uuid": "a-1", "message": {"id": "m-1", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_01PohN8ENS7khccCdmvq55mq", "name": "Bash", "input": {"command": "grep x ."}}]}}
+{"type": "user", "uuid": "r-1", "promptId": "p-1", "message": {"role": "user", "content": [{"tool_use_id": "toolu_01PohN8ENS7khccCdmvq55mq", "type": "tool_result", "content": "(eval):1: no matches found: --include=*.py"}]}, "toolUseResult": {"stdout": "(eval):1: no matches found: --include=*.py", "stderr": "", "interrupted": false, "isImage": false}}

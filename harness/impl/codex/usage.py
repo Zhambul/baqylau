@@ -20,7 +20,10 @@ from harness.impl.codex.usage_models import (
 if TYPE_CHECKING:
     from harness.runtime import HarnessRuntimeConfig
 
-REQUEST_TIMEOUT_SECONDS = 6.0
+# The time includes the start of the app server. Codex 0.156 waits 5 s for a
+# credit detail before it answers with its fallback, so the answer can come
+# about 7.5 s after the start.
+REQUEST_TIMEOUT_SECONDS = 15.0
 RATE_LIMIT_RESPONSE_ID = 2
 
 rate_limit_cache_store = usage_cache.RateLimitCacheStore()

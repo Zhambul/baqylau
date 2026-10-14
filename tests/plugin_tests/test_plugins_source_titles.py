@@ -166,6 +166,27 @@ def test_codex_title_repo_prefers_and_writes(tmp_path: Path) -> None:
     )
 
 
+def test_codex_title_repo_skips_the_first_prompt(tmp_path: Path) -> None:
+    """Report no native title while Codex keeps the first prompt as the title.
+
+    Before, the whole prompt, with all its lines, became the automatic title
+    of the tab and the dashboard. Codex 0.149 and older never make a name.
+    """
+    session_id = "00000000-0000-0000-0000-000000000003"
+    prompt = "Add a dynamic extension system.\n- Load each extension.\n- Show its state."
+    source_path = tmp_path / fixture.SESSIONS / f"rollout-2026-09-14T15-08-59-{session_id}.jsonl"
+    source_path.parent.mkdir(parents=True)
+    source_path.write_text("")
+    with sqlite3.connect(tmp_path / "state_5.sqlite") as connection:
+        connection.execute(
+            "CREATE TABLE threads(id TEXT PRIMARY KEY, title TEXT, first_user_message TEXT, name TEXT)",
+        )
+        connection.execute("INSERT INTO threads VALUES(?, ?, ?, NULL)", (session_id, prompt, prompt))
+    repository = codex_title.CodexThreadTitleRepository(tmp_path.as_posix())
+
+    assert repository.read_title(source_path.as_posix()) is None
+
+
 @pytest.mark.parametrize("source_type", [ClaudeTranscriptRawEventSource, CodexRolloutRawEventSource])
 def test_file_sources_read_bounded_batches(
     tmp_path: Path,

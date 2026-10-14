@@ -25,6 +25,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 OWNER = "test.owner"
+# The summary reads: `visible()` and `read()`.
+SUMMARY_READS = ("visible", "read")
+NEWEST_TIME_SEEK = "SEARCH entry USING COVERING INDEX index_session_entries_activity (session_id=?)"
 A_SESSION = domain_dependencies.session_state.SessionFacts(
     session_id=sqlite_test_migrations.SESSION,
     harness=sqlite_test_migrations.HARNESS,
@@ -36,16 +39,20 @@ A_SESSION = domain_dependencies.session_state.SessionFacts(
 
 
 def test_session_summaries_use_a_covering_index(main: repository_dependencies.SqliteDatabase) -> None:
-    """The newest cursor and time of each session come from the index alone."""
+    """The newest cursor and time of each session come from one index seek each.
+
+    Before, one query with both MAX values read every feed row of the
+    session, and the engine ran it on each pass.
+    """
     store = test_dependencies.SqliteSessionDataRepository(main)
     store.apply(sqlite_test_migrations.SESSION, repository_dependencies.SessionDataChanges(session=A_SESSION), 1)
 
     plans = _feed_plans(main, partial(_read_summaries, store))
 
-    assert [plan for statement, plan in plans.items() if "MAX(" in statement] == [
-        "SCAN session_entries USING COVERING INDEX index_session_entries_order",
-        "SEARCH session_entries USING COVERING INDEX index_session_entries_order (session_id=?)",
-    ]
+    summaries = [plan for statement, plan in plans.items() if "MAX(" in statement]
+    assert len(summaries) == len(SUMMARY_READS)
+    assert all("SCAN session_entries" not in plan for plan in summaries)
+    assert all(NEWEST_TIME_SEEK in plan for plan in summaries)
 
 
 def test_owner_rows_are_found_by_index(main: repository_dependencies.SqliteDatabase) -> None:

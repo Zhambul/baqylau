@@ -156,13 +156,15 @@ class ClaudeCodeLauncher(HarnessLauncher):
         if session_id is None:
             return False
         session_text = str(session_id)
-        # The session tag comes after the hook, the engine and the pane. So a
-        # window whose process resumes the session also counts.
-        return any(
-            terminal_window_session(window) == session_text
-            or any(_resumes(process.command, session_text) for process in window.processes)
-            for window in self.terminal.metadata.windows()
-        )
+        windows = self.terminal.metadata.windows()
+        if session_text in {terminal_window_session(window) for window in windows}:
+            return True
+        # The session tag comes after the hook, the engine and the pane, so the
+        # process of an untagged window that resumes the session also counts.
+        # The command line of a tagged window can name an old session, because
+        # `/clear` and `/resume` keep the process.
+        untagged = (window for window in windows if not terminal_window_session(window))
+        return any(_resumes(process.command, session_text) for window in untagged for process in window.processes)
 
 
 def _resumes(command: tuple[str, ...], session_text: str) -> bool:

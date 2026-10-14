@@ -26,12 +26,12 @@ class ProcessSubscriptions:
         self,
         selector: selectors.BaseSelector,
         queue: NativeQueue | None,
-        changed: Callable[[], None],
+        exited: Callable[[], None],
     ) -> None:
-        """Store the event resources and the change callback."""
+        """Store the event resources and the exit callback."""
         self._selector = selector
         self._queue = queue
-        self._changed = changed
+        self._exited = exited
         self.process_ids: set[int] = set()
         self._descriptors: dict[int, int] = {}
 
@@ -43,7 +43,7 @@ class ProcessSubscriptions:
             try:
                 self._add(pid)
             except ProcessLookupError:
-                self._changed()
+                self._exited()
         self.process_ids = process_ids
 
     def close(self) -> None:

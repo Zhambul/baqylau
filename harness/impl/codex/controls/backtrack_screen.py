@@ -62,6 +62,11 @@ def _style_codes(match: re.Match[str]) -> list[int]:
 def selected_prompt(screen: str | None, target: str) -> bool:
     """Return true if the target prompt is selected.
 
+    The transcript shows each prompt, so the target text is always on the
+    screen. When a row is highlighted, only that row tells the selection.
+    A plain screen with no styles has no highlight, and then the visible
+    target is the only sign.
+
     Returns:
         True if the target prompt is selected; otherwise, false.
 
@@ -72,8 +77,8 @@ def selected_prompt(screen: str | None, target: str) -> bool:
     wanted = _normalized(target)
     if not wanted:
         return False
-    if wanted in selected:
-        return True
+    if selected:
+        return wanted in selected
     plain = plain_screen(screen or "")
     return wanted in _normalized(plain)
 

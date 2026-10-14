@@ -24,9 +24,11 @@ async def send(peer: JsonRpcPeer, method: str, envelope: RpcEnvelope) -> RpcEnve
     """
     try:
         response = await _until_closed(peer, method, envelope)
-    except Exception as exc:
-        message = "extension RPC call failed or timed out"
-        raise ExtensionTransportError(message) from exc
+    except Exception as exc:  # noqa: BLE001 -- Each failure becomes a transport error with no remote text.
+        # A failed remote call carries the worker's traceback, which can hold
+        # feature data or a secret. Only the kind of failure crosses to the host.
+        message = f"extension RPC call failed or timed out ({type(exc).__name__})"
+        raise ExtensionTransportError(message) from None
     if response.runtime_revision != envelope.runtime_revision:
         message = "extension reply has a stale runtime revision"
         raise ExtensionTransportError(message)

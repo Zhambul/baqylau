@@ -3,6 +3,7 @@
 
 import re
 
+from harness.impl.claude_code import model_names
 from harness.impl.claude_code.model import ClaudeCodeModel
 
 ANSI_SELECTIVE_GRAPHIC_REPRESENTATION = re.compile(r"\x1b\[[0-9;]*m")
@@ -10,6 +11,7 @@ MODEL_SELECTION_OUTPUT = re.compile(
     r"^Set model to (?P<model>.+?)(?:\s+and saved as your default for new sessions)?$",
 )
 EFFORT_SELECTION_OUTPUT = re.compile(r"^Set effort level to (?P<effort>\S+)")
+MODEL_VERSION = re.compile(r"\d+(?:\.\d+)?(?![\w.])")
 MODEL_SELECTION_SUBJECT = "model"
 EFFORT_SELECTION_SUBJECT = "effort"
 MODEL_ALIASES = frozenset((
@@ -32,27 +34,36 @@ def output_selection(text: str) -> tuple[str, str] | None:
     """
     model_match = MODEL_SELECTION_OUTPUT.match(text)
     if model_match is not None:
-        alias = _model_alias(model_match.group("model"))
-        return None if alias is None else (MODEL_SELECTION_SUBJECT, alias)
+        model = _picked_model(model_match.group("model"))
+        return None if model is None else (MODEL_SELECTION_SUBJECT, model)
     effort_match = EFFORT_SELECTION_OUTPUT.match(text)
     if effort_match is not None:
         return (EFFORT_SELECTION_SUBJECT, effort_match.group("effort"))
     return None
 
 
-def _model_alias(display: str) -> str | None:
-    """Read a model alias from the display text a picker printed.
+def _picked_model(display: str) -> str | None:
+    """Read the model from the display text a picker printed.
 
     The text carries decoration and a version, for example
-        an ANSI-bolded `Opus 5 (1M context)`.
+        an ANSI-bolded `Opus 5.5 (1M context)`, or it is a model ID. An alias
+        names a different model in each release, so a version in the text makes
+        the model ID, for example `claude-opus-5-5`.
 
     Returns:
-        The known alias, or None when the text names no known model.
+        The model ID or the known alias, or None when the text names no known model.
 
     """
     cleaned = ANSI_SELECTIVE_GRAPHIC_REPRESENTATION.sub("", display).strip().strip("`").strip()
+    if cleaned.startswith("claude-") and model_names.RECORD_MODEL.fullmatch(cleaned):
+        return cleaned
     words = cleaned.removeprefix("claude-").split(maxsplit=1)
     if not words:
         return None
     alias = words[0].split("-", maxsplit=1)[0].lower()
-    return alias if alias in MODEL_ALIASES else None
+    if alias not in MODEL_ALIASES:
+        return None
+    version = MODEL_VERSION.match(words[-1])
+    if len(words) == 1 or version is None:
+        return alias
+    return "-".join(("claude", alias, *version.group().split(".")))

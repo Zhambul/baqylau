@@ -58,14 +58,17 @@ def _arguments(arguments: list[str]) -> tuple[str, int, str, str]:
 
 
 def _run_pane(host: str, port: int, session_id: str, kind: str) -> None:
+    # One pane for the life of the process: a connect replaces its model only
+    # when the new model is complete, so the pane shows the last session while
+    # it connects again.
+    pane = Pane(kind, session_id, _extension_sections.SectionCache(host, port, session_id, kind))
+    signal.signal(signal.SIGWINCH, pane.resized)
+    signal.signal(_handoff.REPAINT_SIGNAL, pane.expanded)
+    if kind == "scoreboard":
+        signal.signal(signal.SIGALRM, pane.ticked)
+        signal.setitimer(signal.ITIMER_REAL, CLOCK_TICK_SECONDS, CLOCK_TICK_SECONDS)
     while True:
-        pane = Pane(kind, session_id, _extension_sections.SectionCache(host, port, session_id, kind))
-        signal.signal(signal.SIGWINCH, pane.resized)
-        signal.signal(_handoff.REPAINT_SIGNAL, pane.expanded)
         _handoff.hold(session_id, kind)
-        if kind == "scoreboard":
-            signal.signal(signal.SIGALRM, pane.ticked)
-            signal.setitimer(signal.ITIMER_REAL, CLOCK_TICK_SECONDS, CLOCK_TICK_SECONDS)
         try:
             if _pane_connection.connect(pane, host, port, session_id):
                 pane.paint()

@@ -22,10 +22,14 @@ export function accountName(row: UsageRow): string {
     : `${row.accountId} · ${row.displayName}`;
 }
 
+// A model cap has its own slot after all account windows, so that the
+// account windows of each host stay side by side in the same columns.
 function usageSlot(window: UsageWindow): string {
-  return window.durationMinutes !== null && window.durationMinutes > 0
-    ? `m${String(window.durationMinutes)}`
-    : `k${window.key}`;
+  const place =
+    window.durationMinutes !== null && window.durationMinutes > 0
+      ? `m${String(window.durationMinutes)}`
+      : `k${window.key}`;
+  return `${window.scope}:${place}`;
 }
 
 export function windowsBySlot(
@@ -71,7 +75,11 @@ export function usageColumns(
       });
     }
   }
-  slotOrder.sort((left, right) => slotMinutes(left) - slotMinutes(right));
+  slotOrder.sort(
+    (left, right) =>
+      slotScope(left) - slotScope(right) ||
+      slotMinutes(left) - slotMinutes(right),
+  );
   return slotOrder.flatMap((slot) =>
     (columnsBySlot.get(slot) ?? []).map((seed, index) => ({
       slot,
@@ -97,8 +105,13 @@ export function usageTracks(
   };
 }
 
+function slotScope(slot: string): number {
+  return slot.startsWith('model:') ? 1 : 0;
+}
+
 function slotMinutes(slot: string): number {
-  if (!slot.startsWith('m')) return Number.MAX_SAFE_INTEGER;
-  const minutes = Number.parseInt(slot.slice(1), 10);
+  const place = slot.slice(slot.indexOf(':') + 1);
+  if (!place.startsWith('m')) return Number.MAX_SAFE_INTEGER;
+  const minutes = Number.parseInt(place.slice(1), 10);
   return Number.isFinite(minutes) ? minutes : Number.MAX_SAFE_INTEGER;
 }

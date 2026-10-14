@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain import entries
+from domain.ids import ActorId, HarnessName, SessionId
 from domain.lifecycle import LifecycleState
 from repository.contract import session_data as contracts
 from repository.impl.sqlite import (
@@ -30,7 +31,6 @@ if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Sequence
 
-    from domain.ids import SessionId
     from domain.session_state import SessionData
     from repository.impl.sqlite.connection import SqliteDatabase
 
@@ -122,7 +122,8 @@ class _SqliteSessionDataAggregateRead(_SqliteSessionDataState):
         session_id_text = str(session_id)
         with self.sqlite_database.read() as connection:
             session_row = connection.execute(
-                "SELECT * FROM session_data WHERE session_id=?",
+                f"SELECT session_data.*, {aggregate_mapper.NEWEST_ENTRY_COLUMNS} "  # noqa: S608 -- Fixed SQL.
+                "FROM session_data WHERE session_id=?",
                 (session_id_text,),
             ).fetchone()
             if session_row is None:
@@ -131,12 +132,7 @@ class _SqliteSessionDataAggregateRead(_SqliteSessionDataState):
                 "SELECT * FROM session_data_actors WHERE session_id=? ORDER BY actor_id",
                 (session_id_text,),
             ).fetchall()
-            newest = connection.execute(
-                "SELECT MAX(commit_cursor) AS cursor, MAX(occurred_at) AS occurred_at "
-                "FROM session_entries WHERE session_id=?",
-                (session_id_text,),
-            ).fetchone()
-        return aggregate_mapper.aggregate(session_row, actor_rows, newest["cursor"], newest["occurred_at"])
+        return aggregate_mapper.aggregate(session_row, actor_rows, session_row["cursor"], session_row["occurred_at"])
 
     def visible(self) -> tuple[SessionData, ...]:
         """Return the visible.
@@ -146,15 +142,13 @@ class _SqliteSessionDataAggregateRead(_SqliteSessionDataState):
 
         """
         with self.sqlite_database.read() as connection:
-            session_rows = connection.execute("SELECT * FROM session_data").fetchall()
+            session_rows = connection.execute(
+                f"SELECT session_data.*, {aggregate_mapper.NEWEST_ENTRY_COLUMNS} FROM session_data",  # noqa: S608
+            ).fetchall()
             actor_rows = connection.execute(
                 "SELECT * FROM session_data_actors ORDER BY session_id, actor_id",
             ).fetchall()
-            entry_cursors = connection.execute(
-                "SELECT session_id, MAX(commit_cursor) AS cursor, MAX(occurred_at) AS occurred_at "
-                "FROM session_entries GROUP BY session_id",
-            ).fetchall()
-        return aggregate_mapper.aggregates(session_rows, actor_rows, entry_cursors)
+        return aggregate_mapper.aggregates(session_rows, actor_rows)
 
     def running(self) -> tuple[SessionData, ...]:
         """Return the running.
@@ -165,14 +159,47 @@ class _SqliteSessionDataAggregateRead(_SqliteSessionDataState):
         """
         with self.sqlite_database.read() as connection:
             session_rows = connection.execute(
-                "SELECT * FROM session_data WHERE json_extract(payload, '$.state') = ?",
+                f"SELECT session_data.*, {aggregate_mapper.NEWEST_ENTRY_COLUMNS} "  # noqa: S608 -- Fixed SQL.
+                "FROM session_data WHERE json_extract(payload, '$.state') = ?",
                 (LifecycleState.RUNNING.value,),
             ).fetchall()
             if not session_rows:
                 return ()
             session_ids = tuple(str(row[SESSION_ID_COLUMN]) for row in session_rows)
-            actor_rows, entry_cursors = _running_related_rows(connection, session_ids)
-        return aggregate_mapper.aggregates(session_rows, actor_rows, entry_cursors)
+            actor_rows = _actor_rows(connection, session_ids)
+        return aggregate_mapper.aggregates(session_rows, actor_rows)
+
+    def running_actors(self) -> tuple[contracts.RunningActor, ...]:
+        """Return the running actors of the running sessions.
+
+        This reads no feed rows and decodes no documents, so that the
+        engine can read it on each pass.
+
+        Returns:
+            Running actors.
+
+        """
+        running = LifecycleState.RUNNING.value
+        with self.sqlite_database.read() as connection:
+            # CROSS JOIN reads the few running sessions first, and then only
+            # their actors. The other order reads the document of each actor.
+            found = connection.execute(
+                "SELECT actor.session_id, actor.actor_id, json_extract(session.payload, '$.harness') AS harness "
+                "FROM session_data AS session CROSS JOIN session_data_actors AS actor "
+                "ON actor.session_id = session.session_id "
+                "WHERE json_extract(session.payload, '$.state') = ? "
+                "AND json_extract(actor.payload, '$.state') = ? "
+                "ORDER BY actor.session_id, actor.actor_id",
+                (running, running),
+            ).fetchall()
+        return tuple(
+            contracts.RunningActor(
+                session_id=SessionId(row[SESSION_ID_COLUMN]),
+                actor_id=ActorId(row["actor_id"]),
+                harness=HarnessName(row["harness"]),
+            )
+            for row in found
+        )
 
     def working_directories(self) -> tuple[str, ...]:
         """Return the working directories.
@@ -373,23 +400,13 @@ class SqliteSessionDataRepository(
     """Store and read session data in SQLite."""
 
 
-def _running_related_rows(
-    connection: sqlite3.Connection,
-    session_ids: tuple[str, ...],
-) -> tuple[list[sqlite3.Row], list[sqlite3.Row]]:
+def _actor_rows(connection: sqlite3.Connection, session_ids: tuple[str, ...]) -> list[sqlite3.Row]:
     placeholders = ",".join("?" for _session_id in session_ids)
-    actor_rows = connection.execute(
+    return connection.execute(
         "SELECT * FROM session_data_actors "  # noqa: S608 -- Only ? placeholders vary; values are bound.
         f"WHERE session_id IN ({placeholders}) ORDER BY session_id, actor_id",
         session_ids,
     ).fetchall()
-    entry_cursors = connection.execute(
-        "SELECT session_id, MAX(commit_cursor) AS cursor, "  # noqa: S608 -- Only ? placeholders vary; values are bound.
-        "MAX(occurred_at) AS occurred_at FROM session_entries "
-        f"WHERE session_id IN ({placeholders}) GROUP BY session_id",
-        session_ids,
-    ).fetchall()
-    return actor_rows, entry_cursors
 
 
 def _delta_cursor(

@@ -1,8 +1,10 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Drain ready stages in order and retain failed work for a known retry."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from time import monotonic
 
 from audit.failures import CoalescingFailureRecorder, FailureContext
 from core.work_queue import WorkKind, WorkQueue
@@ -15,6 +17,8 @@ def ready_stages(pending: set[WorkKind]) -> set[WorkKind]:
         The complete ordered work selection for this pass.
 
     """
+    if WorkKind.PROCESSES in pending:
+        pending.add(WorkKind.SOURCES)
     if WorkKind.SOURCES in pending:
         pending.discard(WorkKind.EXTENSION_SOURCES)
         pending.add(WorkKind.RAW)
@@ -50,3 +54,55 @@ class EngineWorkBatch:
         self.failures.record(where, FailureContext())
         for kind in pending:
             self.queue.schedule(kind, 1.0, key="retry")
+
+
+@dataclass
+class RawShare:
+    """Give raw interpretation at least the time that the other stages of the last pass took.
+
+    One thread runs all stages. When the store is slow, each stage is slow.
+    A fixed raw interval then gives one verdict for each long pass, and the
+    backlog grows without limit. With this share, raw interpretation keeps
+    at least about half of the engine time.
+    """
+
+    other_seconds: float = 0
+    raw_seconds: float = 0
+
+    def budget(self, minimum: float) -> float:
+        """Return the time for the raw stage of this pass.
+
+        Returns:
+            The minimum, or the time of the other stages of the last pass if it is longer.
+
+        """
+        return max(minimum, self.other_seconds)
+
+    @contextmanager
+    def measure_pass(self) -> Iterator[None]:
+        """Measure one pass, and keep the time that its other stages took.
+
+        Yields:
+            Nothing; the pass runs in the context.
+
+        """
+        started = monotonic()
+        self.raw_seconds = 0
+        try:
+            yield
+        finally:
+            self.other_seconds = monotonic() - started - self.raw_seconds
+
+    @contextmanager
+    def measure_raw(self) -> Iterator[None]:
+        """Measure the raw stage of the current pass.
+
+        Yields:
+            Nothing; the raw stage runs in the context.
+
+        """
+        started = monotonic()
+        try:
+            yield
+        finally:
+            self.raw_seconds += monotonic() - started

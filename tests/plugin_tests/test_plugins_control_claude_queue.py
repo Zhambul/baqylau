@@ -78,10 +78,10 @@ def test_claude_active_send_is_not_called_queued(
         ),
     )
 
-    assert outcome.status == fixture.REJECTED
+    assert outcome.status == "indeterminate"
     assert isinstance(outcome, control_models.ControlResult)
     assert outcome.reason == "Claude Code did not confirm the message"
-    assert submit_requirements == [False, False]
+    assert submit_requirements == [False]
 
 
 def test_claude_native_queue_state_changes(tmp_path: Path) -> None:

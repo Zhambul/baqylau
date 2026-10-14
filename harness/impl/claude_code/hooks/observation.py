@@ -120,7 +120,7 @@ def _hook_source_type(
     if (
         hook_payload.hook_event_name == "SubagentStart"
         and hook_actors.native_actor_id
-        and model.agent_meta(source_reference, hook_actors.actor_id).task_kind == "in_process_teammate"
+        and model.agent_meta(source_reference, hook_actors.actor_id, wait=False).task_kind == "in_process_teammate"
     ):
         return "teammate_hook"
     return "hook"

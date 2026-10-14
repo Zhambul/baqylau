@@ -46,5 +46,10 @@ class HarnessInfo:
     # dashboard waiting for a session that cannot arrive. A harness whose
     # session-start raw event fires at startup leaves this False and launches bare.
     requires_initial_message: bool = False
+    # Whether the harness itself tells when a terminal stops showing a session.
+    # Then the session tag of the window does not end the session: one
+    # OpenCode2 terminal shows its sessions as tabs, and a session in a tab
+    # that is not shown goes on with its turn.
+    reports_terminal_detach: bool = False
     models: tuple[ModelOption, ...] = ()
     rewind_modes: tuple[RewindModeOption, ...] = ()

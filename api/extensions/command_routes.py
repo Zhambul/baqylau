@@ -6,6 +6,7 @@ from http import HTTPStatus
 from typing import Annotated
 
 from baqylau_extension_api.errors import ExtensionContractError
+from baqylau_extension_api.models.base import Identifier
 from fastapi import APIRouter, Depends, HTTPException
 
 from api.extensions import admission, command_models, command_service, job_models, job_service, scope_documents
@@ -54,7 +55,7 @@ CommandDependencies = Annotated[CommandServices, Depends(command_services)]
 )
 def extension_command(
     extension_id: str,
-    command_id: str,
+    command_id: Identifier,
     extension_command_request: command_models.ExtensionCommandRequest,
     services: CommandDependencies,
     executor: executor_providers.JobExecution,

@@ -13,7 +13,7 @@ type ActorPayload = (
 )
 type ConversationPayload = (
     conversation.TurnStarted | conversation.TurnFinished | conversation.TurnAborted | conversation.MessageCreated
-    | conversation.MessageQueued | conversation.ReasoningCreated
+    | conversation.MessageQueued | conversation.MessagesUnqueued | conversation.ReasoningCreated
 )
 type ResourcePayload = (
     resources.FileAccessed | resources.SearchPerformed | resources.SkillStarted | resources.SkillFinished

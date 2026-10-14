@@ -145,7 +145,7 @@ class SessionLivenessSource(HarnessRawEventSource):
         """
         if after_position in {"exited", "displaced"}:
             return ()
-        terminal_owner = self._terminal_owner()
+        terminal_owner = None if self.plugin.harness_info.reports_terminal_detach else self._terminal_owner()
         if self.process_probe.terminal_reassigned(
             self.source_identity,
             terminal_owner,

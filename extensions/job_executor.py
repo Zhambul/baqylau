@@ -21,10 +21,9 @@ from extensions import (
     registry_package,
     runtime_identity,
 )
+from extensions.job_states import stop_failed_run
 
 if TYPE_CHECKING:
-    from baqylau_extension_api.models.scopes import ExtensionScope
-
     from extensions.registry_snapshot import RuntimeSnapshot
     from extensions.source_scope_contract import ExtensionScopeRegistry
 
@@ -75,8 +74,9 @@ class JobExecutor(job_scheduling_contract.JobScheduling):
     def _run(self, job_key: job_requests.JobKey) -> None:
         try:
             self._run_outside_switch(job_key)
-        except Exception:  # noqa: BLE001 -- Leave the failed job for reconciliation, and record why.
+        except Exception:  # noqa: BLE001 -- Record why, then leave the failed job for reconciliation.
             self.services.failures.record("job run", FailureContext(source=job_key.owner))
+            stop_failed_run(self.services.stores.jobs, job_key)
         finally:
             with self.lock:
                 self.queued.discard(job_key)
@@ -85,7 +85,7 @@ class JobExecutor(job_scheduling_contract.JobScheduling):
         if _switch_pending(self.services.manager):
             # A job that was queued before the switch began stays accepted; it runs after the switch.
             return
-        with _held(self.services.scopes, job_key.scope), self.services.registry.read_snapshot() as read:
+        with _held(self.services.scopes, job_key), self.services.registry.read_snapshot() as read:
             self._dispatch(read.snapshot, job_key)
 
     def _dispatch(self, snapshot: RuntimeSnapshot, job_key: job_requests.JobKey) -> None:
@@ -153,5 +153,5 @@ def _switch_pending(manager: runtime_identity.ManagerStateReads | None) -> bool:
     return manager is not None and manager.read_state().switch_pending
 
 
-def _held(scopes: ExtensionScopeRegistry | None, scope: ExtensionScope) -> AbstractContextManager[object]:
-    return nullcontext() if scopes is None else scopes.hold_scope(scope)
+def _held(scopes: ExtensionScopeRegistry | None, job_key: job_requests.JobKey) -> AbstractContextManager[object]:
+    return nullcontext() if scopes is None else scopes.hold_scope(job_key.scope)

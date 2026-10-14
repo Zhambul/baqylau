@@ -25,6 +25,7 @@ class TranscriptKind(StrEnum):
     ACTOR_ASSIGNMENT_FINISHED = "actor_assignment_finished"
     BACKGROUND_COMMAND_COMPLETED = "background_command_completed"
     GOAL = "goal"
+    QUEUE_RETURNED = "queue_returned"
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class CompactTranscriptRecord:
     """Represent compact transcript record."""
 
     before_tokens: int | None
+    after_tokens: int | None = None
     kind: TranscriptKind = TranscriptKind.COMPACT
 
 
@@ -50,6 +52,7 @@ class CompactSummaryTranscriptRecord:
     text: str
     boundary_id: ClaudeCodeCompactionId | None
     before_tokens: int | None = None
+    after_tokens: int | None = None
     kind: TranscriptKind = TranscriptKind.COMPACT_SUMMARY
 
 

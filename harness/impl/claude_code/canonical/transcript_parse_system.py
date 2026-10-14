@@ -40,7 +40,9 @@ def _parse_system_record(line: str) -> TranscriptRecord | None:
 
 def _compact_system_record(system_record: records.SystemRecord) -> CompactTranscriptRecord:
     metadata = system_record.compact_metadata
-    return CompactTranscriptRecord(metadata.pre_tokens if metadata else None)
+    if metadata is None:
+        return CompactTranscriptRecord(None)
+    return CompactTranscriptRecord(metadata.pre_tokens, metadata.post_tokens)
 
 
 def _away_summary_record(system_record: records.SystemRecord) -> TextTranscriptRecord | None:

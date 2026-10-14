@@ -148,7 +148,7 @@ class _PendingExecRecovery:
             self._observe_batch(record)
             return
         if isinstance(record, dependencies.record_canonical_namespaces.record_tool_records.ExecRecord):
-            if read_skill_name(record.cmd) is None and record.cmd in self.command_texts:
+            if record.cmd in self.command_texts and read_skill_name(record.cmd) is None:
                 self.pending.append(record)
             return
         if isinstance(record, dependencies.record_canonical_namespaces.record_tool_records.ExecResultRecord):

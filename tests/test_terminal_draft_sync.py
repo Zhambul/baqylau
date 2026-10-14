@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 from domain import (
     composer,
     ids as domain_ids,
 )
-from harness.models.probe import TerminalSessionState
+from harness.models.probe import TerminalInputState, TerminalSessionState
 from tests import terminal_draft_support
 from tests.terminal_draft_service import service
 
@@ -102,3 +103,26 @@ def test_native_attention_does_not_replace_saved() -> None:
         1000,
     )
     assert snapshot.terminal == TerminalSessionState(domain_ids.WindowId("window-one"), None)
+
+
+def test_running_control_does_not_hold_snapshot() -> None:
+    """Verify a snapshot does not wait while a control holds the terminal.
+
+    The session stream reads the snapshot before each feed frame, so a wait
+    stopped the live feed for the whole gesture. The snapshot gives the last
+    terminal state, and the text that the control types is not a draft.
+    """
+    states = terminal_draft_support.TerminalStates("before")
+    workspaces = terminal_draft_support.Workspaces()
+    application = service(states, workspaces, [1.0, 2.0])
+    application.snapshot(TEST_SESSION_ID)
+    states.text = "typed by the control"
+
+    with ThreadPoolExecutor(1) as pool, application.rules.terminal_gate.enter(TEST_SESSION_ID):
+        snapshot = pool.submit(application.snapshot, TEST_SESSION_ID).result(timeout=1)
+
+    assert snapshot.terminal == TerminalSessionState(
+        domain_ids.WindowId("window-one"),
+        TerminalInputState("before", None),
+    )
+    assert snapshot.composer.draft == composer.ComposerDraft("before", "terminal", 1000)

@@ -71,6 +71,9 @@ class SseBuffer:
 def events(lines: Iterable[str]) -> Iterator[SseEvent]:
     """Return the events.
 
+    A blank line ends an event. An event that the stream did not end is not
+    complete, so it is dropped, as the SSE standard says.
+
     Yields:
         Parsed SSE events.
 
@@ -83,5 +86,3 @@ def events(lines: Iterable[str]) -> Iterator[SseEvent]:
             event_buffer.clear()
             continue
         event_buffer.append(line)
-    if event_buffer.has_fields:
-        yield event_buffer.event()

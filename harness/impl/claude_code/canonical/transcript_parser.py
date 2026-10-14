@@ -30,6 +30,7 @@ KINDS = (
     "actor_assignment_finished",
     "background_command_completed",
     "goal",
+    TranscriptKind.QUEUE_RETURNED.value,
 )
 
 

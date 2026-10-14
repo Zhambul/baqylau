@@ -15,6 +15,7 @@ from harness.impl.codex.canonical import (
 # isort: split
 
 from harness.impl.codex.canonical import (
+    translator_plan_events as translator_plan_events,
     translator_shell_events as translator_shell_events,
     translator_started_events as translator_started_events,
     translator_state_models as translator_state_models,

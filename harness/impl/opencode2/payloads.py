@@ -17,6 +17,7 @@ from harness.impl.opencode2 import (
     shells,
     telemetry,
 )
+from harness.impl.opencode2.forms import payloads as form_payloads
 from harness.impl.opencode2.permissions import payloads as permission_payloads
 from harness.impl.opencode2.records import NativeRecord
 from harness.impl.opencode2.skills import payloads as skill_payloads
@@ -30,6 +31,7 @@ READERS = (
     shells.payloads,
     actors.payloads,
     questions.payloads,
+    form_payloads,
     permission_payloads,
     files.payloads,
     web_payloads,

@@ -11,6 +11,8 @@ from harness.impl.codex.canonical import (
     translator_dependencies as dependencies,
     translator_lifecycle_event_dependencies as event_dependencies,
     translator_lifecycle_runtime_dependencies as runtime_dependencies,
+    translator_open_turn,
+    translator_plan_events,
 )
 from harness.models import translation_stages as stages
 
@@ -23,6 +25,8 @@ if typing.TYPE_CHECKING:
 
 MALFORMED_ROLLOUT_RECORD = "malformed Codex rollout record"
 MISSING_GOAL_OBJECTIVE = "Codex goal has no objective"
+# The source position of the first line of a rollout.
+SOURCE_START = "0"
 
 
 class _CodexTranslationLifecycle(dependencies.translator_service_dependencies.HarnessTranslator):
@@ -76,6 +80,12 @@ class _CodexTranslationLifecycle(dependencies.translator_service_dependencies.Ha
         # source and use it to close that same turn when the terminal interrupt
         # record is sparse.
         self._active_turns: dict[str, dependencies.translator_id_dependencies.ids_conversation_types.CodexTurnId] = {}
+        # The sources whose turn state this translator knows. A source that is
+        # not here was partly read before a restart, so its open turn is only
+        # in the file.
+        self._turn_sources: set[str] = set()
+        # The proposed plan of each source that waits for the next turn start.
+        self._open_plans: dict[str, dependencies.translator_type_dependencies.ids.AttentionId] = {}
         self._compactions: dict[
             tuple[dependencies.translator_type_dependencies.ids.SessionId, str],
             tuple[int | None, int | None],
@@ -102,9 +112,12 @@ class _CodexTranslationLifecycle(dependencies.translator_service_dependencies.Ha
             The translation result.
 
         """
-        self._sources_by_session.setdefault(raw_event.session_id, set()).add(
-            event_dependencies.translator_started_events.source_key(raw_event),
-        )
+        source_key = event_dependencies.translator_started_events.source_key(raw_event)
+        self._sources_by_session.setdefault(raw_event.session_id, set()).add(source_key)
+        if raw_event.source_position == SOURCE_START:
+            # This translator reads the source from its start, so its memory
+            # has each open turn of the source.
+            self._turn_sources.add(source_key)
         try:
             translated = typing.cast("_CodexSourceTranslator", self)._translate(raw_event, translation_stage)  # noqa: SLF001 -- The cast still refers to self.
         except dependencies.translator_service_dependencies.raw_events.UnknownRawEventError as unknown:
@@ -161,6 +174,8 @@ class _CodexTranslationLifecycle(dependencies.translator_service_dependencies.Ha
         """Release state keyed by a session or its source files."""
         for source in sources:
             self._active_turns.pop(source, None)
+            self._open_plans.pop(source, None)
+        self._turn_sources -= sources
         self._goals.pop(str(session_id), None)
         self._working_directories.pop(str(session_id), None)
         for key in tuple(self._compactions):
@@ -195,7 +210,6 @@ class _CodexPendingShells(_CodexTranslationLifecycle):
             for (known_source, call_id), record in self._call_records.items()
             if known_source == source_key
             and isinstance(record, dependencies.record_canonical_namespaces.record_tool_records.ExecRecord)
-            and runtime_dependencies.translator_tool_paths.read_skill_name(record.cmd) is None
             and runtime_dependencies.translator_identity.SourceShellKey(
                 source_key,
                 dependencies.translator_id_dependencies.ids_session.shell_id_from_codex_call(
@@ -203,6 +217,8 @@ class _CodexPendingShells(_CodexTranslationLifecycle):
                 ),
             )
             not in self._finished_shells
+            # The parse is the slow test, so it runs only for an open call.
+            and runtime_dependencies.translator_tool_paths.read_skill_name(record.cmd) is None
         ]
         return candidates[0] if len(candidates) == 1 else None
 
@@ -760,6 +776,13 @@ class _CodexSessionTranslator(_CodexSourceTranslator):
         )
         events = self._lost_turn_events(source, native_turn_id)
         self._active_turns[source.source_key] = native_turn_id
+        plan_attention_id = self._open_plans.pop(source.source_key, None)
+        if plan_attention_id is not None:
+            events.append(
+                translator_plan_events.plan_resolved_event(
+                    source, plan_attention_id, record.mode,
+                ),
+            )
         turn_id = dependencies.translator_id_dependencies.ids_conversation.turn_id_from_codex(native_turn_id)
         events.append(
             dependencies.translator_codex_dependencies.support.event(
@@ -908,6 +931,14 @@ class _CodexSessionTranslator(_CodexSourceTranslator):
 
         """
         lost_turn_id = self._active_turns.get(source.source_key)
+        if lost_turn_id is None and source.source_key not in self._turn_sources:
+            # A restart cleared translator memory, so the open turn is only in the file.
+            open_turn = translator_open_turn.open_turn_before(source.source_key, source.raw_event.source_position)
+            if open_turn is not None:
+                lost_turn_id = open_turn.turn
+                for call in open_turn.calls:
+                    self._call_records.setdefault((source.source_key, call.call_id), call)
+        self._turn_sources.add(source.source_key)
         if lost_turn_id is None or lost_turn_id == native_turn_id:
             return []
         lost_turn = dependencies.record_canonical_namespaces.record_task_records.TurnAbortedRecord(turn=lost_turn_id)

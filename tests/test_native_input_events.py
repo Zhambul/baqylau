@@ -64,6 +64,18 @@ def test_native_exit_without_final_record(child_process: subprocess.Popen[bytes]
         native_event_support.finish_process(child_process, changed)
 
 
+def test_native_exit_is_not_a_file_notice(child_process: subprocess.Popen[bytes]) -> None:
+    """The kernel wait tells a process exit from a file write, so only an exit samples the windows again."""
+    changed = Event()
+    exited = Event()
+    watcher = KernelEvents(changed.set, exited.set)
+    watcher.start()
+    with closing(watcher):
+        watcher.update({child_process.pid})
+        native_event_support.finish_process(child_process, exited)
+    assert not changed.is_set()
+
+
 def test_file_and_process_share_native_wait(tmp_path: Path, child_process: subprocess.Popen[bytes]) -> None:
     """Keep file notifications active after a watched process exits."""
     changed = Event()

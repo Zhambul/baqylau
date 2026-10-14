@@ -630,3 +630,10 @@ view_rows
 # FastAPI validates the core pane path value against these members.
 CorePane.MIRROR
 CorePane.SCOREBOARD
+# The model runner in inference/, which vulture does not scan, waits for a
+# model window to close with this liveness read.
+_.window_open
+
+# A Claude SessionEnd hook reason is compared by value (`reason in CliGoesOnReason`).
+CliGoesOnReason.CLEAR
+CliGoesOnReason.RESUME

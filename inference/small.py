@@ -56,10 +56,13 @@ class SmallModel:
     ) -> ModelPromptResponse:
         failures: list[str] = []
         attempts = ProviderAttemptQueue(selection.candidates)
-        while attempts:
+        # The caller waits for one call, not for each attempt, so all
+        # attempts share one deadline.
+        deadline = self.runner.call_deadline()
+        while attempts and deadline.remaining() > 0:
             candidate = attempts.take()
             try:
-                return self.runner.send(candidate, request)
+                return self.runner.send(candidate, request, deadline)
             except ProviderUnavailableError as error:
                 failures.append(f"{candidate.harness}: {error}")
                 attempts.retry(candidate, error)

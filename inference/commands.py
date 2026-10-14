@@ -61,7 +61,7 @@ def codex_command(prompt: str, schema: AnswerSchema | None) -> tuple[str, ...]:
     )
     if schema is not None:
         arguments.extend(("--output-schema", schema.path))
-    arguments.extend(("--color", "never", "--json", prompt))
+    arguments.extend(("--color", "never", "--json", *_prompt_arguments(prompt)))
     return tuple(arguments)
 
 
@@ -85,8 +85,16 @@ def claude_command(prompt: str, schema: AnswerSchema | None) -> tuple[str, ...]:
     arguments.extend(("--effort", "low", "--output-format", "json"))
     if schema is not None:
         arguments.extend(("--json-schema", schema.text))
-    arguments.append(prompt)
+    arguments.extend(_prompt_arguments(prompt))
     return tuple(arguments)
+
+
+def _prompt_arguments(prompt: str) -> tuple[str, ...]:
+    # A prompt can be a Markdown list, and the CLI reads an argument that
+    # starts with "-" as an option.
+    if prompt.startswith("-"):
+        return ("--", prompt)
+    return (prompt,)
 
 
 def model_environment(

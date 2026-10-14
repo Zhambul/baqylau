@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import httpx
+
 from sdk import application_models, transport
 from sdk.client_adapters import (
     APPLICATION,
@@ -60,7 +62,8 @@ class ApplicationResource:
     ) -> application_models.health_response.HealthResponse | None:
         try:
             return self.health()
-        except (transport.ApiFailureError, OSError) as error:
+        # The daemon can refuse connections while it starts.
+        except (transport.ApiFailureError, httpx.TransportError, OSError) as error:
             last_error.clear()
             last_error.append(str(error))
             return None

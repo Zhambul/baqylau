@@ -7,6 +7,7 @@ from http import HTTPStatus
 from typing import Annotated
 
 from baqylau_extension_api.errors import ExtensionContractError
+from baqylau_extension_api.runtime.models import ExtensionTransportError
 from fastapi import Depends, HTTPException
 
 from app import (
@@ -22,6 +23,8 @@ NOT_FOUND_ERRORS = (
     host_job_control.JobNotFoundError, command_packages.CommandNotFoundError, observer_packages.ObserverNotFoundError,
 )
 CONFLICT_ERRORS = (host_job_control.JobRevisionError, host_job_control.RuntimeIdentityError)
+# A failed worker call can carry the worker's own text, so its answer names no detail.
+WORKER_UNAVAILABLE = "the extension worker is busy or unavailable"
 
 
 @dataclass(frozen=True)
@@ -57,7 +60,8 @@ def control[Outcome](
         The operation outcome.
 
     Raises:
-        HTTPException: If the job or package is absent, the revision changed, or the request is invalid.
+        HTTPException: If the job or package is absent, the revision changed, the request is invalid,
+            or the worker is unavailable.
 
     """
     with job_control_services.registry.read_snapshot() as read:
@@ -71,5 +75,11 @@ def control[Outcome](
             raise HTTPException(HTTPStatus.NOT_FOUND, str(error)) from error
         except CONFLICT_ERRORS as error:
             raise HTTPException(HTTPStatus.CONFLICT, str(error)) from error
-        except ExtensionContractError as error:
-            raise HTTPException(HTTPStatus.BAD_REQUEST, str(error)) from error
+        except (ExtensionContractError, ExtensionTransportError) as error:
+            raise HTTPException(*_worker_refusal(error)) from error
+
+
+def _worker_refusal(error: ExtensionContractError | ExtensionTransportError) -> tuple[HTTPStatus, str]:
+    if isinstance(error, ExtensionTransportError):
+        return HTTPStatus.SERVICE_UNAVAILABLE, WORKER_UNAVAILABLE
+    return HTTPStatus.BAD_REQUEST, str(error)

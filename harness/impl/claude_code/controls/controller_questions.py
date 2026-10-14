@@ -145,16 +145,16 @@ def _deliver_question_discussion(
     terminal_driver: TerminalDriver,
     window_id: WindowId,
 ) -> control_models.ControlResult:
-    native_state, reason = deliver_native_text(
+    delivery = deliver_native_text(
         control_context,
         terminal_driver,
         window_id,
         request.discussion or "",
     )
-    if native_state is None:
+    if delivery.state is None:
         return control_models.ControlResult(
             request.request_id,
             control_models.ControlAcknowledgement.INDETERMINATE,
-            reason,
+            delivery.failure,
         )
     return control_models.ControlResult(request.request_id, control_models.ControlAcknowledgement.ACKNOWLEDGED)

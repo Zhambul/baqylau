@@ -11,6 +11,7 @@ from harness.impl.opencode2.question_records import AnswerDraft
 from harness.models import controls
 
 PERMISSION_PREFIX = "per_"
+FORM_PREFIX = "frm_"
 
 
 class AnswerQuestionHandler(ControlHandler):
@@ -30,11 +31,20 @@ class AnswerQuestionHandler(ControlHandler):
         pending = _pending_question(request, control_context)
         if pending is None:
             return _rejected(request)
-        if str(pending.attention_id).startswith(PERMISSION_PREFIX):
-            return permission_answer.submit(request, control_context, _answers(request))
-        if request.decision == controls.AnswerDecision.DISCUSS:
-            return discuss(request, control_context)
-        return _submit_answer(request, control_context, pending)
+        return _submit(request, control_context, pending)
+
+
+def _submit(
+    request: controls.AnswerQuestion, context: controls.ControlContext, question_asked: QuestionAsked,
+) -> controls.ControlResult:
+    if str(question_asked.attention_id).startswith(PERMISSION_PREFIX):
+        return permission_answer.submit(request, context, _answers(request))
+    # A native form has its own dialog, which the question steps do not know.
+    if str(question_asked.attention_id).startswith(FORM_PREFIX):
+        return _rejected(request, "Answer this OpenCode2 form in its terminal")
+    if request.decision == controls.AnswerDecision.DISCUSS:
+        return discuss(request, context)
+    return _submit_answer(request, context, question_asked)
 
 
 def _submit_answer(
@@ -64,7 +74,7 @@ def _answers(answer_question: controls.AnswerQuestion) -> tuple[AnswerDraft, ...
         return ()
 
 
-def _rejected(request: controls.ControlRequest) -> controls.ControlResult:
-    return controls.ControlResult(
-        request.request_id, controls.ControlAcknowledgement.REJECTED, "OpenCode2 question answer is not valid",
-    )
+def _rejected(
+    request: controls.ControlRequest, reason: str = "OpenCode2 question answer is not valid",
+) -> controls.ControlResult:
+    return controls.ControlResult(request.request_id, controls.ControlAcknowledgement.REJECTED, reason)

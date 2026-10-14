@@ -26,11 +26,13 @@ PORT = int(os.environ.get(PORT_VARIABLE) or DEFAULT_PORT)
 
 HOOK_PATH = "/api/harnesses/%s/hooks"
 TELEMETRY_PATH = "/api/harnesses/%s/telemetry"
-# The pane's three reads, and the whole of what it needs: the aggregate, one
+# The pane's reads, and the whole of what it needs: the aggregate, the newest
 # page of the feed as of the aggregate's cursor, and the stream from that same
 # cursor. No width on any of them — the pane wraps its own text now.
 SESSION_DATA_PATH = "/sessionData/%s"
 SESSION_ENTRIES_PATH = "/sessionData/%s/entries?at=%d"
+# An older page of the same read, for a command whose start is not in the newest page.
+SESSION_OLDER_ENTRIES_PATH = "/sessionData/%s/entries?at=%d&before=%d"
 SESSION_STREAM_PATH = "/sessionData/%s/stream?after_cursor=%d&after_entry=%d"
 # An extension pane reads its view at the pane size; the host presents it.
 EXTENSION_VIEW_PATH = "/api/extension-terminal/views/%s/%s?scope=%s&columns=%d&rows=%d"

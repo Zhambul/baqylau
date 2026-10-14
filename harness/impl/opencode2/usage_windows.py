@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from harness.models.usage import UsageWindow, UsageWindowScope
+from harness.models.usage import UsageWindow, UsageWindowScope, duration_label
 
 
 class NativeUsageWindow(BaseModel):
@@ -46,15 +46,15 @@ def windows(native_usage_windows: NativeUsageWindows) -> tuple[UsageWindow, ...]
     """
     return tuple(
         UsageWindow(
-            key=key, label=label, used_percent=window.percent,
+            key=key, label=duration_label(minutes), used_percent=window.percent,
             resets_at=window.resets_at.timestamp(), duration_minutes=minutes,
             scope=UsageWindowScope.ACCOUNT, model_name=None,
         )
-        for key, label, minutes, window in (
-            ("rolling", "5h", 300, native_usage_windows.rolling),
-            ("weekly", "7d", 10080, native_usage_windows.weekly),
+        for key, minutes, window in (
+            ("rolling", 300, native_usage_windows.rolling),
+            ("weekly", 10080, native_usage_windows.weekly),
             # The reset comes from the service. The duration is the nominal
             # month used to place this window beside the other account limits.
-            ("monthly", "1mo", 43200, native_usage_windows.monthly),
+            ("monthly", 43200, native_usage_windows.monthly),
         )
     )

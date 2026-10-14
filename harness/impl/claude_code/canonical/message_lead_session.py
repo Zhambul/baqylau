@@ -21,7 +21,7 @@ def lead_session_events(
     """
     session_started = _session_started(raw_event, document)
     actor_started = dependencies.event_actor.ActorStarted("claude", dependencies.messaging.ActorRole.LEAD)
-    events = _lead_start_events(raw_event, session_started, actor_started)
+    events = _lead_start_events(raw_event, document, session_started, actor_started)
     account_event = _session_account_event(raw_event)
     if account_event is not None:
         events.append(account_event)
@@ -47,6 +47,7 @@ def _session_started(
 
 def _lead_start_events(
     raw_event: raw_events.RawEvent,
+    document: records.TranscriptDocument | records.HookPayload,
     session_started: dependencies.event_session.SessionStarted,
     actor_started: dependencies.event_actor.ActorStarted,
 ) -> list[dependencies.event_base.CanonicalEvent[dependencies.event_base.EventPayload]]:
@@ -58,6 +59,7 @@ def _lead_start_events(
                 raw_event,
                 session_started,
                 actor_started,
+                native_run=_shown_again_run(raw_event, document),
             ),
         )
     session_draft = dependencies.raw_event_builders.CanonicalEventDraft(
@@ -76,6 +78,24 @@ def _lead_start_events(
         dependencies.support.event(raw_event, session_draft),
         dependencies.support.event(raw_event, actor_draft),
     ]
+
+
+def _shown_again_run(
+    raw_event: raw_events.RawEvent,
+    document: records.TranscriptDocument | records.HookPayload,
+) -> str | None:
+    """Name the run of a session that `/resume` shows in a CLI process.
+
+    The CLI process can show this session before, so that start must be a new
+    fact. Other starts are the first start of the session in the process.
+
+    Returns:
+        The run name, or None for another start.
+
+    """
+    if not isinstance(document, records.HookPayload) or document.source != "resume":
+        return None
+    return dependencies.support.hook_delivery(raw_event, document)
 
 
 def _session_account_event(

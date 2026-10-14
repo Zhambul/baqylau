@@ -261,6 +261,7 @@ export class SessionViewState {
     await Promise.all([
       this.loadApplication(signal),
       this.loadCatalogAndCapabilities(signal),
+      this.loadRunningShellStarts(signal),
     ]);
     if (cancelled(signal)) return;
     this.loadState = this.loadFailure === null ? 'ready' : 'failed';
@@ -286,9 +287,13 @@ export class SessionViewState {
     const startedVisible = this.visibleFeedCount;
     let requestSize = HISTORY_FETCH;
     let tries = 0;
+    let gained = 0;
     let before = this.oldestCursor;
     try {
-      while (tries < HISTORY_REQUEST_TRIES) {
+      // The try limit only ends a call that shows new rows. A call that adds
+      // nothing visible, for example in the feed of one agent, leaves the
+      // sentinel in view, and the browser does not call the observer again.
+      while (tries < HISTORY_REQUEST_TRIES || gained === 0) {
         const page = await readEntryPage(this.sessionId, {
           before,
           limit: requestSize,
@@ -298,7 +303,7 @@ export class SessionViewState {
           actorId === null ? page.items : entriesForActor(page.items, actorId);
         this.entries = appendOlderEntries(this.entries, entries);
         tries += 1;
-        const gained = this.visibleFeedCount - startedVisible;
+        gained = this.visibleFeedCount - startedVisible;
         if (!page.hasMore) {
           this.oldestCursor = null;
           break;
@@ -321,6 +326,44 @@ export class SessionViewState {
     } finally {
       this.loadingOlder = false;
     }
+  }
+
+  // The jobs tab, the monitors tab and the running slots know a shell only
+  // from its start row. A long command can push its start row out of the
+  // first page, so read older pages until each running shell has its start
+  // row, in a limited number of requests.
+  // A read of older rows from the feed can run at the same time; the merge
+  // drops a row that is already there.
+  private async loadRunningShellStarts(signal: AbortSignal): Promise<void> {
+    try {
+      for (
+        let tries = 0;
+        this.oldestCursor !== null &&
+        tries < HISTORY_REQUEST_TRIES &&
+        this.runningShellStartMissing();
+        tries += 1
+      ) {
+        const page = await readEntryPage(this.sessionId, {
+          before: this.oldestCursor,
+          limit: HISTORY_REQUEST_LIMIT,
+          signal,
+        });
+        if (cancelled(signal)) return;
+        const actorId = this.scopedActorId;
+        const entries =
+          actorId === null ? page.items : entriesForActor(page.items, actorId);
+        this.entries = appendOlderEntries(this.entries, entries);
+        this.oldestCursor = page.hasMore ? page.oldestCursor : null;
+      }
+    } catch (error) {
+      if (!cancelled(signal)) this.olderFailure = message(error);
+    }
+  }
+
+  private runningShellStartMissing(): boolean {
+    return (this.scopedActor?.background.runningShellIds ?? []).some(
+      (shellId) => !this.shellFolds.some((fold) => fold.shellId === shellId),
+    );
   }
 
   async setViewMode(viewMode: ViewMode): Promise<void> {

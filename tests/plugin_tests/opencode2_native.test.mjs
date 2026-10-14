@@ -9,6 +9,7 @@ import { shellCapture } from "../../harness/impl/opencode2/native_shells.mjs";
 import { contextCapture } from "../../harness/impl/opencode2/native_context.mjs";
 import { registerAttachments } from "../../harness/impl/opencode2/native_attachments.mjs";
 import { registerUsage } from "../../harness/impl/opencode2/native_usage.mjs";
+import { registerTerminal } from "../../harness/impl/opencode2/native_terminal.mjs";
 
 test("model discovery keeps all enabled Go models and native variants", async () => {
   const models = [
@@ -411,5 +412,137 @@ test("a session that one terminal leaves starts a new run in another terminal", 
   assert.equal(left[1], "detached");
   assert.deepEqual(back.slice(0, 2), ["ses_one", "attached"]);
   assert.notEqual(back[2], first[2]);
+  await terminal.close();
+});
+
+class SessionNotFound extends Error {
+  constructor(sessionID) {
+    super(`Session not found: ${sessionID}`);
+    this.name = "Session.NotFoundError";
+  }
+}
+
+// The native Session.get fails for a session that has no row, for example after a delete.
+const nativeSessions = (sessions) => async ({ sessionID }) => {
+  if (!sessions[sessionID]) throw new SessionNotFound(sessionID);
+  return structuredClone(sessions[sessionID]);
+};
+
+test("an event that fails does not stop the log of the other events", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "baqylau-native-deleted-"));
+  context.after(() => rm(directory, { recursive: true }));
+  context.mock.method(globalThis, "fetch", async () => new Response(""));
+  const errors = [];
+  context.mock.method(console, "error", (...args) => errors.push(args.map(String).join(" ")));
+  const alive = (id, type) => ({ id, type, data: { sessionID: "ses_alive" } });
+  const close = await capture(directory, "/projects/one", [
+    alive("evt_alive_turn", "session.execution.started"),
+    // Session.remove removes the row, and then it sends `session.deleted`.
+    { id: "evt_deleted", type: "session.deleted", data: { sessionID: "ses_deleted" } },
+    // An event of a session that is gone fails alone.
+    { id: "evt_gone", type: "session.step.started", data: { sessionID: "ses_gone" } },
+    alive("evt_alive_end", "session.execution.succeeded"),
+    alive("evt_alive_next", "session.execution.started"),
+  ], nativeSessions({ ses_alive: { id: "ses_alive", location: { directory: "/projects/one" } } }));
+  const saved = (await readFile(join(directory, "ses_alive.jsonl"), "utf8"))
+    .trim().split("\n").map(JSON.parse);
+  assert.deepEqual(saved.map((record) => record.event.id), ["evt_alive_turn", "evt_alive_end", "evt_alive_next"]);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /Baqylau event capture failed session.step.started/);
+  await close();
+});
+
+test("a form that waits for a person is saved with its form", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "baqylau-native-form-"));
+  context.after(() => rm(directory, { recursive: true }));
+  context.mock.method(globalThis, "fetch", async () => new Response(""));
+  // Web search asks for consent with a form. Only the form names its session.
+  const form = {
+    id: "frm_search", sessionID: "ses_form", title: "Web Search", metadata: { kind: "websearch.provider" },
+    fields: [{ key: "choice", type: "string", options: [{ value: "allow", label: "Allow search via Exa" }] }],
+  };
+  const close = await capture(directory, "/projects/one", [
+    { id: "evt_form_turn", type: "session.execution.started", data: { sessionID: "ses_form" } },
+    { id: "evt_form_created", type: "form.created", data: { form } },
+    { id: "evt_form_replied", type: "form.replied", data: { id: "frm_search", sessionID: "ses_form", answer: { choice: "allow" } } },
+  ], nativeSessions({ ses_form: { id: "ses_form", location: { directory: "/projects/one" } } }));
+  const saved = (await readFile(join(directory, "ses_form.jsonl"), "utf8"))
+    .trim().split("\n").map(JSON.parse);
+  assert.deepEqual(saved.map((record) => [record.event.type, record.form?.id ?? null, record.turn_id]), [
+    ["session.execution.started", null, "evt_form_turn"],
+    ["form.created", "frm_search", "evt_form_turn"],
+    ["form.replied", "frm_search", "evt_form_turn"],
+  ]);
+  await close();
+});
+
+async function terminalModule(sessions) {
+  let handlers;
+  const saved = [];
+  const terminal = await registerTerminal({
+    location: { directory: "/projects/one" },
+    rpc: { register: async (_contract, methods) => { handlers = methods; return { dispose: async () => {} }; } },
+    session: { get: nativeSessions(sessions) },
+  }, async (record) => saved.push(record), { send() {} });
+  const turn = (sessionID, type) => terminal.send({ root_id: sessionID, event: { type, data: { sessionID } } });
+  return {
+    show: (sessionID) => handlers.attach({ sessionID, windowID: "731", processID: 732 }),
+    started: (sessionID) => turn(sessionID, "session.execution.started"),
+    ended: (sessionID) => turn(sessionID, "session.execution.succeeded"),
+    runs: () => saved.map((record) => [record.root_id, record.event.type.replace("baqylau.terminal.", ""), record.terminal_run]),
+    close: () => terminal.close(),
+  };
+}
+
+test("a terminal can show a new session after its shown session is deleted", async () => {
+  const sessions = {
+    ses_one: { id: "ses_one", location: { directory: "/projects/one" } },
+    ses_two: { id: "ses_two", location: { directory: "/projects/one" } },
+  };
+  const terminal = await terminalModule(sessions);
+  await terminal.show("ses_one");
+  delete sessions.ses_one;
+  await terminal.show("ses_two");
+  const [first, left, next] = terminal.runs();
+  assert.deepEqual(left, ["ses_one", "detached", first[2]]);
+  assert.deepEqual(next.slice(0, 2), ["ses_two", "attached"]);
+  await terminal.close();
+});
+
+test("a session in a background tab keeps its run until its turn ends", async () => {
+  const sessions = {
+    ses_one: { id: "ses_one", location: { directory: "/projects/one" } },
+    ses_two: { id: "ses_two", location: { directory: "/projects/one" } },
+  };
+  const terminal = await terminalModule(sessions);
+  await terminal.show("ses_one");
+  await terminal.started("ses_one");
+  // The person shows the other tab. The turn of the first tab goes on.
+  await terminal.show("ses_two");
+  assert.deepEqual(terminal.runs().map(([session, kind]) => [session, kind]), [
+    ["ses_one", "attached"], ["ses_two", "attached"],
+  ]);
+  await terminal.ended("ses_one");
+  const [first, , left] = terminal.runs();
+  assert.deepEqual(left, ["ses_one", "detached", first[2]]);
+  await terminal.close();
+});
+
+test("a background tab that is shown again before its turn ends keeps its run", async () => {
+  const sessions = {
+    ses_one: { id: "ses_one", location: { directory: "/projects/one" } },
+    ses_two: { id: "ses_two", location: { directory: "/projects/one" } },
+  };
+  const terminal = await terminalModule(sessions);
+  await terminal.show("ses_one");
+  await terminal.started("ses_one");
+  await terminal.show("ses_two");
+  await terminal.show("ses_one");
+  await terminal.ended("ses_one");
+  const runs = terminal.runs();
+  assert.deepEqual(runs.map(([session, kind]) => [session, kind]), [
+    ["ses_one", "attached"], ["ses_two", "attached"], ["ses_two", "detached"], ["ses_one", "attached"],
+  ]);
+  assert.equal(runs[3][2], runs[0][2]);
   await terminal.close();
 });

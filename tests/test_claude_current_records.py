@@ -59,7 +59,7 @@ def test_first_send_can_create_the_transcript(tmp_path: Path, monkeypatch: pytes
         WindowId("1"),
         "hello",
     )
-    assert outcome == ("sent", None)
+    assert outcome == controller_send.NativeTextDelivery("sent")
     confirmed.assert_called_once_with(path, 0, "hello")
     submit.assert_called_once()
 

@@ -50,8 +50,12 @@ class Interpreter:
         self.translation.translate()
 
     def read_sources(self) -> None:
-        """Read sources after a change notice."""
-        self.terminal_snapshots.invalidate()
+        """Read sources after a change notice.
+
+        The terminal windows come from a snapshot of at most one second.
+        Agents write many files each second, and each sample reads the whole
+        process table. A process exit clears the snapshot (WorkKind.PROCESSES).
+        """
         terminal_windows = self.terminal_snapshots.sample()
         output_source.expire(self.dependencies.repositories.shell_output, self.dependencies.runtime.clock())
         resumes.discover_resumes(self.dependencies, terminal_windows)

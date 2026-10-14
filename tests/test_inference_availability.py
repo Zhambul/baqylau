@@ -13,10 +13,11 @@ from harness.models.usage import UsageRow, UsageWindow, UsageWindowScope
 from inference import (
     contract as inference_contract,
     errors as inference_errors,
+    runner,
 )
 from inference.capacity import remaining_capacity
 from tests.harness_names import CLAUDE_CODE_HARNESS, CODEX_HARNESS
-from tests.inference_support import Audit, InferenceTerminal, Usage, factory
+from tests.inference_support import Audit, FakeClock, InferenceTerminal, Usage, factory
 
 if TYPE_CHECKING:
     from domain.ids import HarnessName
@@ -25,6 +26,7 @@ TEST_SESSION_ID = "session-one"
 MODEL_PROMPT = "name this"
 ACCOUNT_USED_PERCENT = Decimal(10)
 FULL_PERCENT = Decimal(100)
+FOUR_ATTEMPTS_SECONDS = 4 * runner.PROVIDER_ATTEMPT_TIMEOUT_SECONDS + 1
 
 
 def usage_row(harness: HarnessName, used_percent: Decimal) -> UsageRow:
@@ -59,16 +61,29 @@ def usage_row(harness: HarnessName, used_percent: Decimal) -> UsageRow:
     )
 
 
-def test_timeout_closes_every_attempted_provider() -> None:
+def test_timeout_closes_every_attempted_provider(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify timeout closes each provider window."""
+    FakeClock().install(monkeypatch)
     audit = Audit()
     terminal = InferenceTerminal(("", "", "", ""), stays_open=True)
+    # Each of the four attempts reaches its own time limit before the call deadline.
     with pytest.raises(inference_errors.ModelUnavailableError):
-        factory(terminal, audit=audit, timeout=-1).small().send(
+        factory(terminal, audit=audit, timeout=FOUR_ATTEMPTS_SECONDS).small().send(
             inference_contract.ModelPromptRequest(MODEL_PROMPT, TEST_SESSION_ID),
         )
     assert terminal.closed_tabs == ["model-1", "model-2", "model-3", "model-4"]
     assert len(audit.errors) == 1
+
+
+def test_expired_call_opens_no_more_providers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """All attempts share the call deadline, so no attempt starts after it."""
+    FakeClock().install(monkeypatch)
+    terminal = InferenceTerminal(("", "", "", ""), stays_open=True)
+    with pytest.raises(inference_errors.ModelUnavailableError):
+        factory(terminal, timeout=runner.PROVIDER_ATTEMPT_TIMEOUT_SECONDS).small().send(
+            inference_contract.ModelPromptRequest(MODEL_PROMPT, TEST_SESSION_ID),
+        )
+    assert terminal.closed_tabs == ["model-1"]
 
 
 def test_exhausted_known_quotas_do_not_open_any() -> None:

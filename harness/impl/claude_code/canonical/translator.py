@@ -21,6 +21,7 @@ from harness.impl.claude_code.canonical import (
 # Keep tool and turn translation separate from shared source dispatch helpers.
 # isort: split
 
+from harness.impl.claude_code import shell
 from harness.impl.claude_code.canonical import (
     toolcalls,
     transcript,
@@ -40,6 +41,7 @@ from harness.models import (
 from repository.mapper.documents import StoredDocumentError, decode_document
 
 MALFORMED_TRANSCRIPT_RECORD = "malformed Claude Code transcript record"
+STALE_OUTPUT_COPY = "the result of the command already has this output"
 
 
 def _nonsemantic_record_reason(record: transcript.TranscriptRecord) -> str:
@@ -63,8 +65,10 @@ class _ClaudeTranslatorState:
         self._selections = selections.SelectionSemantics()
         self._pending_compactions: dict[
             tuple[domain_ids.SessionId, str],
-            tuple[ClaudeCodeCompactionId, int | None],
+            tuple[ClaudeCodeCompactionId, transcript.CompactTranscriptRecord],
         ] = {}
+        # The shells whose whole output Claude Code reported.
+        self._reported_outputs: set[tuple[domain_ids.SessionId, domain_ids.ShellId]] = set()
 
     def _translate(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
         raise NotImplementedError
@@ -100,6 +104,7 @@ class _ClaudeTurnStamping(_ClaudeTranslatorState, HarnessTranslator):
         for key in tuple(self._pending_compactions):
             if key[0] == session_id:
                 self._pending_compactions.pop(key, None)
+        self._reported_outputs = {shell for shell in self._reported_outputs if shell[0] != session_id}
 
     def _translate_stamped(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
         observed_turn = self._turns.current(raw_event)
@@ -157,44 +162,66 @@ class _ClaudeSourceTranslation(_ClaudeTranslatorState):
 
     def _translate(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
         if raw_event.source_type == "foreground_output":
-            # OURS on both ends: engine/interpret/output_source.py wrote this
-            # one, so it is decoded as the declared shape rather than read key
-            # by key the way a harness's own records have to be.
-            try:
-                chunk, output_content = _decode_foreground_output(raw_event)
-            except (StoredDocumentError, TypeError, ValueError) as error:
-                message = "malformed foreground output"
-                raise raw_events.TranslationError(message) from error
-            progress = event_shell.ShellProgressed(
-                chunk.shell_id,
-                chunk.ordinal,
-                chunk.stream,
-                support.content(output_content.decode("utf-8", errors="replace")),
-                outcomes.OutputMode.APPEND,
-            )
-            source_phase = "" if chunk.source_key is None else f":{chunk.source_key}"
-            return raw_events.TranslationResult(
-                (
-                    support.event(
-                        raw_event,
-                        raw_event_builders.CanonicalEventDraft(
-                            "shell",
-                            str(chunk.shell_id),
-                            f"progress{source_phase}:{chunk.ordinal}",
-                            progress,
-                        ),
-                    ),
-                ),
-                domain_records.RecordedTranslationDecision.TRANSLATED,
-            )
+            return self._translate_output_chunk(raw_event)
         try:
-            return self._translate_json(raw_event)
+            translated = self._translate_json(raw_event)
         except UnicodeDecodeError as error:
             message = "malformed Claude Code record"
             raise raw_events.TranslationError(
                 message,
                 context=raw_event.source_position,
             ) from error
+        self._reported_outputs.update(
+            (canonical.session_id, canonical.payload.shell_id)
+            for canonical in translated.canonical_events
+            if isinstance(canonical.payload, event_shell.ShellProgressed)
+            and canonical.payload.mode == outcomes.OutputMode.REPLACE
+        )
+        return translated
+
+    def _translate_output_chunk(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
+        # OURS on both ends: engine/interpret/output_source.py wrote this
+        # one, so it is decoded as the declared shape rather than read key
+        # by key the way a harness's own records have to be.
+        try:
+            chunk, output_content = _decode_foreground_output(raw_event)
+        except (StoredDocumentError, TypeError, ValueError) as error:
+            message = "malformed foreground output"
+            raise raw_events.TranslationError(message) from error
+        # The copy of a foreground command's output shows the output while
+        # the command runs. Claude Code's result then has the whole output, and
+        # a command that went to the background writes to its own task file.
+        # So a later part of the copy shows the same text a second time.
+        if (raw_event.session_id, chunk.shell_id) in self._reported_outputs and shell.is_output_copy(
+            raw_event.source_name,
+        ):
+            return raw_events.TranslationResult(
+                (),
+                domain_records.RecordedTranslationDecision.IGNORED_NONSEMANTIC,
+                STALE_OUTPUT_COPY,
+            )
+        progress = event_shell.ShellProgressed(
+            chunk.shell_id,
+            chunk.ordinal,
+            chunk.stream,
+            support.content(output_content.decode("utf-8", errors="replace")),
+            outcomes.OutputMode.APPEND,
+        )
+        source_phase = "" if chunk.source_key is None else f":{chunk.source_key}"
+        return raw_events.TranslationResult(
+            (
+                support.event(
+                    raw_event,
+                    raw_event_builders.CanonicalEventDraft(
+                        "shell",
+                        str(chunk.shell_id),
+                        f"progress{source_phase}:{chunk.ordinal}",
+                        progress,
+                    ),
+                ),
+            ),
+            domain_records.RecordedTranslationDecision.TRANSLATED,
+        )
 
     def _translate_json(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
         translator_by_source = {
@@ -287,18 +314,19 @@ class _ClaudeSourceTranslation(_ClaudeTranslatorState):
         compaction_key = raw_event.session_id, str(raw_event.actor_id)
         if isinstance(record, transcript.CompactTranscriptRecord):
             boundary_id = ClaudeCodeCompactionId(str(transcript_document.uuid or raw_event.source_position))
-            self._pending_compactions[compaction_key] = (boundary_id, record.before_tokens)
+            self._pending_compactions[compaction_key] = (boundary_id, record)
             return record
         if not isinstance(record, transcript.CompactSummaryTranscriptRecord):
             return record
         pending = self._pending_compactions.pop(compaction_key, None)
         if pending is None:
             return record
-        boundary_id, before_tokens = pending
+        boundary_id, boundary = pending
         return replace(
             record,
             boundary_id=record.boundary_id or boundary_id,
-            before_tokens=before_tokens,
+            before_tokens=boundary.before_tokens,
+            after_tokens=boundary.after_tokens,
         )
 
 

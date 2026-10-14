@@ -1,0 +1,7 @@
+{"file": "lead", "record": {"type": "user", "uuid": "u0", "promptId": "prompt-one", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Hi."}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "u1", "message": {"id": "m1", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "Hello."}], "stop_reason": "end_turn"}}}
+{"hook": {"hook_event_name": "SessionStart", "source": "startup"}}
+{"hook": {"hook_event_name": "Stop", "prompt_id": "prompt-one"}}
+{"file": "lead", "record": {"type": "user", "uuid": "u2", "message": {"role": "user", "content": "<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>"}}}
+{"file": "lead", "record": {"type": "user", "uuid": "u3", "message": {"role": "user", "content": "<local-command-stdout>Set model to `Sonnet 5.5` and saved as your default for new sessions</local-command-stdout>"}}}
+{"tick": true}

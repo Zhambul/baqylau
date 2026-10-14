@@ -28,25 +28,26 @@ class ApplyRewindHandler(ControlHandler):
             return controls.RewindResult(request.request_id, controls.ControlAcknowledgement.REJECTED)
         if control_context.terminal_window_id is None or control_context.lead_active:
             return controls.RewindResult(request.request_id, controls.ControlAcknowledgement.REJECTED)
-        record = _source(control_context, request)
-        if record is None:
+        source = _source(control_context, request)
+        if source is None:
             return controls.RewindResult(
                 request.request_id, controls.ControlAcknowledgement.REJECTED, "The native prompt was not found",
             )
+        record, prompt = source
         try:
-            _restore(record, request, control_context)
+            _restore(record, request, control_context, prompt)
         except REWIND_ERRORS as error:
             reason = str(error) if isinstance(error, ComposerError) else "The native rewind was not confirmed"
             return controls.RewindResult(
                 request.request_id, controls.ControlAcknowledgement.INDETERMINATE, reason,
             )
         return controls.RewindResult(
-            request.request_id, controls.ControlAcknowledgement.ACKNOWLEDGED, restored_text=request.target_text,
+            request.request_id, controls.ControlAcknowledgement.ACKNOWLEDGED, restored_text=prompt,
         )
 
 
 def _restore(
-    native_record: NativeRecord, request: controls.ApplyRewind, control_context: controls.ControlContext,
+    native_record: NativeRecord, request: controls.ApplyRewind, control_context: controls.ControlContext, prompt: str,
 ) -> None:
     if control_context.terminal_window_id is None:
         message = "Rewind requires a terminal"
@@ -55,7 +56,7 @@ def _restore(
     composer = OpenCodeComposer()
     driver = TerminalDriver(control_context.terminal)
     composer.clear(driver, control_context.terminal_window_id)
-    composer.insert(driver, control_context.terminal_window_id, request.target_text)
+    composer.insert(driver, control_context.terminal_window_id, prompt)
 
 
 def _stage(native_record: NativeRecord, request: controls.ApplyRewind) -> None:
@@ -69,16 +70,24 @@ def _stage(native_record: NativeRecord, request: controls.ApplyRewind) -> None:
         raise ValueError(message)
 
 
-def _source(control_context: controls.ControlContext, request: controls.ApplyRewind) -> NativeRecord | None:
+def _source(
+    control_context: controls.ControlContext, request: controls.ApplyRewind,
+) -> tuple[NativeRecord, str] | None:
+    """Find the prompt that the message ID names, and the newest record of the server.
+
+    The feed shows the attachments of a prompt as lines before its text, so
+    the feed text is not the native prompt. The message ID names the prompt.
+
+    Returns:
+        The newest root record and the native prompt, or None when no prompt has the ID.
+
+    """
     latest = None
-    found = False
+    prompt = None
     for record in native_records.read(control_context.session.source_context):
         if record.session.parent_id is not None:
             continue
         latest = record
-        if (
-            record.event.details.inbox_id == request.target_message_id
-            and (record.prompt or "").strip() == request.target_text.strip()
-        ):
-            found = True
-    return latest if found else None
+        if record.event.details.inbox_id == request.target_message_id and record.prompt is not None:
+            prompt = record.prompt
+    return None if latest is None or prompt is None else (latest, prompt)

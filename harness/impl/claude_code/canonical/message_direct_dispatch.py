@@ -9,7 +9,7 @@ from harness.impl.claude_code.canonical.message_collaboration_events import (
     monitor_event,
 )
 from harness.impl.claude_code.canonical.message_commands import command_output, slash_command
-from harness.impl.claude_code.canonical.message_prompts import translate_prompt
+from harness.impl.claude_code.canonical.message_prompts import queue_returned_event, translate_prompt
 
 
 def translate_direct_record(
@@ -45,6 +45,8 @@ def translate_direct_system_record(
     """
     if isinstance(record, transcript.GoalTranscriptRecord):
         return [goal_event(source, record)]
+    if isinstance(record, transcript.QueueReturnedTranscriptRecord):
+        return [queue_returned_event(source, record)]
     if isinstance(record, transcript.BackgroundCommandCompletedTranscriptRecord):
         return background_command_events(source, record)
     if isinstance(record, transcript.MonitorEventTranscriptRecord):

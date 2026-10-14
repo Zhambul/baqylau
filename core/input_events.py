@@ -20,15 +20,23 @@ if TYPE_CHECKING:
 class InputEvents(FileSystemEventHandler):
     """Watch input directories, open files, and harness processes."""
 
-    def __init__(self, changed: Callable[[], None], profiles: tuple[Path, ...]) -> None:
-        """Set up directory discovery and direct file-write notices."""
+    def __init__(
+        self,
+        changed: Callable[[], None],
+        profiles: tuple[Path, ...],
+        exited: Callable[[], None] | None = None,
+    ) -> None:
+        """Set up directory discovery and direct file-write notices.
+
+        A process exit calls `exited`, or `changed` when there is no `exited`.
+        """
         self._changed = changed
         self._profiles = profiles
         self._observer = Observer()
         self._watches: dict[Path, ObservedWatch] = {}
         self._paths = InputPaths()
         self._lock = Lock()
-        self._kernel = KernelEvents(changed)
+        self._kernel = KernelEvents(changed, exited)
 
     def start(self) -> None:
         """Start the native observer before the initial input read."""

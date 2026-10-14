@@ -11,6 +11,8 @@ class WorkKind(Enum):
     """Name the stages that can have pending work."""
 
     EXTENSIONS = auto()
+    # A watched harness process exited: sample the terminal windows again.
+    PROCESSES = auto()
     SOURCES = auto()
     EXTENSION_SOURCES = auto()
     RAW = auto()

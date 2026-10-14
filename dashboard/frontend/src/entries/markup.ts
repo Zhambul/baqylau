@@ -212,6 +212,16 @@ function tableCells(line: string): readonly string[] {
     .map((cell) => cell.trim());
 }
 
+// A table starts at a row with "|" when the next line is a separator row,
+// also directly after a line of text.
+function tableStarts(lines: readonly string[], index: number): boolean {
+  return (
+    (lines[index] ?? '').includes('|') &&
+    index + 1 < lines.length &&
+    isTableSeparator(lines[index + 1] ?? '')
+  );
+}
+
 function isTableSeparator(line: string): boolean {
   return line.includes('|') && TABLE_SEPARATOR.test(line);
 }
@@ -328,11 +338,7 @@ function markdownBlocks(source: string): string {
       );
       continue;
     }
-    if (
-      line.includes('|') &&
-      index + 1 < lines.length &&
-      isTableSeparator(lines[index + 1] ?? '')
-    ) {
+    if (tableStarts(lines, index)) {
       const header = tableCells(line);
       const rows: (readonly string[])[] = [];
       index += 2;
@@ -358,7 +364,8 @@ function markdownBlocks(source: string): string {
         FENCE.test(next) ||
         UNORDERED_ITEM.test(next) ||
         ORDERED_ITEM.test(next) ||
-        QUOTE.test(next)
+        QUOTE.test(next) ||
+        tableStarts(lines, index)
       )
         break;
       paragraph.push(next);

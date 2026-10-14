@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from domain.ids import HarnessName
@@ -14,19 +13,13 @@ from harness.models.usage import (
     UsageRow,
     UsageWindow,
     UsageWindowScope,
+    duration_label,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from harness.runtime import HarnessRuntimeConfig
 
 HARNESS = HarnessName("codex")
-WINDOW_LABELS: Mapping[int, str] = MappingProxyType({300: "5h", 10080: "7d"})
-
-
-def _window_label(duration_minutes: int) -> str:
-    return WINDOW_LABELS.get(duration_minutes, f"{duration_minutes}m")
 
 
 class CodexUsage(HarnessUsage):
@@ -50,7 +43,7 @@ class CodexUsage(HarnessUsage):
         windows = tuple(
             UsageWindow(
                 key=f"minutes_{window.duration_minutes}",
-                label=_window_label(window.duration_minutes),
+                label=duration_label(window.duration_minutes),
                 used_percent=Decimal(str(window.used_percent)),
                 resets_at=None if window.resets_at is None else float(window.resets_at),
                 duration_minutes=window.duration_minutes,

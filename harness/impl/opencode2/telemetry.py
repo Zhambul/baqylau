@@ -1,21 +1,27 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Translate native step usage without counting cumulative reports twice."""
+"""Translate the running usage total of each native session."""
 
 from domain.event_telemetry import UsageReported
 from domain.usage import TokenUsage, UsageScope
-from harness.impl.opencode2.records import STEP_END_TYPES, NativeRecord
+from harness.impl.opencode2.records import NativeRecord
+
+USAGE_UPDATED = "session.usage.updated"
 
 
 def payloads(native_record: NativeRecord) -> tuple[UsageReported, ...]:
-    """Read usage from a completed model step.
+    """Read the usage total of a native session.
+
+    OpenCode2 sends the total after each model call of the session. A
+    compaction and a title call have no steps, so only the total includes
+    them.
 
     Returns:
-        One usage delta, or no usage for another event.
+        One usage total, or no usage for another event.
 
     """
     details = native_record.event.details
     tokens = details.tokens
-    if native_record.event.type not in STEP_END_TYPES or tokens is None:
+    if native_record.event.type != USAGE_UPDATED or tokens is None:
         return ()
     return (
         UsageReported(
@@ -31,7 +37,7 @@ def payloads(native_record: NativeRecord) -> tuple[UsageReported, ...]:
                 cache_read_tokens=tokens.cache.read,
                 cache_write_tokens=tokens.cache.write,
             ),
-            cumulative=False,
+            cumulative=True,
             cost_in_usd=details.cost,
         ),
     )

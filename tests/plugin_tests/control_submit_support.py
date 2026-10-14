@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import json
+import threading
 from typing import TYPE_CHECKING
 
 from harness.models import controls as control_models
 from tests.plugin_tests import vocabulary as fixture
 
-QUEUE_CONFIRMATION_SUBMISSION = 2
+# Claude Code writes the queue record after the wait for it ended.
+LATE_QUEUE_RECORD_SECONDS = 0.3
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -67,7 +69,7 @@ def submit_claude_queue(
     *,
     ensure_submit: bool = False,
 ) -> tuple[bool, bool]:
-    """Record input and append queue confirmation on the second submission.
+    """Record input, and write its queue record late.
 
     Returns:
         True for accepted input and False for clipboard-image clearing.
@@ -75,20 +77,19 @@ def submit_claude_queue(
     """
     source, delivered = submission_state
     delivered.append((text, ensure_submit))
-    if len(delivered) == QUEUE_CONFIRMATION_SUBMISSION:
-        with source.open(fixture.LETTER_A, encoding=fixture.TEXT_ENCODING) as transcript_file:
-            transcript_file.write(
-                json.dumps(
-                    {
-                        fixture.TYPE_FIELD: fixture.QUEUE_OPERATION_ID,
-                        fixture.OPERATION_FIELD: fixture.ENQUEUE,
-                        fixture.TIMESTAMP_FIELD: "2026-08-25T00:00:00.000Z",
-                        "sessionId": fixture.SESSION_ONE_ID,
-                        fixture.CONTENT_FIELD: text,
-                    },
-                )
-                + "\n",
-            )
+    record = {
+        fixture.TYPE_FIELD: fixture.QUEUE_OPERATION_ID,
+        fixture.OPERATION_FIELD: fixture.ENQUEUE,
+        fixture.TIMESTAMP_FIELD: "2026-08-25T00:00:00.000Z",
+        "sessionId": fixture.SESSION_ONE_ID,
+        fixture.CONTENT_FIELD: text,
+    }
+
+    # The transcript has no other line, so the late write is the whole file.
+    late_write = threading.Timer(
+        LATE_QUEUE_RECORD_SECONDS, source.write_text, (f"{json.dumps(record)}\n",), {"encoding": fixture.TEXT_ENCODING},
+    )
+    late_write.start()
     return True, False
 
 

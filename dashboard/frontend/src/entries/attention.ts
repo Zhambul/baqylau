@@ -31,6 +31,14 @@ export function pendingAttention(entries: readonly Entry[]): PendingAttention {
       case 'plan_resolved':
         openPlans.delete(entry.body.attentionId);
         break;
+      case 'turn_finished':
+        // The same rule as `pending_attention` in domain/entries.py: a
+        // question cannot outlive the turn of its actor, and only an aborted
+        // turn ends a plan.
+        closeActor(openQuestions, entry.actorId);
+        if (entry.body.state === 'aborted')
+          closeActor(openPlans, entry.actorId);
+        break;
       default:
         break;
     }
@@ -39,4 +47,12 @@ export function pendingAttention(entries: readonly Entry[]): PendingAttention {
     question: [...openQuestions.values()].at(-1) ?? null,
     plan: [...openPlans.values()].at(-1) ?? null,
   };
+}
+
+function closeActor(
+  open: Map<string, { readonly actorId: string }>,
+  actorId: string,
+): void {
+  for (const [attentionId, entry] of open)
+    if (entry.actorId === actorId) open.delete(attentionId);
 }

@@ -43,15 +43,20 @@ def _command_output_translation(output: str) -> raw_events.TranslationResult:
 @pytest.mark.parametrize(
     ("output", "model_name"),
     [
-        ("Set model to Sonnet 5 and saved as your default for new sessions", "sonnet"),
-        ("Set model to `Fable 5.1` and saved as your default for new sessions", "fable"),
-        ("Set model to `Opus 5 (1M context)` and saved as your default for new sessions", "opus"),
-        ("Set model to \x1b[1mSonnet 5\x1b[22m and saved as your default for new sessions", "sonnet"),
-        ("Set model to `claude-fable-5-1[1m]` and saved as your default for new sessions", "fable"),
+        ("Set model to Sonnet 5 and saved as your default for new sessions", "claude-sonnet-5"),
+        ("Set model to `Fable 5.1` and saved as your default for new sessions", "claude-fable-5-1"),
+        ("Set model to `Opus 5.5 (1M context)` and saved as your default for new sessions", "claude-opus-5-5"),
+        ("Set model to \x1b[1mSonnet 5\x1b[22m and saved as your default for new sessions", "claude-sonnet-5"),
+        ("Set model to `claude-fable-5-1[1m]` and saved as your default for new sessions", "claude-fable-5-1[1m]"),
+        ("Set model to Haiku and saved as your default for new sessions", "haiku"),
     ],
 )
 def test_claude_model_picker_reports_selection(output: str, model_name: str) -> None:
-    """Verify the model picker output reports the chosen alias."""
+    """Verify the model picker output reports the chosen model with its version.
+
+    An alias names a different model in each release, so a version in the
+    text makes the model ID. Text with no version keeps the alias.
+    """
     models = [payload.payload for payload in payloads(_command_output_translation(output), event_session.ModelChanged)]
     assert len(models) == 1
     assert models[0].current.name == model_name

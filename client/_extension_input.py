@@ -76,4 +76,4 @@ def apply_key(key: str, state: PaneState, target: ExtensionPaneTarget) -> None:
 def _action_status(state: PaneState, target: ExtensionPaneTarget, size: tuple[int, int]) -> str:
     if state.focus is None or state.focus.action_id is None:
         return NO_ACTION
-    return send_action(target, state.focus, size)
+    return send_action(target, state.focus, size, state.shown_revision(state.focus.action_id))

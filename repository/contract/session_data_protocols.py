@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from repository.contract.session_data import (
         AggregateDelta,
         EntryPage,
+        RunningActor,
         SessionDataChanges,
         SessionDelta,
         SessionLead,
@@ -58,6 +59,10 @@ class SessionDataAggregateRead(Protocol):
 
     def running(self) -> tuple[SessionData, ...]:
         """Read all running session aggregates."""
+        ...
+
+    def running_actors(self) -> tuple[RunningActor, ...]:
+        """Read the running actors of the running sessions, with no feed read."""
         ...
 
     def working_directories(self) -> tuple[str, ...]:

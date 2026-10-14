@@ -15,7 +15,9 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 from audit.documents import AuditDocument
+from domain.errors import UnsupportedRequestError
 from domain.ids import SessionId, WindowId
+from terminal.adapter_models import MAXIMUM_PANE_WIDTH_PERCENT, MINIMUM_PANE_WIDTH_PERCENT, PERCENT_SCALE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -111,7 +113,7 @@ class PaneCommandExecution:
         step = self._widths.resize_columns() if columns is None else columns
         if step <= 0:
             msg = "pane resize columns must be positive"
-            raise ValueError(msg)
+            raise UnsupportedRequestError(msg)
         result = self._terminal.resize_activity_pane(session_id, step if grow else -step)
         if result.succeeded:
             self._remember_current_width(session_id, working_directory)
@@ -134,7 +136,11 @@ class PaneCommandExecution:
             return
         current_columns, total_columns = geometry
         if total_columns:
-            self._widths.remember_width(working_directory, round(100 * current_columns / total_columns))
+            # A pane at an edge rounds to 0 or 100 percent, which is not a width to open it with.
+            percent = round(PERCENT_SCALE * current_columns / total_columns)
+            self._widths.remember_width(
+                working_directory, min(max(percent, MINIMUM_PANE_WIDTH_PERCENT), MAXIMUM_PANE_WIDTH_PERCENT),
+            )
 
 
 class PaneCommandService(PaneCommandExecution):

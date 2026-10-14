@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from audit.failures import FailureContext
-from engine.interpret import liveness, output_source
+from engine.interpret import liveness, output_source, source_positions
 from engine.interpret.interrupts import PendingInterruptSource
 from harness.contract import HarnessRawEventSource
 from harness.models.session import Session
@@ -50,6 +50,7 @@ class RawEventPuller:
         self.process_probe = liveness.ProcessProbe()
         self.watch_files: Callable[[set[Path]], None] = lambda _paths: None
         self.retry: Callable[[], None] = lambda: None
+        self._positions = source_positions.SourcePositions(interpreter_dependencies.repositories.raw_events)
 
     def pull(self, terminal_windows: TerminalWindows) -> None:
         """Pull all watchable session sources."""
@@ -61,7 +62,7 @@ class RawEventPuller:
             ),
         )
         try:
-            positions = self.dependencies.repositories.raw_events.latest_positions(identities)
+            positions = self._positions.resume_from(identities)
         except Exception:  # noqa: BLE001 - Record a repository failure and request a retry.
             self.retry()
             for batch in batches:
@@ -144,32 +145,43 @@ class RawEventPuller:
         harness_raw_event_source: HarnessRawEventSource,
         after_position: str | None,
     ) -> None:
+        identity = getattr(harness_raw_event_source, "source_identity", "")
         try:
-            _read_and_record(
+            position = _read_and_record(
                 self.dependencies,
                 harness_raw_event_source,
                 after_position,
             )
         except Exception:  # noqa: BLE001 - Record a source failure and let other sources run.
+            self._positions.forget(identity)
             self.retry()
             self.audit_failure(
                 "source read",
                 FailureContext(
                     session_id=session.session_id,
-                    source_identity=getattr(harness_raw_event_source, "source_identity", ""),
+                    source_identity=identity,
                     source=type(harness_raw_event_source).__name__,
                 ),
             )
+            return
+        self._positions.recorded(identity, position)
 
 
 def _read_and_record(
     interpreter_dependencies: InterpreterDependencies,
     harness_raw_event_source: HarnessRawEventSource,
     after_position: str | None,
-) -> None:
+) -> str | None:
+    """Record each new event of one source.
+
+    Returns:
+        The position of the last recorded event, or the start position.
+
+    """
     while raw_events := harness_raw_event_source.read(after_position):
         interpreter_dependencies.repositories.raw_events.record(raw_events)
         next_position = raw_events[-1].source_position
         if next_position == after_position:
-            return
+            return after_position
         after_position = next_position
+    return after_position

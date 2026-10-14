@@ -7,11 +7,14 @@ from typing import TYPE_CHECKING, Protocol
 
 from domain.composer import QueuedMessage
 from domain.content import content_text
-from domain.event_conversation import MessageCreated, MessageQueued
+from domain.event_conversation import MessageCreated, MessageQueued, MessagesUnqueued
+from domain.event_session import SessionFinished
 from domain.messaging import MessagePhase, MessageRole
 from harness.contract import CanonicalEventReaction
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from domain.event_base import CanonicalEvent, EventPayload
     from domain.ids import RequestId, SessionId
     from domain.workspace import SessionWorkspace
@@ -64,6 +67,11 @@ class QueuedPromptCanonicalEventReaction(CanonicalEventReaction):
         queue = None if workspace is None else workspace.queue
         if queue is None or not queue.messages:
             return
+        # The harness queue is empty after these facts: the CLI exits with its
+        # queue, or it gives the queued messages back to the input.
+        if isinstance(payload, (SessionFinished, MessagesUnqueued)):
+            self._remove(canonical_event.session_id, queue.messages)
+            return
         if (
             not isinstance(payload, MessageCreated)
             or payload.role != MessageRole.USER
@@ -76,7 +84,8 @@ class QueuedPromptCanonicalEventReaction(CanonicalEventReaction):
             None,
         )
         if delivered_item is not None:
-            self.workspaces.remove_queued_message(
-                canonical_event.session_id,
-                delivered_item.request_id,
-            )
+            self._remove(canonical_event.session_id, (delivered_item,))
+
+    def _remove(self, session_id: SessionId, messages: Iterable[QueuedMessage]) -> None:
+        for message in messages:
+            self.workspaces.remove_queued_message(session_id, message.request_id)

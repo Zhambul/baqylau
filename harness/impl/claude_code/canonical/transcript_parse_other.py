@@ -5,6 +5,7 @@ from harness.impl.claude_code.canonical import records
 from harness.impl.claude_code.canonical.transcript_model_activity import (
     BackgroundCommandCompletedTranscriptRecord,
     GoalTranscriptRecord,
+    QueueReturnedTranscriptRecord,
 )
 from harness.impl.claude_code.canonical.transcript_model_core import PromptTranscriptRecord, TranscriptKind
 from harness.impl.claude_code.canonical.transcript_model_notifications import (
@@ -68,6 +69,8 @@ def _parse_queue_record(line: str) -> TranscriptRecord | None:
 
     """
     queue_record = records.QueueOperationRecord.model_validate_json(line)
+    if queue_record.operation == "popAll":
+        return QueueReturnedTranscriptRecord(queue_record.content if isinstance(queue_record.content, str) else "")
     is_task_notification = (
         queue_record.operation == "enqueue"
         and isinstance(queue_record.content, str)

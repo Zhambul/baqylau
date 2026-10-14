@@ -11,6 +11,31 @@ import bashlex  # type: ignore[import-untyped]  # bashlex does not provide type 
 
 from harness.impl.claude_code.shell_models import RedirectedOutput as RedirectedOutput, ShellChild, ShellDirectory
 
+# The folders, under the Claude config folder, that keep the copy of each
+# foreground command's output: `baqylau/foreground/<session>/<command>.out`.
+OUTPUT_COPY_FOLDERS = ("baqylau", "foreground")
+
+
+def output_copy_folder(configuration_directory: pathlib.Path) -> pathlib.Path:
+    """Return the folder of the foreground output copies.
+
+    Returns:
+        The folder.
+
+    """
+    return configuration_directory.joinpath(*OUTPUT_COPY_FOLDERS)
+
+
+def is_output_copy(path: str) -> bool:
+    """Tell whether a file is the copy of a foreground command's output.
+
+    Returns:
+        True for a copy that `copy_output_to` writes.
+
+    """
+    copy_folder = pathlib.Path(path).parent.parent
+    return copy_folder.parts[-len(OUTPUT_COPY_FOLDERS) :] == OUTPUT_COPY_FOLDERS
+
 
 def copy_output_to(command: str, output_path: str) -> str:
     """Return a command that copies stdout and stderr to `output_path`.

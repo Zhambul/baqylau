@@ -820,7 +820,11 @@ class _CodexRecordTailTranslator(_CodexSelectionTranslator):
         if isinstance(record, dependencies.record_canonical_namespaces.record_interaction_records.AskRecord):
             return [self._question_asked(source, record)]
         if isinstance(record, dependencies.record_canonical_namespaces.record_interaction_records.PlanRecord):
-            return [finish_dependencies.translator_selection_events.plan_event(source, record)]
+            # The next turn start of this source resolves the plan.
+            self._open_plans[source.source_key] = finish_dependencies.translator_plan_events.plan_attention_id(
+                source, record,
+            )
+            return [finish_dependencies.translator_plan_events.plan_event(source, record)]
         return []
 
     def _tool_result(

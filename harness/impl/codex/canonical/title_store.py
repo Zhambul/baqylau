@@ -12,10 +12,12 @@ from harness.models.controls import TitleWriteOutcome
 
 CONNECT_TIMEOUT_SECONDS = 2.0
 LEGACY_TITLE_COLUMN = "title"
+NAME_COLUMN = "name"
+FIRST_PROMPT_COLUMN = "first_user_message"
 UPDATE_NAME = "UPDATE threads SET name=? WHERE id=?"
 UPDATE_LEGACY = "UPDATE threads SET title=? WHERE id=?"
-SELECT_CURRENT = "SELECT name, title FROM threads WHERE id=?"
-SELECT_LEGACY = "SELECT title FROM threads WHERE id=?"
+# The columns change between Codex versions, so the read takes them all.
+SELECT_THREAD = "SELECT * FROM threads WHERE id=?"
 
 
 def set_title(database: str, thread_uuid: str, title: str) -> TitleWriteOutcome:
@@ -59,16 +61,19 @@ def thread_title_row(database: str, thread_uuid: str) -> ThreadTitleFields | Non
     try:
         with closing(sqlite3.connect(database, timeout=CONNECT_TIMEOUT_SECONDS)) as connection:
             connection.row_factory = sqlite3.Row
-            current_schema = has_thread_name(connection)
-            statement = SELECT_CURRENT if current_schema else SELECT_LEGACY
-            row = connection.execute(statement, (thread_uuid,)).fetchone()
+            row = connection.execute(SELECT_THREAD, (thread_uuid,)).fetchone()
     except sqlite3.Error:
         return None
     if row is None:
         return None
-    if current_schema:
-        return ThreadTitleFields(row_text(row, "name"), row_text(row, LEGACY_TITLE_COLUMN))
-    return ThreadTitleFields("", row_text(row, LEGACY_TITLE_COLUMN))
+    columns = row.keys()
+    name = row_text(row, NAME_COLUMN) if NAME_COLUMN in columns else ""
+    automatic = row_text(row, LEGACY_TITLE_COLUMN)
+    # Codex keeps the whole first prompt as the title until it makes a
+    # name. That text is not a title, and older Codex never makes a name.
+    if FIRST_PROMPT_COLUMN in columns and automatic == row_text(row, FIRST_PROMPT_COLUMN):
+        automatic = ""
+    return ThreadTitleFields(name, automatic)
 
 
 def row_text(row: sqlite3.Row, column: str) -> str:
@@ -90,6 +95,6 @@ def has_thread_name(connection: sqlite3.Connection) -> bool:
 
     """
     return any(
-        str(column[1]) == "name"
+        str(column[1]) == NAME_COLUMN
         for column in connection.execute("PRAGMA table_info(threads)")
     )

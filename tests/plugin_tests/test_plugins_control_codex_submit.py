@@ -28,6 +28,7 @@ from tests.plugin_tests import (
 )
 
 SUBMIT_TEXT_METHOD = "submit_text"
+WORKING_COMPOSER = f"\u2022 Working (3s \u2022 esc to interrupt)\n\n{fixture.ASK_CODEX_TO_DO_ANYTHING_TEXT}"
 
 
 def test_codex_active_send_uses_harness_window(tmp_path: Path) -> None:
@@ -49,7 +50,7 @@ def test_codex_active_send_uses_harness_window(tmp_path: Path) -> None:
         HarnessRuntimeConfig(fixture.CODEX_HARNESS, tmp_path / "configured-codex-home"),
     )
     assert plugin.controller is not None
-    terminal = FakeTerminal()
+    terminal = FakeTerminal(screen_text=WORKING_COMPOSER)
     outcome = support_values.controller_of(plugin).execute(
         request,
         support_controls.control_context(session, terminal.plugin(), lead_active=True),

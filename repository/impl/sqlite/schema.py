@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
-MAIN_SCHEMA_VERSION = 43
+MAIN_SCHEMA_VERSION = 44
 AUDIT_SCHEMA_VERSION = 1
 TOOL_COUNTS_REPAIR_VERSION = 15
 FIRST_REPEATED_REPAIR_VERSION = 21
@@ -996,6 +996,12 @@ _FEED_SUMMARY_INDEX_MIGRATION = (
         )
     ),
 )
+# Version 44 indexes the time of each session's feed rows. One query with
+# two MAX values cannot seek, so it read all feed rows of a session. The
+# engine read this on each pass, and a slow disk then stopped it.
+_FEED_ACTIVITY_INDEX_MIGRATION = (
+    "CREATE INDEX IF NOT EXISTS index_session_entries_activity ON session_entries(session_id, occurred_at)",
+)
 MAIN_MIGRATIONS = _repeat_repairs({
     34: _EXTENSION_SHUTDOWN_TABLES,
     37: _EXTENSION_JOB_TABLES,
@@ -1005,6 +1011,7 @@ MAIN_MIGRATIONS = _repeat_repairs({
     41: _EXTENSION_HEALTH_TABLES,
     42: _SESSION_ENTRY_FACT_ORDER_MIGRATION,
     43: _FEED_SUMMARY_INDEX_MIGRATION,
+    44: _FEED_ACTIVITY_INDEX_MIGRATION,
     5: (
         """
         UPDATE session_data_actors
@@ -1733,6 +1740,9 @@ CREATE INDEX IF NOT EXISTS index_session_entries_commit
 
 CREATE INDEX IF NOT EXISTS index_session_entries_order
     ON session_entries(session_id, commit_cursor, cursor, occurred_at);
+
+CREATE INDEX IF NOT EXISTS index_session_entries_activity
+    ON session_entries(session_id, occurred_at);
 
 CREATE INDEX IF NOT EXISTS index_session_entries_extension_owner
     ON session_entries(json_extract(payload, '$.owner')) WHERE entry_type='extension';

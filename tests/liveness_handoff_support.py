@@ -83,7 +83,7 @@ class Scans:
         ]
 
 
-def cli_session(session_id: str, process_id: int) -> Session:
+def cli_session(session_id: str, process_id: int, *, reports_terminal_detach: bool = False) -> Session:
     """Make a running session whose CLI is a live process in the window.
 
     Returns:
@@ -93,6 +93,7 @@ def cli_session(session_id: str, process_id: int) -> Session:
     plugin = SimpleNamespace(
         harness_info=SimpleNamespace(
             name=ids.HarnessName("claude_code"), cli_process_name=psutil.Process(process_id).name(),
+            reports_terminal_detach=reports_terminal_detach,
         ),
         sources=SimpleNamespace(for_session=lambda _session: ()),
     )

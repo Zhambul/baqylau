@@ -59,6 +59,18 @@ class GoalTranscriptRecord:
 
 
 @dataclass(frozen=True)
+class QueueReturnedTranscriptRecord:
+    """Represent the queued prompts that Claude Code gave back to the input.
+
+    Escape, or the up arrow to edit, takes all queued prompts out of the
+    queue (`popAll`). They are not delivered.
+    """
+
+    text: str
+    kind: TranscriptKind = TranscriptKind.QUEUE_RETURNED
+
+
+@dataclass(frozen=True)
 class BackgroundCommandCompletedTranscriptRecord:
     """Represent background command completed transcript record."""
 

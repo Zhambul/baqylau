@@ -159,7 +159,16 @@ class _FakeTerminalMetadata(_FakeTerminalState):
 
 
 class _FakeTerminalProcesses(_FakeTerminalMetadata):
-    """Provide the fake read of the processes below each window."""
+    """Provide the fake reads of the processes of each window."""
+
+    def window_open(self, window_id: values.WindowId) -> bool:
+        """Tell whether one fake window is on screen.
+
+        Returns:
+            True while the window is on screen.
+
+        """
+        return any(window.window_id == window_id for window in self.windows())
 
     def with_descendants(self, windows: tuple[values.WindowInfo, ...]) -> tuple[values.WindowInfo, ...]:
         """Count a process read; the fake windows already name every process.

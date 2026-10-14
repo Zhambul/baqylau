@@ -6,7 +6,12 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from _model_base import WireModel
-from _model_terminal_items import FileTreeBlockDocument, ListBlockDocument, TableBlockDocument
+from _model_terminal_items import (
+    FileTreeBlockDocument,
+    ListBlockDocument,
+    TableBlockDocument,
+    TerminalActionDocument,
+)
 from _model_terminal_text import DEFAULT_TONE, TextLineDocument, TextSpanDocument, Tone
 from pydantic import Field
 
@@ -50,6 +55,7 @@ type BlockDocument = Annotated[
 class TerminalViewDocument(WireModel):
     title: str
     blocks: tuple[BlockDocument, ...] = ()
+    actions: tuple[TerminalActionDocument, ...] = ()
 
 
 class TerminalViewReply(WireModel):

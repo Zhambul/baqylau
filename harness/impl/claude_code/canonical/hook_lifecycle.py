@@ -9,7 +9,7 @@ from domain import event_conversation, event_session, event_work, work_state
 from domain.outcomes import Outcome
 from harness.impl.claude_code.canonical import records
 from harness.impl.claude_code.canonical.messages import session_events
-from harness.impl.claude_code.canonical.support import event
+from harness.impl.claude_code.canonical.support import event, hook_delivery
 from harness.models.raw_event_builders import CanonicalEventDraft, session_run_finished_event
 
 if TYPE_CHECKING:
@@ -92,7 +92,7 @@ def lifecycle_hook_events(
 
     """
     hook_name = hook.hook_event_name or ""
-    native_identity = str(hook.hook_event_id or hook.uuid or raw_event.source_position)
+    native_identity = hook_delivery(raw_event, hook)
     if hook_name == "SessionStart":
         return session_events(raw_event, hook)
     if hook_name == "SessionEnd":
@@ -122,7 +122,7 @@ def session_end_events(
         hook.reason or None,
     )
     if raw_event.terminal_window_id is not None or raw_event.harness_process_id is not None:
-        return [session_run_finished_event(raw_event, session_finished)]
+        return [session_run_finished_event(raw_event, session_finished, native_run=_left_run(raw_event, hook))]
     return [
         event(
             raw_event,
@@ -134,6 +134,21 @@ def session_end_events(
             ),
         ),
     ]
+
+
+def _left_run(raw_event: RawEvent, hook: records.HookPayload) -> str | None:
+    """Name the run that a session end leaves when the CLI goes on.
+
+    After `/clear` or `/resume`, the same CLI process shows another session,
+    and it can show this session again later. Each of these ends is then its
+    own fact. An end that stops the CLI keeps the name of the process run, so
+    that it is the same fact as the process exit.
+
+    Returns:
+        The run name, or None for an end that stops the CLI.
+
+    """
+    return hook_delivery(raw_event, hook) if hook.reason in records.CliGoesOnReason else None
 
 
 def _stop_failure_events(

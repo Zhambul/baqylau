@@ -28,3 +28,12 @@ def test_query_route_rejects_an_undeclared_query() -> None:
         status, _ = http_test_controls.post(server, missing, query_body())
 
     assert status == BAD_REQUEST_STATUS
+
+
+def test_query_route_rejects_a_bad_query_id() -> None:
+    """A query id that can never be declared is a client error, not an internal error."""
+    bad = f"/api/extensions/{OWNER}/queries/-bad"
+    with query_server() as server:
+        status, _ = http_test_controls.post(server, bad, query_body())
+
+    assert status == BAD_REQUEST_STATUS

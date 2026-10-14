@@ -159,6 +159,19 @@ class TerminalMetadata(Protocol):
         """
         return self.windows()
 
+    def window_open(self, window_id: WindowId) -> bool:
+        """Tell whether one window is still open.
+
+        A caller that waits for a window to close calls this many times, so a
+        terminal that can answer with no full read overrides it. This default
+        reads all windows.
+
+        Returns:
+            True while the window is open.
+
+        """
+        return any(window.window_id == window_id for window in self.windows())
+
     def with_descendants(self, windows: tuple[WindowInfo, ...]) -> tuple[WindowInfo, ...]:
         """Return the windows, each also with the processes below its reported ones.
 

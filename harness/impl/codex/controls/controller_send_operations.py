@@ -6,6 +6,7 @@ import time as time
 
 from harness.impl.codex.canonical import source_catalog as source_catalog, title as title
 from harness.impl.codex.controls import (
+    composer_state as composer_state,
     controller_results as controller_results,
     controller_rollout as controller_rollout,
     controller_rollout_modes as controller_rollout_modes,

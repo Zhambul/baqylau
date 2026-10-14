@@ -16,7 +16,10 @@ from domain import (
 from engine.sessiondata import actor_end, contract, naming
 
 if TYPE_CHECKING:
-    from domain import event_base
+    from domain import event_base, ids
+
+CHILD = messaging.ActorRole.CHILD
+TEAMMATE = messaging.ActorRole.TEAMMATE
 
 
 class ActorWriter(contract.SessionDataWriter):
@@ -144,8 +147,32 @@ def _start_actor(
         parent_actor_id=event.parent_actor_id,
         started_at=event.happened_at,
     )
+    if existing is None:
+        return aggregate_state.with_actor(born)
     # An actor announced twice — two raw event streams both saying so —
-    # keeps everything already folded about it and only reopens.
-    return aggregate_state.with_actor(
-        born if existing is None else replace(existing, state=lifecycle.LifecycleState.RUNNING, finished_at=None),
-    )
+    # keeps everything already folded about it and only reopens. A source
+    # can know less: a hook sees a subagent before its sidecar tells that it
+    # is a teammate, or that another subagent started it. So a later start
+    # corrects a child role and a lead parent.
+    return aggregate_state.with_actor(replace(
+        existing,
+        role=_exact_role(existing.role, payload.role),
+        parent_actor_id=_exact_parent(aggregate_state, existing, event.parent_actor_id),
+        state=lifecycle.LifecycleState.RUNNING,
+        finished_at=None,
+    ))
+
+
+def _exact_role(known: messaging.ActorRole, announced: messaging.ActorRole) -> messaging.ActorRole:
+    return announced if (known, announced) == (CHILD, TEAMMATE) else known
+
+
+def _exact_parent(
+    aggregate_state: contract.AggregateState,
+    existing: actor_state.ActorFacts,
+    announced: ids.ActorId | None,
+) -> ids.ActorId | None:
+    parent = aggregate_state.actor(existing.parent_actor_id) if existing.parent_actor_id else None
+    if announced is None or parent is None or parent.role != messaging.ActorRole.LEAD:
+        return existing.parent_actor_id
+    return announced

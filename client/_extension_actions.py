@@ -33,6 +33,7 @@ class ActionBody(BaseModel):
     block_id: str
     item_id: str
     request_key: str
+    expected_state_revision: str | None
 
     def json_bytes(self) -> bytes:
         """Encode the request body.
@@ -44,8 +45,13 @@ class ActionBody(BaseModel):
         return self.model_dump_json().encode("utf-8")
 
 
-def send_action(target: ExtensionPaneTarget, focus: FocusItem, size: tuple[int, int]) -> str:
+def send_action(
+    target: ExtensionPaneTarget, focus: FocusItem, size: tuple[int, int], shown_revision: str | None,
+) -> str:
     """Send the focused item's action once; a slow command runs later, so the pane stays usable.
+
+    The action carries the state revision that the pane showed, so the
+    daemon refuses it when the state changed after the paint.
 
     Returns:
         The status line for the pane.
@@ -56,6 +62,7 @@ def send_action(target: ExtensionPaneTarget, focus: FocusItem, size: tuple[int, 
         extension_id=target.extension_id, view_id=target.view_id, action_id=focus.action_id or "",
         scope=target.scope, columns=columns, rows=rows,
         block_id=focus.block_id, item_id=focus.item_id, request_key=uuid4().hex,
+        expected_state_revision=shown_revision,
     )
     status = _post(target, body)
     if status is None:

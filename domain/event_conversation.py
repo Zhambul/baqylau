@@ -53,6 +53,16 @@ class MessageQueued(EventPayload):
 
 
 @dataclass(frozen=True)
+class MessagesUnqueued(EventPayload):
+    """Record that a harness gave its queued messages back, with no delivery.
+
+    The content is the text that went back to the input.
+    """
+
+    content: Content
+
+
+@dataclass(frozen=True)
 class ReasoningCreated(EventPayload):
     """Record one visible agent reasoning block."""
 

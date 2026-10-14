@@ -69,13 +69,14 @@ def _already_live(terminal_plugin: TerminalPlugin, launch_request: dependencies.
     if session_id is None:
         return False
     windows = terminal_plugin.metadata.windows()
-    # The session tag comes after the hook, the engine and the pane. So a
-    # window whose process resumes the session also counts.
-    resumed = dependencies.CodexResumeLocator().locate(windows)
-    return any(
-        window.tags.get(dependencies.SESSION_WINDOW_TAG) == str(session_id)
-        for window in windows
-    ) or any(located.session_id == session_id for located in resumed)
+    if str(session_id) in {dependencies.contract.terminal_window_session(window) for window in windows}:
+        return True
+    # The session tag comes after the hook, the engine and the pane, so the
+    # process of an untagged window that resumes the session also counts. The
+    # command line of a tagged window can name an old session, because `/new`
+    # keeps the process.
+    untagged = tuple(window for window in windows if not dependencies.contract.terminal_window_session(window))
+    return session_id in {located.session_id for located in dependencies.CodexResumeLocator().locate(untagged)}
 
 
 def _session_started(terminal_plugin: TerminalPlugin, window_id: dependencies.ids.WindowId) -> bool:

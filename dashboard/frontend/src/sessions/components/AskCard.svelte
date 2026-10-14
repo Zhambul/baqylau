@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
 
   import { answerQuestion } from '../../api/controls';
   import { saveDialogDraft } from '../../api/session-preferences';
@@ -20,6 +20,10 @@
 
   let answers = $state<Answer[]>([]);
   let seededAttention = $state('');
+  // The card can show before the application read gives the saved draft.
+  // Until the person changes an answer, the draft replaces the empty seed.
+  let seededFromApplication = false;
+  let edited = false;
   let pending = $state(false);
   let failure = $state<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -36,20 +40,40 @@
 
   $effect(() => {
     const attentionId = entry.body.attentionId;
-    if (seededAttention === attentionId) return;
-    const saved = view.application?.dialog.draft;
-    answers = entry.body.questions.map((_, index) => {
+    const application = view.application;
+    untrack(() => {
+      const newQuestion = seededAttention !== attentionId;
       if (
-        saved?.attentionId === attentionId &&
-        saved.answers.length === entry.body.questions.length
-      ) {
-        const answer = saved.answers[index];
-        if (answer !== undefined)
-          return { selected: [...answer.selected], other: answer.other };
+        !newQuestion &&
+        (seededFromApplication || application === null || edited)
+      )
+        return;
+      if (newQuestion) {
+        // The parent can give the next open question to this card after an
+        // answer, so the state of the answered question must not stay.
+        pending = false;
+        failure = null;
+        edited = false;
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
       }
-      return { selected: [], other: '' };
+      const saved = application?.dialog.draft;
+      answers = entry.body.questions.map((_, index) => {
+        if (
+          saved?.attentionId === attentionId &&
+          saved.answers.length === entry.body.questions.length
+        ) {
+          const answer = saved.answers[index];
+          if (answer !== undefined)
+            return { selected: [...answer.selected], other: answer.other };
+        }
+        return { selected: [], other: '' };
+      });
+      seededAttention = attentionId;
+      seededFromApplication = application !== null;
     });
-    seededAttention = attentionId;
   });
 
   onDestroy(() => {
@@ -73,6 +97,7 @@
   }
 
   function scheduleSave(): void {
+    edited = true;
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
@@ -109,6 +134,7 @@
 
   async function submit(discuss: boolean): Promise<void> {
     if (pending || !canAnswer || (!discuss && !complete)) return;
+    const attentionId = entry.body.attentionId;
     pending = true;
     failure = null;
     if (timer !== null) {
@@ -127,16 +153,27 @@
         null,
       );
       if (result.status !== 'acknowledged') {
-        view.dropPendingAction('answer', entry.body.attentionId, result.status);
-        failure = result.reason ?? 'the session did not confirm the answer';
-        pending = false;
+        view.dropPendingAction('answer', attentionId, result.status);
+        showFailure(
+          attentionId,
+          result.reason ?? 'the session did not confirm the answer',
+        );
       }
     } catch (error) {
-      view.dropPendingAction('answer', entry.body.attentionId, 'answer-failed');
+      view.dropPendingAction('answer', attentionId, 'answer-failed');
       reportClientFailure(view.sessionId, 'answer', error);
-      failure = error instanceof Error ? error.message : String(error);
-      pending = false;
+      showFailure(
+        attentionId,
+        error instanceof Error ? error.message : String(error),
+      );
     }
+  }
+
+  // A late result of an answer must not show on the next question.
+  function showFailure(attentionId: string, reason: string): void {
+    if (seededAttention !== attentionId) return;
+    failure = reason;
+    pending = false;
   }
 </script>
 

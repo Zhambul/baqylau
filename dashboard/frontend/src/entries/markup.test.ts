@@ -143,4 +143,13 @@ describe('trusted entry markup', () => {
       '<ul><li>one</li><li>two</li></ul><p>After the list.</p>',
     );
   });
+
+  it('starts a table directly after a line of text', () => {
+    expect(
+      markdownHtml('Checks:\n| Question | Result |\n|---|---|\n| Skills | 13 |')
+        .value,
+    ).toBe(
+      '<p>Checks:</p><table><thead><tr><th>Question</th><th>Result</th></tr></thead><tbody><tr><td>Skills</td><td>13</td></tr></tbody></table>',
+    );
+  });
 });

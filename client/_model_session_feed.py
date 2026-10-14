@@ -70,8 +70,8 @@ class _SessionModelFeed(_SessionModelState):
                 self._entries.pop(key[len(_ENTRY_PREFIX) :])
         self._order = self._order[forgotten:]
 
-    def elapsed_since_frame(self) -> float:
-        return max(0, time.monotonic() - self._framed_at)
+    def elapsed_since_lead(self) -> float:
+        return max(0, time.monotonic() - self._lead_at)
 
     def running_shell(self, shell_id: str) -> bool:
         return any(shell_id in actor.background.running_shell_ids for actor in self.actors.values())

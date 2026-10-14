@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from domain import event_actor, event_telemetry
 from domain.messaging import ActorRole
 from harness.impl.claude_code.canonical import hook_lifecycle, records
-from harness.impl.claude_code.canonical.support import event
+from harness.impl.claude_code.canonical.support import event, hook_delivery
 from harness.impl.claude_code.canonical.tasks import task_hook_event
 from harness.models.raw_event_builders import CanonicalEventDraft
 
@@ -32,7 +32,7 @@ def actor_hook_events(
     hook_name = hook.hook_event_name or ""
     # One hook delivery is one run of a subagent. A teammate or a resumed
     # agent runs again with the same hook bytes, so each run needs its own name.
-    native_identity = str(hook.hook_event_id or hook.uuid or raw_event.source_position)
+    native_identity = hook_delivery(raw_event, hook)
     if hook_name == "SubagentStart":
         return _subagent_start_events(raw_event, hook, native_identity)
     if hook_name == "SubagentStop":

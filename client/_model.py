@@ -11,4 +11,5 @@ from _model_entry import (
     StreamFrameDocument as StreamFrameDocument,
 )
 from _model_session import SessionModel as SessionModel
+from _model_session_state import lacks_shell_start as lacks_shell_start
 from _model_shell import ShellFold as ShellFold

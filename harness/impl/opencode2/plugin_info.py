@@ -23,6 +23,9 @@ HARNESS_INFO = HarnessInfo(
     # The native compaction end record carries the kept context as text, so a
     # person can read what the session kept rather than only that it happened.
     supports_readable_compaction_context=True,
+    # The native plugin ends the run of a session when its terminal shows
+    # another tab and the session has no running turn.
+    reports_terminal_detach=True,
     rewind_modes=(
         RewindModeOption("both", "Restore conversation and files"),
         RewindModeOption("conversation", "Restore conversation"),

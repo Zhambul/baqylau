@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 from inference import default as inference_default, options as inference_options, runner
@@ -11,6 +12,8 @@ from terminal.models import tab_results, tabs, values, viewport
 from tests.fake_terminal import FakeTerminal, window
 
 if TYPE_CHECKING:
+    import pytest
+
     from audit.documents import AuditContent
     from audit.recorder import AuditRecorder
     from harness.models.usage import UsageRow
@@ -18,6 +21,31 @@ if TYPE_CHECKING:
 
 # The runner starts `/bin/sh -c <script> <output path> <provider command>`.
 OUTPUT_PATH_POSITION = 3
+
+
+class FakeClock:
+    """Count the time that the model runner waits, with no real sleep."""
+
+    def __init__(self) -> None:
+        """Start at zero."""
+        self.now: float = 0
+
+    def monotonic(self) -> float:
+        """Read the fake time.
+
+        Returns:
+            The seconds since the start.
+
+        """
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        """Move the fake time."""
+        self.now += seconds
+
+    def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Make the model runner use this clock."""
+        monkeypatch.setattr(runner, "time", SimpleNamespace(monotonic=self.monotonic, sleep=self.sleep))
 
 
 class Usage:

@@ -68,6 +68,10 @@ TEXT_ENCODING = "utf-8"
 PYTHON_FILE_PATTERN = "*.py"
 
 
+# The path parameter of the session routes, as the routes name it.
+SESSION_ROUTE_PARAMETER = "{session_id}"
+
+
 OUR_PACKAGES = (
     "api",
     "app",
@@ -218,14 +222,15 @@ def test_the_http_module_matches_the_daemon() -> None:
         http_module.TELEMETRY_PATH % "{harness}",
         *http_module.PANE_COMMAND_PATHS.values(),
     } <= served
-    # The pane's three reads. Split on "?" because the constants carry their
+    # The pane's reads. Split on "?" because the constants carry their
     # query template and a route does not.
     assert all(
         (template % arguments).split("?")[0] in served
         for template, arguments in (
-            (http_module.SESSION_DATA_PATH, ("{session_id}",)),
-            (http_module.SESSION_ENTRIES_PATH, ("{session_id}", 0)),
-            (http_module.SESSION_STREAM_PATH, ("{session_id}", 0, 0)),
+            (http_module.SESSION_DATA_PATH, (SESSION_ROUTE_PARAMETER,)),
+            (http_module.SESSION_ENTRIES_PATH, (SESSION_ROUTE_PARAMETER, 0)),
+            (http_module.SESSION_OLDER_ENTRIES_PATH, (SESSION_ROUTE_PARAMETER, 0, 0)),
+            (http_module.SESSION_STREAM_PATH, (SESSION_ROUTE_PARAMETER, 0, 0)),
         )
     )
 

@@ -29,8 +29,9 @@ def run_terminal_action(
 ) -> job_models.ExtensionJobResponse:
     """Present the view again at the same focus and size, then accept the command of the chosen action.
 
-    The client sends only the action ID; the command, its arguments, and its
-    expected state revision come from the view that the host presents.
+    The client sends the action ID and the state revision that it showed. The
+    command and its arguments come from the view that the host presents, and
+    a view whose state changed refuses the action.
 
     Returns:
         The accepted job before its final state.
@@ -50,10 +51,7 @@ def _accept(
     dispatch: command_service.CommandDispatch, snapshots: Snapshots,
     selection: terminal_presentation.ViewSelection, request: terminal_models.ExtensionActionRequest,
 ) -> ExtensionJob:
-    try:
-        action = terminal_actions.presented_action(dispatch.packages, snapshots, selection, request.action_id)
-    except terminal_views.TerminalViewNotFoundError as error:
-        raise HTTPException(HTTPStatus.NOT_FOUND, str(error)) from error
+    action = _presented_action(dispatch, snapshots, selection, request)
     command = command_models.ExtensionCommandRequest(
         scope=request.scope, request_key=request.request_key, arguments=action.arguments.json_text,
         expected_state_revision=action.expected_state_revision,
@@ -66,6 +64,20 @@ def _accept(
         raise HTTPException(HTTPStatus.NOT_FOUND, str(error)) from error
     except ExtensionContractError as error:
         raise HTTPException(HTTPStatus.BAD_REQUEST, str(error)) from error
+
+
+def _presented_action(
+    dispatch: command_service.CommandDispatch, snapshots: Snapshots,
+    selection: terminal_presentation.ViewSelection, request: terminal_models.ExtensionActionRequest,
+) -> terminal_view_models.TerminalAction:
+    try:
+        return terminal_actions.presented_action(
+            dispatch.packages, snapshots, selection, request.action_id, request.expected_state_revision,
+        )
+    except terminal_views.TerminalViewNotFoundError as error:
+        raise HTTPException(HTTPStatus.NOT_FOUND, str(error)) from error
+    except terminal_actions.TerminalActionChangedError as error:
+        raise HTTPException(HTTPStatus.CONFLICT, str(error)) from error
 
 
 def _view_selection(request: terminal_models.ExtensionActionRequest) -> terminal_presentation.ViewSelection:

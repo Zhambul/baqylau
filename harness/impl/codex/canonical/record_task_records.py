@@ -15,6 +15,8 @@ class TaskStartedRecord:
     at: str | int | float | None
     turn: str
     ts: str | None = None
+    # The collaboration mode of the turn, for example "default" or "plan".
+    mode: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

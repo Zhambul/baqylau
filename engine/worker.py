@@ -43,12 +43,13 @@ class EngineWorker:
 
         self.extension_services = extensions or extension_services.EngineExtensionServices()
         self._batch = work_batch.EngineWorkBatch(work_queue, interpreter.failures)
+        self._raw_share = work_batch.RawShare()
         self.extensions = extensions_boundary.EngineExtensionBoundary(
             self.extension_services.runtime, work_queue,
             partial(interpreter.failures.record, "extension lifecycle", FailureContext()),
         )
         changed = partial(work_queue.put, WorkKind.SOURCES)
-        self.inputs = InputEvents(changed, profiles)
+        self.inputs = InputEvents(changed, profiles, partial(work_queue.put, WorkKind.PROCESSES))
         interpreter.puller.watch_files = self.inputs.watch_files
         interpreter.puller.retry = partial(work_queue.schedule, WorkKind.SOURCES, 1.0, key="source retry")
 
@@ -72,17 +73,22 @@ class EngineWorker:
         pending = work_batch.ready_stages(self.extensions.prepare(pending))
         if not pending:
             return
-        try:
-            with self.extension_services.capture_batch() as sources:
-                stage = partial(self._stage, stop_event=stop_event, sources=sources)
-                self._batch.run(pending, stop_event.is_set, stage)
-        except Exception:  # noqa: BLE001 -- Retain work after a failed runtime capture.
-            self._batch.retry(pending, "engine batch")
+        with self._raw_share.measure_pass():
+            try:
+                with self.extension_services.capture_batch() as sources:
+                    stage = partial(self._stage, stop_event=stop_event, sources=sources)
+                    self._batch.run(pending, stop_event.is_set, stage)
+            except Exception:  # noqa: BLE001 -- Retain work after a failed runtime capture.
+                self._batch.retry(pending, "engine batch")
 
     def _stage(
         self, work_kind: WorkKind, stop_event: Event, sources: ExtensionProcessingBatch | None,
     ) -> None:
-        if work_kind is WorkKind.EXTENSIONS:
+        if work_kind is WorkKind.PROCESSES:
+            # A file notice uses the windows of the last second. An exit
+            # changes them, so the source read samples them again.
+            self.interpreter.terminal_snapshots.invalidate()
+        if work_kind in {WorkKind.EXTENSIONS, WorkKind.PROCESSES}:
             return
         if work_kind is WorkKind.SOURCES:
             self._subscriptions()
@@ -97,7 +103,11 @@ class EngineWorker:
             _react(self, stop_event, sources)
             return
         if sources is not None:
-            mixed_processing.read_mixed(sources, self.interpreter.translation, self.work_queue, stop_event.is_set)
+            with self._raw_share.measure_raw():
+                mixed_processing.read_mixed(
+                    sources, self.interpreter.translation, self.work_queue, stop_event.is_set,
+                    self._raw_share.budget(mixed_processing.MIXED_SECONDS),
+                )
             return
         while not stop_event.is_set():
             if not self.interpreter.translation.translate():

@@ -12,15 +12,23 @@ from collections.abc import Callable
 from pathlib import Path
 from threading import Event, Thread
 
-from core.process_subscriptions import ProcessSubscriptions
+from core.process_subscriptions import NativeQueue, ProcessSubscriptions
 
 
 class KernelEvents:
     """Use kqueue on macOS and process descriptors on Linux."""
 
-    def __init__(self, changed: Callable[[], None]) -> None:
-        """Set up the blocking wait and its stop signal."""
+    def __init__(
+        self,
+        changed: Callable[[], None],
+        exited: Callable[[], None] | None = None,
+    ) -> None:
+        """Set up the blocking wait and its stop signal.
+
+        A process exit calls `exited`, or `changed` when there is no `exited`.
+        """
         self._changed = changed
+        self._exited = exited or changed
         reader, writer = socket.socketpair()
         self._reader = reader
         self._writer = writer
@@ -31,7 +39,7 @@ class KernelEvents:
             self._selector.register(self._queue, selectors.EVENT_READ)
         else:
             self._queue = None
-        self._processes = ProcessSubscriptions(self._selector, self._queue, changed)
+        self._processes = ProcessSubscriptions(self._selector, self._queue, self._exited)
         self._files: dict[Path, tuple[int, int]] = {}
         self._stopping = Event()
         self._thread = Thread(target=self._run, name="baqylau-process-events", daemon=True)
@@ -78,15 +86,11 @@ class KernelEvents:
             for key, _mask in self._selector.select():
                 if key.fileobj is self._reader:
                     return
-                if sys.platform == "linux":
-                    self._selector.unregister(key.fileobj)
+                capacity = len(self._processes.process_ids) + len(self._files)
+                if _process_exited(self._selector, self._queue, key, capacity):
+                    self._exited()
                 else:
-                    self._queue.control(
-                        None,
-                        max(1, len(self._processes.process_ids) + len(self._files)),
-                        0,
-                    )
-                self._changed()
+                    self._changed()
 
     def _watch_file(self, path: Path) -> bool:
         if sys.platform != "darwin":
@@ -111,6 +115,26 @@ class KernelEvents:
             raise
         self._files[path] = (descriptor, os.fstat(descriptor).st_ino)
         return True
+
+
+def _process_exited(
+    selector: selectors.BaseSelector,
+    queue: NativeQueue | None,
+    key: selectors.SelectorKey,
+    capacity: int,
+) -> bool:
+    """Read one kernel notice, and tell a process exit from a file write.
+
+    Returns:
+        True for a process exit.
+
+    """
+    if queue is None:
+        # On Linux the selector holds only process descriptors.
+        selector.unregister(key.fileobj)
+        return True
+    events = queue.control(None, max(1, capacity), 0)
+    return any(event.filter == select.KQ_FILTER_PROC for event in events)
 
 
 def _watchable_inode(path: Path) -> int | None:
