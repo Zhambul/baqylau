@@ -62,6 +62,9 @@ class QueuedCommandAttachment(BaseModel):
     # Claude Code 2.1.294 names the run of a queued task notification, as
     # its `origin.runId` does. Nothing here reads it.
     run_id: Annotated[ClaudeCodeRunId | None, Field(alias="runId")] = None
+    # Claude Code 2.1.296 names the system reminder that shows a queued
+    # command, for example a peer message. Nothing here reads it.
+    reminder_id: Annotated[str | None, Field(alias="reminderId")] = None
     timestamp: str | None = None
 
 

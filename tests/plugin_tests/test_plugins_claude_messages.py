@@ -57,6 +57,7 @@ def test_claude_assistant_preserves_reasoning() -> None:
                         {fixture.TYPE_FIELD: THINKING, THINKING: "Inspect the failure"},
                         {fixture.TYPE_FIELD: fixture.TEXT_FIELD, fixture.TEXT_FIELD: "I found it"},
                     ],
+                    fixture.STOP_REASON_FIELD: "end_turn",
                     "usage": {
                         fixture.INPUT_TOKENS_ID: 10,
                         fixture.OUTPUT_TOKENS_ID: 3,
@@ -78,7 +79,7 @@ def test_claude_assistant_preserves_reasoning() -> None:
     reasoning = payloads(translation, ReasoningCreated)[0].payload
     model = payloads(translation, ModelChanged)[0].payload
     context = payloads(translation, ContextReported)[0].payload
-    usage = payloads(translation, UsageReported)[0].payload
+    usage = [fact.payload for fact in payloads(translation, UsageReported)]
     _assert_assistant_reasoning_and_model(reasoning, model)
     _assert_assistant_context_and_usage(context, model, usage)
 
@@ -117,20 +118,20 @@ def _assert_assistant_reasoning_and_model(
 def _assert_assistant_context_and_usage(
     context: ContextReported,
     model: ModelChanged,
-    usage: UsageReported,
+    usage: list[UsageReported],
 ) -> None:
-    """Verify the assistant context and usage facts."""
+    """Verify the assistant context and the usage facts of the reply."""
     assert context.used_tokens == fixture.CONTEXT_INPUT_TOKENS
     assert context.window_tokens == fixture.LARGE_CONTEXT_WINDOW_TOKENS
     assert context.model == model.current
-    assert usage.tokens == TokenUsage(
+    assert sum((report.tokens for report in usage), TokenUsage()) == TokenUsage(
         input_tokens=10,
         output_tokens=3,
         cache_read_tokens=7,
         cache_write_tokens=4,
         one_hour_cache_write_tokens=2,
     )
-    assert usage.cost_in_usd is None
+    assert all(report.cost_in_usd is None for report in usage)
 
 
 def test_claude_marks_where_model_stopped() -> None:

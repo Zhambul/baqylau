@@ -26,6 +26,8 @@ class TaskCompleteRecord:
     turn: str
     last: str
     ts: str | None = None
+    # The text of the error that ended the turn, or None when no error ended it.
+    error: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

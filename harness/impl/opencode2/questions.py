@@ -5,6 +5,7 @@ from domain import attention, event_work, ids
 from domain.event_base import EventPayload
 from harness.impl.opencode2.question_records import NativeQuestion
 from harness.impl.opencode2.records import NativeRecord
+from harness.impl.opencode2.tool_records import QUESTION_TOOL
 
 
 def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
@@ -19,7 +20,7 @@ def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
 
     """
     tool = native_record.tool
-    if tool is None or tool.name != "question":
+    if tool is None or tool.name != QUESTION_TOOL:
         return ()
     identity = str(native_record.event.details.id)
     if native_record.event.type == "session.tool.success":

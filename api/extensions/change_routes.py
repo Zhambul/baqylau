@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 
+from api.common.models.fields import SQLITE_INTEGER_LIMIT
 from api.extensions.change_frames import change_frames
 from api.extensions.change_models import ExtensionChangeQuery
 from api.extensions.change_stream import ChangeStream
@@ -21,7 +22,7 @@ def change_query(
     scope: Annotated[str, Query(min_length=1)],
     history_revision: Annotated[str, Query()] = "default",
     projection_generation: Annotated[str, Query()] = "default",
-    cursor: Annotated[int, Query(ge=0)] = 0,
+    cursor: Annotated[int, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = 0,
 ) -> ExtensionChangeQuery:
     """Collect the checked change stream query parameters.
 

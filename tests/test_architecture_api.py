@@ -166,9 +166,9 @@ def test_owned_packages_never_use_raw() -> None:
         "engine/react/loop_materialization.py": {ACTORS_REGISTRY, "known", "states"},
         "engine/react/loop_runtime.py": {"states"},
         "engine/sessiondata/actor_batch.py": {ACTORS_REGISTRY, "current"},
+        "engine/sessiondata/actor_end.py": {"finished_actors"},
         "engine/sessiondata/actor_identity.py": {"finished_actors"},
         "engine/sessiondata/actor_statistics_support.py": {"FILE_TOOLS", "counts"},
-        "engine/sessiondata/actor_status_work.py": {"idle_actors"},
         "engine/sessiondata/contract.py": {ACTORS_REGISTRY, "merged"},
         "engine/sessiondata/naming.py": {"EMPTY_DISPLAY_BY_HARNESS"},
         "engine/sessiondata/session_tasks.py": {"known"},
@@ -261,6 +261,8 @@ def test_owned_packages_never_use_raw() -> None:
         "harness/runtime.py": {"by_harness"},
         "harness/services/open_session_work.py": {"assignments", "shells", "turns"},
         "harness/services/terminal_gate.py": {"_locks"},
+        # The window and title of each session tab that the renamer changed.
+        "naming/renamer.py": {"_applied"},
         "notify/channels/webpush_delivery.py": {"request_headers"},
         "notify/notifier_models.py": {"NOTIFICATION_KINDS"},
         "notify/notifier_processing.py": {

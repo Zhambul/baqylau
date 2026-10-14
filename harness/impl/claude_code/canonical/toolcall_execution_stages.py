@@ -160,7 +160,10 @@ class _ToolCallBackgroundTasks(_ToolCallMonitors):
         monitor_shell = self.monitor_shell(raw_event, task_id)
         if monitor_shell is not None:
             return monitor_shell
-        call_id = runtime_dependencies.transcript.background_call(transcript_path, task_id)
+        # A restarted daemon did not see the launch or the arm.
+        call_id = runtime_dependencies.transcript.background_call(
+            transcript_path, task_id,
+        ) or runtime_dependencies.transcript.monitor_call(transcript_path, task_id)
         return None if call_id is None else runtime_dependencies.ids.shell_id_from_claude_code_call(call_id)
 
 

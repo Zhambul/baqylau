@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from audit.harness_documents import HarnessStartupAudit
-from domain.ids import HarnessName, SessionId, WindowId
+from domain.ids import HarnessName, WindowId
 from harness.models.launch import LaunchResult, LaunchStatus
 from terminal.models.input import KeySendRequest
 from terminal.models.values import SESSION_WINDOW_TAG, WindowId as TerminalWindowId
@@ -19,6 +19,10 @@ if TYPE_CHECKING:
 POLL_SECONDS = 0.25
 STARTUP_TIMEOUT_SECONDS = 30.0
 SCREEN_LIMIT = 4_000
+# The launcher always starts Claude Code with --dangerously-skip-permissions,
+# so the footer of its main screen shows this mode. A startup screen comes
+# before the main screen and has no footer.
+MAIN_SCREEN_MARKER = "bypass permissions on"
 
 
 @dataclass
@@ -63,18 +67,6 @@ def _session_started(terminal_plugin: "TerminalPlugin", window_id: WindowId) -> 
         if str(window.window_id) == str(window_id):
             return bool(window.tags.get(SESSION_WINDOW_TAG))
     return False
-
-
-def session_is_live(terminal_plugin: "TerminalPlugin", session_id: SessionId) -> bool:
-    """Return true if a terminal window has the session tag.
-
-    Returns:
-        True if the session has a live terminal window.
-
-    """
-    session_tag = str(session_id)
-    window_session_tags = (window.tags.get(SESSION_WINDOW_TAG) for window in terminal_plugin.metadata.windows())
-    return session_tag in window_session_tags
 
 
 def record_startup_state(
@@ -143,6 +135,15 @@ class ClaudeStartupMonitor:
         if not read.succeeded or not read.text:
             return None
         startup_state.last_screen = read.text
+        if MAIN_SCREEN_MARKER in read.text:
+            # Claude Code runs. The prompt on the main screen can contain the
+            # text of a startup screen, so those checks come after this one.
+            record_startup_state(
+                self.audit,
+                window_id,
+                StartupAuditRecord("ready", "Claude Code accepted the launch", "main"),
+            )
+            return LaunchResult(LaunchStatus.STARTED, window_id=window_id)
         if "Managed settings require approval" in read.text and "Yes, I trust these settings" in read.text:
             return self._approve_screen(window_id, startup_state, read.text, MANAGED_SETTINGS_APPROVAL)
         return self._read_startup_blocker(window_id, startup_state, read.text)

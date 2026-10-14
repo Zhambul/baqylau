@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,7 @@ from inference import (
     contract as inference_contract,
     errors as inference_errors,
 )
+from inference.capacity import remaining_capacity
 from tests.harness_names import CLAUDE_CODE_HARNESS, CODEX_HARNESS
 from tests.inference_support import Audit, InferenceTerminal, Usage, factory
 
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
 
 TEST_SESSION_ID = "session-one"
 MODEL_PROMPT = "name this"
+ACCOUNT_USED_PERCENT = Decimal(10)
+FULL_PERCENT = Decimal(100)
 
 
 def usage_row(harness: HarnessName, used_percent: Decimal) -> UsageRow:
@@ -83,3 +87,23 @@ def test_exhausted_known_quotas_do_not_open_any() -> None:
         )
     assert not terminal.opened_tabs
     assert len(audit.errors) == 1
+
+
+def test_large_model_window_keeps_small_model() -> None:
+    """Keep Claude for the small model when only a window of a large model is full.
+
+    Claude reports a weekly window for each large model, for example
+    `seven_day_sonnet`. That window does not limit the small model.
+    """
+    row = usage_row(CLAUDE_CODE_HARNESS, ACCOUNT_USED_PERCENT)
+    sonnet_week = UsageWindow(
+        key="seven_day_sonnet",
+        label="7d sonnet",
+        used_percent=FULL_PERCENT,
+        resets_at=None,
+        duration_minutes=None,
+        scope=UsageWindowScope.MODEL,
+        model_name="sonnet",
+    )
+    rows = (replace(row, windows=(*row.windows, sonnet_week)),)
+    assert remaining_capacity(CLAUDE_CODE_HARNESS, rows) == FULL_PERCENT - ACCOUNT_USED_PERCENT

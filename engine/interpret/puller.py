@@ -78,9 +78,10 @@ class RawEventPuller:
         terminal_windows: TerminalWindows,
     ) -> list[SessionSourceBatch]:
         batches: list[SessionSourceBatch] = []
-        for session in self.dependencies.repositories.sessions.watchable():
+        running = self.dependencies.repositories.sessions.watchable()
+        for session in running:
             try:
-                sources = self._sources_for_session(session, terminal_windows)
+                sources = self._sources_for_session(session, terminal_windows, running)
             except Exception:  # noqa: BLE001 - Record a plugin failure and continue with other sessions.
                 self.retry()
                 self.audit_failure(
@@ -95,12 +96,13 @@ class RawEventPuller:
         self,
         session: Session,
         terminal_windows: TerminalWindows,
+        running: tuple[Session, ...],
     ) -> tuple[HarnessRawEventSource, ...]:
         if session.plugin is None:
             message = f"session has no attached harness plugin: {session.session_id}"
             raise ValueError(message)
         return (
-            self._liveness_source(session, terminal_windows),
+            self._liveness_source(session, terminal_windows, running),
             *session.plugin.sources.for_session(session),
             *output_source.sources_for_session(
                 self.dependencies.repositories.shell_output,
@@ -113,9 +115,12 @@ class RawEventPuller:
         self,
         session: Session,
         terminal_windows: TerminalWindows,
+        running: tuple[Session, ...],
     ) -> HarnessRawEventSource:
         if session.harness_process_id is not None:
-            return liveness.SessionLivenessSource(session, self.process_probe, terminal_windows)
+            return liveness.SessionLivenessSource(
+                session, self.process_probe, terminal_windows, running_sessions=running,
+            )
         if self.dependencies.runtime.terminal is not None:
             return liveness.SessionWindowLivenessSource(session, terminal_windows)
         message = f"session has no liveness source: {session.session_id}"

@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain.ids import RawEventId
+from engine import history_pages
 from repository.contract.history_reprocessing import ReprocessingState
 from repository.impl.sqlite import interpretations
 from tests import storage_reads
@@ -13,6 +14,8 @@ from tests.extension_host import history_reprocessing_fixture as fixture
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 PROMPT_INPUT = RawEventId("prompt")
 
@@ -29,6 +32,23 @@ def test_replay_builds_an_equal_candidate(tmp_path: Path) -> None:
     assert comparison is not None
     assert comparison.candidate_facts == comparison.live_facts == len(live)
     assert comparison.equal_entries == comparison.live_entries
+
+
+def test_replay_page_ends_at_its_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A slow page gives the engine back after its time, and the candidate is still complete.
+
+    One replayed input can take seconds in a large database, and the live work
+    of the engine waits for the page.
+    """
+    monkeypatch.setattr(history_pages, "REPLAY_SECONDS", 0)
+    case = fixture.a_case(tmp_path)
+    candidate = case.histories.create(case.session_id)
+    replay = case.replay()
+
+    assert replay.build_pending() == 1
+    comparison = fixture.build(case, candidate.history_revision).comparison
+    assert comparison is not None
+    assert comparison.candidate_facts == comparison.live_facts
 
 
 def test_replay_runs_no_reaction(tmp_path: Path) -> None:

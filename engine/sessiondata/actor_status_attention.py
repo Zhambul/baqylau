@@ -50,15 +50,14 @@ def _attention_status(
             ),
         )
     if isinstance(payload, (event_work.QuestionAnswered, event_work.PlanResolved)):
-        return aggregate_state.with_actor(
-            replace(
-                actor,
-                status=actor_state.ActorStatus.WORKING,
-                pending_attention_internal=tuple(
-                    pending for pending in actor.pending_attention_internal if pending != payload.attention_id
-                ),
+        # Another dialog can still wait for its answer.
+        answered = replace(
+            actor,
+            pending_attention_internal=tuple(
+                pending for pending in actor.pending_attention_internal if pending != payload.attention_id
             ),
         )
+        return aggregate_state.with_actor(replace(answered, status=_status_after_work_settled(answered)))
     return None
 
 
@@ -79,7 +78,9 @@ def _start_assignment(
     actor: actor_state.ActorFacts,
     payload: event_actor.ActorAssignmentStarted,
 ) -> contract.AggregateState:
-    owner = actor if event.parent_actor_id is None else aggregate_state.actor(event.parent_actor_id)
+    # The actor that gave the work holds the assignment.
+    parent_id = event.parent_actor_id
+    owner = actor if payload.by_assigner or parent_id is None else aggregate_state.actor(parent_id)
     if owner is None:
         return aggregate_state
     return aggregate_state.with_actor(

@@ -1,0 +1,6 @@
+{"file": "lead", "record": {"type": "user", "uuid": "u4", "promptId": "prompt-two", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Stop the watch."}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "u5", "message": {"id": "m3", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "call-stop", "name": "TaskStop", "input": {"task_id": "bmonitor"}}], "stop_reason": "tool_use"}}}
+{"file": "lead", "record": {"type": "user", "uuid": "u6", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call-stop", "content": "Successfully stopped task: bmonitor"}]}, "toolUseResult": {"message": "Successfully stopped task: bmonitor", "task_id": "bmonitor", "task_type": "local_bash"}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "u7", "message": {"id": "m4", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "Stopped."}], "stop_reason": "end_turn"}}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "TaskStop", "tool_use_id": "call-stop", "tool_input": {"task_id": "bmonitor"}, "prompt_id": "prompt-two", "tool_response": {"message": "Successfully stopped task: bmonitor", "task_id": "bmonitor", "task_type": "local_bash"}}}
+{"hook": {"hook_event_name": "Stop", "prompt_id": "prompt-two"}}

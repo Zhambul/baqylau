@@ -2,6 +2,7 @@
 """Keep nested execution state and feed origins intact during display changes."""
 
 import pytest
+from baqylau_extension_api.core.usage import TokenUsage
 from baqylau_extension_api.errors import ExtensionContractError
 from baqylau_extension_api.models.projection_changes import ProjectionChange
 from baqylau_extension_api.models.transforms import Replace
@@ -20,6 +21,7 @@ OTHER_ID = "another"
     {"context": ACTOR.context.model_copy(update={"compacting": not ACTOR.context.compacting})},
     {"statistics": ACTOR.statistics.model_copy(update={"active_since_internal": None})},
     {"statistics": ACTOR.statistics.model_copy(update={"file_paths_internal": ()})},
+    {"usage": ACTOR.usage.model_copy(update={"cumulative_base_internal": TokenUsage(input_tokens=1)})},
 ])
 def test_transform_keeps_nested_execution_state(change: dict[str, object]) -> None:
     """Reject changes that would lose active work or alter later calculations."""

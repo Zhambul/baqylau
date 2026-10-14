@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from harness.impl.codex.canonical.record_config import FOREIGN
 from harness.impl.codex.ids_session_types import CodexSessionId
-from harness.impl.codex.model import BaseInstructionsSourceType, CodexModel
+from harness.impl.codex.model import BaseInstructionsSourceType
 
 
 class ThreadSpawn(BaseModel):
@@ -40,7 +40,9 @@ class SessionMetaBaseInstructionsSource(BaseModel):
 
     model_config = FOREIGN
     type: BaseInstructionsSourceType
-    model: CodexModel
+    # Codex adds models often. A refused header hides the whole rollout, so a
+    # model that the launch picker does not know is still a model.
+    model: str
 
 
 class SessionMetaBaseInstructions(BaseModel):

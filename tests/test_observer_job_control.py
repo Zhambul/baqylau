@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 from baqylau_extension_api.models.observer_jobs import ObservationJobRequest
 
 from domain.extension_jobs import JobCancelStatus, JobState
-from extensions.job_control import JobControl
+from extensions import job_states
+from extensions.job_control import JobControl, recover_jobs
 from extensions.job_requests import JobCancelSubmission, JobKey, JobReconcileSubmission
 from extensions.models.registry import RuntimeSettings
 from tests import observer_doubles, observer_pass_fixture
@@ -39,6 +40,8 @@ def test_observer_reconcile_settles_its_output(tmp_path: Path) -> None:
     case = observer_pass_fixture.a_case(tmp_path)
     case.accept()
     accepted = case.job()
+    case.stores.jobs.update_state(job_states.state_change(accepted, JobState.RUNNING))
+    recover_jobs(case.stores.jobs, 1)
 
     job = JobControl((case.package,), case.stores, observer_doubles.MANAGER).reconcile(
         JobKey(accepted.owner, accepted.scope, accepted.job_id), JobReconcileSubmission(),
@@ -61,3 +64,17 @@ def test_changed_settings_rebuild_the_request(tmp_path: Path) -> None:
     job = case.job()
     assert job.state == JobState.SUCCEEDED
     assert ObservationJobRequest.model_validate_json(job.request).settings_revision == 1
+
+
+def test_observer_reconcile_keeps_a_queued_job(tmp_path: Path) -> None:
+    """Only a job with an unknown outcome is inspected, so a queued observer job still runs."""
+    case = observer_pass_fixture.a_case(tmp_path)
+    case.accept()
+    accepted = case.job()
+
+    job = JobControl((case.package,), case.stores, observer_doubles.MANAGER).reconcile(
+        JobKey(accepted.owner, accepted.scope, accepted.job_id), JobReconcileSubmission(),
+    )
+
+    assert job == accepted
+    assert not case.observer.reconciled

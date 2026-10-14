@@ -27,7 +27,7 @@ from tests.harness_names import CLAUDE_CODE_HARNESS, CODEX_HARNESS
 
 
 def test_first_prompt_enqueues_once_and_restart(naming_jobs: SqliteNamingJobRepository) -> None:
-    """Verify first prompt enqueues once and a restart cannot claim it twice."""
+    """Verify the first prompt enqueues one job, and a restart runs its unfinished claim."""
     repository = naming_jobs
     registry = harness_registry.HarnessRegistry()
     registry.register(
@@ -49,7 +49,8 @@ def test_first_prompt_enqueues_once_and_restart(naming_jobs: SqliteNamingJobRepo
     assert claimed.key == f"initial:{automatic_naming_values.SESSION_ID}"
     assert claimed.prompt == "A very long first semantic prompt"
     restarted = SqliteNamingJobRepository(repository.database)
-    assert restarted.claim_next() is None
+    # The claim has no final state, so the daemon stopped during its run.
+    assert restarted.claim_next() == claimed
 
 
 @pytest.mark.parametrize("harness", [CODEX_HARNESS, CLAUDE_CODE_HARNESS])
@@ -117,7 +118,9 @@ def test_initial_name_records_only_auto_title(naming_jobs: SqliteNamingJobReposi
     jobs = naming_jobs
     raw_events = automatic_naming_models_one.RawEvents()
     service = automatic_naming_namer_helper.namer(
-        automatic_naming_models_one.FixedModels(("Concise automatic session title",)), jobs, raw_events,
+        automatic_naming_models_one.FixedModels(("Concise automatic session title",)),
+        jobs,
+        raw_events,
     )
 
     title = service.initial_name(automatic_naming_session_helper.session(), "Implement automatic concise naming")

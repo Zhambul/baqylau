@@ -8,6 +8,8 @@ from pydantic import Field
 from baqylau_extension_api.models.base import Identifier, WireModel
 
 MAX_PROCESS_SECONDS = 600.0
+# The longest host model call that a worker waits for. The host ends a model call before it.
+MODEL_CALL_SECONDS = 60.0
 MAX_EXECUTABLE_LENGTH = 255
 EXECUTABLE_NAME = r"^[A-Za-z0-9][A-Za-z0-9._+-]*$"
 

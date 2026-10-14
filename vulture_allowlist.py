@@ -330,6 +330,7 @@ command_uuid  # QueueOperationRecord Claude 2.1.287 field
 thinking_duration_ms  # AssistantRecord Claude 2.1.287 field
 truncated_after_output  # AssistantRecord Claude 2.1.287 field
 run_id  # Origin / QueuedCommandAttachment Claude 2.1.294 field
+reminder_id  # QueuedCommandAttachment Claude 2.1.296 field
 repeats_compact_summary  # UserRecord Claude 2.1.294 field
 requested_model  # AssistantRecord Claude 2.1.295 field
 thinking_display  # AssistantRecord Claude 2.1.296 field
@@ -444,6 +445,7 @@ plan_mode_required  # AgentMetaFile
 rendered_in_human_turn  # AttachmentRecord
 request_non_interactive  # AgentMetaFile
 request_shape  # AgentMetaFile
+spawned_agent_type  # AgentMetaFile
 spawned_with_worktree  # AgentMetaFile
 spawn_depth  # AgentMetaFile
 stopped_by_user  # AgentMetaFile
@@ -594,6 +596,7 @@ XHIGH  # harness/impl/codex/model.py CodexEffort
 MAX  # harness/impl/codex/model.py CodexEffort
 ULTRA  # harness/impl/codex/model.py CodexEffort
 FALLBACK_MESSAGE  # records.py UsageIterationType
+ADVISOR_MESSAGE  # records.py UsageIterationType Claude 2.1.296 value
 STANDARD  # records.py UsageServiceTier / UsageSpeed
 NOT_AVAILABLE  # records.py UsageInferenceGeo
 log_directory  # OpenCode2 PluginOptions: serialized as logDirectory for the native plugin.

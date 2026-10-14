@@ -32,6 +32,7 @@ class PtyWindows:
         self.lock = threading.RLock()
         self._namespace = uuid4().hex
         self._ids = count(1)
+        self._closed = False
 
     def launch(
         self,
@@ -44,8 +45,15 @@ class PtyWindows:
         Returns:
             The new PTY window.
 
+        Raises:
+            OSError: If the windows are closed. Nothing closes a window that
+                starts after `close_all`.
+
         """
         with self.lock:
+            if self._closed:
+                message = "pty terminal is closed"
+                raise OSError(message)
             window_id = WindowId(f"{self._namespace}:{next(self._ids)}")
             child_environment = dict(self.environment)
             launch_environment = {
@@ -60,8 +68,11 @@ class PtyWindows:
             working_directory,
             child_environment,
         )
-        with self.lock:
-            self.windows[window_id] = window
+        if not self._register(window):
+            # `close_all` ran while the program started.
+            window.close()
+            message = "pty terminal is closed"
+            raise OSError(message)
         return window
 
     def get(self, window_id: WindowId) -> PtyWindow | None:
@@ -88,8 +99,16 @@ class PtyWindows:
         return window.close()
 
     def close_all(self) -> None:
-        """Close all owned process groups."""
+        """Close all owned process groups, and refuse later launches."""
         with self.lock:
+            self._closed = True
             window_ids = tuple(self.windows)
         for window_id in window_ids:
             self.close(window_id)
+
+    def _register(self, pty_window: PtyWindow) -> bool:
+        with self.lock:
+            if self._closed:
+                return False
+            self.windows[pty_window.window_id] = pty_window
+            return True

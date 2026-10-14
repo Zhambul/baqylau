@@ -3,7 +3,7 @@
 
 from domain.event_telemetry import ContextReported
 from domain.references import ModelReference
-from harness.impl.opencode2.records import NativeRecord
+from harness.impl.opencode2.records import STEP_END_TYPES, NativeRecord
 from harness.impl.opencode2.tokens import NativeTokens
 
 
@@ -16,7 +16,7 @@ def payloads(native_record: NativeRecord) -> tuple[ContextReported, ...]:
     """
     context = native_record.context
     tokens = native_record.event.details.tokens
-    if native_record.event.type != "session.step.ended" or context is None or tokens is None:
+    if native_record.event.type not in STEP_END_TYPES or context is None or tokens is None:
         return ()
     if context.window_tokens is None or context.window_tokens <= 0:
         return ()

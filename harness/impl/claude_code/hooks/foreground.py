@@ -175,12 +175,12 @@ class _ForegroundCommand:
             "Claude Code shell tool has no session or command id",
         )
         shell_id = claude_ids.shell_id_from_claude_code_call(call_id)
-        working_directory = self.hook_payload.cwd
         targets = shell.redirected_outputs(
             self.command,
-            str(working_directory) if working_directory else None,
+            str(self.hook_payload.cwd) if self.hook_payload.cwd else None,
         )
-        return tuple(self._redirected_location(target, shell_id, shell_follow_until) for target in targets)
+        locations = (self._redirected_location(target, shell_id, shell_follow_until) for target in targets)
+        return tuple(location for location in locations if location is not None)
 
     def prepare(self) -> PreparedForegroundCommand | None:
         if not self.command.strip() or self.shell_arguments.run_in_background:
@@ -219,11 +219,14 @@ class _ForegroundCommand:
         target: shell.RedirectedOutput,
         shell_id: ShellId,
         shell_follow_until: work_state.ShellFollowUntil,
-    ) -> event_shell.ShellOutputLocated:
+    ) -> event_shell.ShellOutputLocated | None:
         try:
             source_status = Path(target.path).stat()
         except FileNotFoundError:
             initial_state = (0, 0)
+        except OSError:
+            # The daemon cannot read a file in a folder that it has no access to.
+            return None
         else:
             initial_state = (source_status.st_size, source_status.st_mtime_ns)
         return event_shell.ShellOutputLocated(

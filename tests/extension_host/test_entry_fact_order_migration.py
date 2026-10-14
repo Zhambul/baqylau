@@ -8,6 +8,7 @@ from tests import canonical_sessiondata_fixtures as payloads
 from tests.extension_host import reaction_fixture as reactions
 
 WRONG_CURSOR = 999
+ENTRY_FACT_ORDER_VERSION = 42
 EXTENSION_ROW = (
     "INSERT INTO session_entries(commit_cursor, position, entry_id, session_id, entry_type, actor_id, occurred_at, "
     "payload) VALUES(?, 0, 'card', ?, 'extension', 'actor', 1.0, json_object('source_event_id', ?))"
@@ -22,7 +23,7 @@ def test_an_extension_row_moves_to_its_fact(tmp_path: Path) -> None:
     with case.store.database.write() as connection:
         fact = connection.execute(FACT_SQL).fetchone()
         connection.execute(EXTENSION_ROW, (WRONG_CURSOR, fact["session_id"], fact["event_id"]))
-        for statement in schema.MAIN_MIGRATIONS[schema.MAIN_SCHEMA_VERSION]:
+        for statement in schema.MAIN_MIGRATIONS[ENTRY_FACT_ORDER_VERSION]:
             connection.execute(statement)
         moved = connection.execute("SELECT commit_cursor FROM session_entries WHERE entry_id='card'").fetchone()
 

@@ -153,6 +153,7 @@ def test_child_assignment_result_keeps_active() -> None:
 
     state = folding.fold(
         *session_fixtures.alive(),
+        session_domain.event_conversation.TurnStarted(None),
         session_domain.event_actor.ActorAssignmentStarted(
             assignment_id, session_domain.content.TextContent(session_values.ASSIGNMENT_PROMPT),
         ),
@@ -190,6 +191,7 @@ def test_failed_assignment_launch_does_not_finish() -> None:
 
     state = folding.fold(
         *session_fixtures.alive(),
+        session_domain.event_conversation.TurnStarted(None),
         session_domain.event_actor.ActorAssignmentStarted(
             assignment_id, session_domain.content.TextContent(session_values.ASSIGNMENT_PROMPT),
         ),
@@ -203,3 +205,53 @@ def test_failed_assignment_launch_does_not_finish() -> None:
     assert lead.state == session_values.RUNNING_STATE
     assert lead.status == session_values.WORKING_STATE
     assert lead.running_assignment_ids_internal == ()
+
+
+def test_child_call_keeps_child_and_idle_lead() -> None:
+    """Verify that a child's own Agent call is held by the child and ends no actor.
+
+    Claude reports an Agent call from the actor that makes it. A Codex child
+    reports its own assignment, so its fact has no `by_assigner`.
+    """
+    nested_id = session_domain.ids.AssignmentId("assignment-nested")
+    state = folding.fold(
+        *session_fixtures.alive(),
+        session_domain.event_actor.ActorAssignmentStarted(
+            session_values.FIRST_ASSIGNMENT_ID, session_domain.content.TextContent(session_values.ASSIGNMENT_PROMPT),
+        ),
+        session_fixtures.succeeded_turn(),
+        folding.committed(
+            session_domain.event_actor.ActorStarted(
+                session_values.CHILD_ACTOR_NAME, session_domain.messaging.ActorRole.CHILD,
+            ),
+            actor_id=session_values.CHILD,
+            parent_actor_id=session_values.LEAD,
+            cursor=10,
+        ),
+        folding.committed(
+            session_domain.event_actor.ActorAssignmentStarted(
+                nested_id, session_domain.content.TextContent("fork"), by_assigner=True,
+            ),
+            actor_id=session_values.CHILD,
+            parent_actor_id=session_values.LEAD,
+            cursor=session_values.ASSIGNMENT_RESULT_CURSOR,
+        ),
+        folding.committed(
+            session_domain.event_actor.ActorAssignmentFinished(
+                nested_id, session_domain.outcomes.Outcome.SUCCEEDED, None, None, by_assigner=True,
+            ),
+            actor_id=session_values.CHILD,
+            parent_actor_id=session_values.LEAD,
+            cursor=session_values.ASSIGNMENT_RESULT_CURSOR + 1,
+        ),
+    )
+
+    lead = actor_access.lead_actor(state)
+    child = state.actor(session_values.CHILD)
+    assert lead is not None
+    assert child is not None
+    assert (lead.status, lead.running_assignment_ids_internal) == (
+        "awaiting_background",
+        (session_values.FIRST_ASSIGNMENT_ID,),
+    )
+    assert (child.state, child.running_assignment_ids_internal) == (session_values.RUNNING_STATE, ())

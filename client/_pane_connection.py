@@ -48,8 +48,11 @@ def _page(path: str, host: str, port: int) -> _model.EntryPageDocument | None:
 def connect(pane: PaneReader, host: str, port: int, session_id: str) -> bool:
     """Load a snapshot and its matching entry page.
 
+    The stream sends each entry after the entry cursor of the page. Without
+    the page, that cursor is zero, and the stream sends the full session again.
+
     Returns:
-        True if a valid snapshot was loaded, even if the entry page was unavailable.
+        True if a valid snapshot and its entry page were loaded.
 
     """
     snapshot = _snapshot(_http.SESSION_DATA_PATH % session_id, host, port)
@@ -61,8 +64,9 @@ def connect(pane: PaneReader, host: str, port: int, session_id: str) -> bool:
         host,
         port,
     )
-    if page is not None:
-        pane.model.apply_page(page)
+    if page is None:
+        return False
+    pane.model.apply_page(page)
     return True
 
 

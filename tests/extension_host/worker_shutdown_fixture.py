@@ -9,12 +9,15 @@ from unittest.mock import Mock
 from api import workers
 from api.worker_plans import WorkerPlan
 from extensions.manager_contract import ExtensionManager
+from harness.hooks.recorder import OrderedHookRecorder
 from terminal.contract import TerminalPlugin
 from terminal.panes.reaction_thread import PaneReactionThread
 
 
 def worker_group(
-    manager: ExtensionManager, selected: tuple[workers._ManagedWorker, ...] = (),
+    manager: ExtensionManager,
+    selected: tuple[workers._ManagedWorker, ...] = (),
+    hook_recorder: OrderedHookRecorder | None = None,
 ) -> workers._WorkerGroup:
     """Keep terminal doubles separate from the real thread ownership logic.
 
@@ -25,7 +28,8 @@ def worker_group(
     terminal = Mock(spec=TerminalPlugin)
     model_terminal = Mock(spec=TerminalPlugin)
     panes = Mock(spec=PaneReactionThread)
-    return workers._WorkerGroup(selected, model_terminal, panes, terminal, manager)  # noqa: SLF001 -- White-box ownership test.
+    recorder = Mock(spec=OrderedHookRecorder) if hook_recorder is None else hook_recorder
+    return workers._WorkerGroup(selected, model_terminal, panes, terminal, manager, recorder)  # noqa: SLF001 -- White-box ownership test.
 
 
 def held_worker(released: Event) -> workers._ManagedWorker:

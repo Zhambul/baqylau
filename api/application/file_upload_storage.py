@@ -10,6 +10,7 @@ from typing import Literal
 from fastapi import HTTPException
 
 from app.provider_audit_storage import Recorder
+from app.services.uploads import UploadService
 from audit.documents import AuditDocument
 from dashboard import paths
 from domain.ids import SessionId, UploadId
@@ -91,7 +92,23 @@ def stored_upload(
     )
 
 
+def record_upload(upload_service: UploadService, written_stored_upload: StoredUpload) -> None:
+    """Record one written upload, and delete its file when the row is not written.
+
+    The prune finds the files only through their rows.
+    """
+    try:
+        upload_service.record(written_stored_upload)
+    except Exception:
+        pathlib.Path(written_stored_upload.stored_path).unlink(missing_ok=True)
+        raise
+
+
 def _store_upload(path: str, file_bytes: bytes) -> None:
     upload_path = pathlib.Path(path)
     upload_path.parent.mkdir(exist_ok=True, parents=True)
-    upload_path.write_bytes(file_bytes)
+    try:
+        upload_path.write_bytes(file_bytes)
+    except OSError:
+        upload_path.unlink(missing_ok=True)
+        raise

@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
-MAIN_SCHEMA_VERSION = 42
+MAIN_SCHEMA_VERSION = 43
 AUDIT_SCHEMA_VERSION = 1
 TOOL_COUNTS_REPAIR_VERSION = 15
 FIRST_REPEATED_REPAIR_VERSION = 21
@@ -973,6 +973,29 @@ _SESSION_ENTRY_FACT_ORDER_MIGRATION = (
 # state, so that a failing extension stays visible across a restart.
 # Version 42 orders the feed by the fact that a row belongs to: an extension
 # row takes the cursor of the fact that caused it, and an index serves the order.
+# Version 43 makes the feed order index cover the session summaries again: they
+# read the newest commit cursor and time, and version 17 covered only `cursor`.
+# It also indexes the feed rows of each extension owner. A generation settle and
+# switch find these rows while they hold the write lock. A failed projection
+# generation can never become live or build again, so its rows go.
+_FAILED_GENERATIONS = "(SELECT generation FROM extension_projection_generations WHERE state='failed')"
+_FEED_SUMMARY_INDEX_MIGRATION = (
+    "DROP INDEX IF EXISTS index_session_entries_order",
+    "CREATE INDEX index_session_entries_order ON session_entries(session_id, commit_cursor, cursor, occurred_at)",
+    (
+        "CREATE INDEX IF NOT EXISTS index_session_entries_extension_owner "
+        "ON session_entries(json_extract(payload, '$.owner')) WHERE entry_type='extension'"
+    ),
+    *(
+        f"DELETE FROM {table} WHERE generation IN {_FAILED_GENERATIONS}"  # noqa: S608 -- Fixed table names.
+        for table in (
+            "extension_candidate_records",
+            "extension_candidate_entries",
+            "extension_projection_cursors",
+            "extension_consumer_floors",
+        )
+    ),
+)
 MAIN_MIGRATIONS = _repeat_repairs({
     34: _EXTENSION_SHUTDOWN_TABLES,
     37: _EXTENSION_JOB_TABLES,
@@ -981,6 +1004,7 @@ MAIN_MIGRATIONS = _repeat_repairs({
     40: _EXTENSION_PROJECTION_GENERATION_TABLES,
     41: _EXTENSION_HEALTH_TABLES,
     42: _SESSION_ENTRY_FACT_ORDER_MIGRATION,
+    43: _FEED_SUMMARY_INDEX_MIGRATION,
     5: (
         """
         UPDATE session_data_actors
@@ -1708,7 +1732,10 @@ CREATE INDEX IF NOT EXISTS index_session_entries_commit
     ON session_entries(commit_cursor, position);
 
 CREATE INDEX IF NOT EXISTS index_session_entries_order
-    ON session_entries(session_id, commit_cursor, cursor);
+    ON session_entries(session_id, commit_cursor, cursor, occurred_at);
+
+CREATE INDEX IF NOT EXISTS index_session_entries_extension_owner
+    ON session_entries(json_extract(payload, '$.owner')) WHERE entry_type='extension';
 
 -- The reaction loop's high-water mark against canonical_events; one row,
 -- typed, the same standing as schema_version — not a key-value table.

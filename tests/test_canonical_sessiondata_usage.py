@@ -224,9 +224,10 @@ def test_active_seconds_measures_closed_intervals() -> None:
             cursor=2,
             occurred_at=100.0,
         ),
+        folding.committed(session_domain.event_conversation.TurnStarted(None), cursor=3, occurred_at=100.0),
         folding.committed(
             session_fixtures.succeeded_turn(),
-            cursor=3,
+            cursor=4,
             occurred_at=session_values.FIRST_TURN_FINISH_TIME,
         ),
         folding.committed(
@@ -237,7 +238,7 @@ def test_active_seconds_measures_closed_intervals() -> None:
                 session_domain.messaging.MessagePhase.PROMPT,
                 None,
             ),
-            cursor=4,
+            cursor=5,
             occurred_at=session_values.SECOND_TURN_START_TIME,
         ),
     )
@@ -261,9 +262,10 @@ def test_fact_with_no_clock_of_its_own_is_timed() -> None:
             cursor=2,
             accepted_at=100.0,
         ),
+        folding.committed(session_domain.event_conversation.TurnStarted(None), cursor=3, accepted_at=100.0),
         folding.committed(
             session_fixtures.succeeded_turn(),
-            cursor=3,
+            cursor=4,
             accepted_at=session_values.ACCEPTED_TURN_FINISH_TIME,
         ),
     )

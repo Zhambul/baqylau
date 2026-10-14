@@ -46,6 +46,7 @@ class ActorAssignmentStarted(CorePayloadModel):
     brief: Content
     actor_name: str | None = None
     prompt: Content | None = None
+    by_assigner: bool = False
 
 
 class ActorAssignmentFinished(CorePayloadModel):
@@ -56,3 +57,4 @@ class ActorAssignmentFinished(CorePayloadModel):
     outcome: Outcome
     result: Content | None
     reason: str | None
+    by_assigner: bool = False

@@ -1,0 +1,5 @@
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"batch-one","input":"text(await tools.exec_command({cmd:\"sleep 1\",yield_time_ms:1000}));"}}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"batch-one","output":[{"type":"input_text","text":"Script completed\nOutput:\n"},{"type":"input_text","text":"{\"session_id\":18430,\"output\":\"\"}"}]}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"native-sleep","process_id":"18430","command":["/bin/zsh","-lc","sleep 1"],"status":"completed","aggregated_output":"","exit_code":0}}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"batch-two","input":"const result = await tools.exec_command({cmd:\"printf again\",yield_time_ms:1000});\ntext(result.output);"}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"native-again","process_id":"18430","command":["/bin/zsh","-lc","printf again"],"status":"completed","aggregated_output":"again","exit_code":0}}}

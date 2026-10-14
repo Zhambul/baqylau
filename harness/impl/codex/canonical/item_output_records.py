@@ -111,7 +111,8 @@ def _plain_exec_result(
 ) -> record_tool_records.ExecResultRecord:
     exit_match = item_patterns.EXECUTION_EXIT_PATTERN.search(output_text[: item_patterns.EXECUTION_EXIT_SCAN_BYTES])
     exit_code: str | int | None = None
-    if output_text.startswith("Script failed"):
+    script_failed = output_text.startswith("Script failed")
+    if script_failed:
         exit_code = 1
     if exit_match is not None:
         exit_code = exit_match.group(1)
@@ -120,6 +121,7 @@ def _plain_exec_result(
         output=body,
         call_id=call_id,
         interrupted=_interrupted_output(body),
+        script_failed=script_failed,
     )
 
 

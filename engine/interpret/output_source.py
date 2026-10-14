@@ -34,6 +34,9 @@ if TYPE_CHECKING:
 # which is 4/3 of the chunk. Half of the worker content limit (1 MiB) keeps it
 # below that limit.
 READ_SIZE = 524_288
+# A command can write gigabytes to a followed file, and the database keeps each
+# byte that it reads. The feed shows the first 32 MiB of a larger output.
+MAXIMUM_FOLLOWED_BYTES = 33_554_432
 MAXIMUM_LIFETIME_SECONDS = 7_200
 FINISHED_POSITION = "finished"
 
@@ -59,6 +62,18 @@ def delete_source_file(shell_output_following: shells.ShellOutputFollowing) -> N
         return
     with contextlib.suppress(FileNotFoundError):
         pathlib.Path(shell_output_following.source_path).unlink()
+
+
+def _end_following(
+    shell_output_following: shells.ShellOutputFollowing,
+    shell_output_repository: ShellOutputRepository,
+) -> None:
+    shell_output_repository.remove(
+        shell_output_following.session_id,
+        shell_output_following.shell_id,
+        shell_output_following.source_path,
+    )
+    delete_source_file(shell_output_following)
 
 
 def _source_changed(following: shells.ShellOutputFollowing) -> bool:
@@ -112,61 +127,63 @@ class ShellOutputRawEventSource(HarnessRawEventSource):
         """
         following = self.following
         if after_position == FINISHED_POSITION:
+            # The last chunk is committed, so the following can end.
+            if following.finishing:
+                _end_following(following, self.shell_output_repository)
             return ()
         if after_position is None and following.wait_for_source_change and not _source_changed(following):
             return ()
-        if after_position is None:
-            position = 0 if following.wait_for_source_change else following.initial_size
-        else:
-            position = int(after_position)
-        raw_events = self._read_chunks(position)
+        start = 0 if following.wait_for_source_change else following.initial_size
+        position = start if after_position is None else int(after_position)
+        raw_events = self._read_chunks(position, start + MAXIMUM_FOLLOWED_BYTES)
         if following.finishing:
             self._finish(raw_events)
         return tuple(raw_events)
 
-    def _read_chunks(self, position: int) -> list[raw_event_models.RawEvent]:
+    def _read_chunks(self, position: int, end: int) -> list[raw_event_models.RawEvent]:
         raw_events: list[raw_event_models.RawEvent] = []
         source_path = pathlib.Path(self.following.source_path)
         if source_path.is_file():
             with source_path.open("rb") as source:
-                raw_events.extend(self._read_open_source(source, position))
+                raw_events.extend(self._read_open_source(source, position, end))
         return raw_events
 
-    def _read_open_source(self, source: BinaryIO, position: int) -> list[raw_event_models.RawEvent]:
+    def _read_open_source(self, source: BinaryIO, position: int, end: int) -> list[raw_event_models.RawEvent]:
         source.seek(position)
         raw_events: list[raw_event_models.RawEvent] = []
-        while True:
-            chunk_position = source.tell()
-            content = source.read(READ_SIZE)
+        chunk_position = position
+        while chunk_position < end:
+            content = source.read(min(READ_SIZE, end - chunk_position))
             if not content:
                 break
             raw_events.append(self._chunk(chunk_position, source.tell(), content))
+            chunk_position = source.tell()
         return raw_events
 
     def _finish(self, raw_events: list[raw_event_models.RawEvent]) -> None:
-        following = self.following
-        self.shell_output_repository.remove(
-            following.session_id,
-            following.shell_id,
-            following.source_path,
+        """Mark the last chunk as the end of the output.
+
+        The following and its file stay until the chunk is committed: a write
+        can fail, and the next pass reads the chunk again.
+        """
+        if not raw_events:
+            _end_following(self.following, self.shell_output_repository)
+            return
+        last = raw_events[-1]
+        raw_events[-1] = raw_event_models.RawEvent(
+            raw_event_id=last.raw_event_id,
+            harness=last.harness,
+            source_type=last.source_type,
+            source_name=last.source_name,
+            source_position=FINISHED_POSITION,
+            session_id=last.session_id,
+            actor_id=last.actor_id,
+            parent_actor_id=last.parent_actor_id,
+            observed_at=last.observed_at,
+            encoding=last.encoding,
+            payload=last.payload,
+            source_identity=last.source_identity,
         )
-        delete_source_file(following)
-        if raw_events:
-            last = raw_events[-1]
-            raw_events[-1] = raw_event_models.RawEvent(
-                raw_event_id=last.raw_event_id,
-                harness=last.harness,
-                source_type=last.source_type,
-                source_name=last.source_name,
-                source_position=FINISHED_POSITION,
-                session_id=last.session_id,
-                actor_id=last.actor_id,
-                parent_actor_id=last.parent_actor_id,
-                observed_at=last.observed_at,
-                encoding=last.encoding,
-                payload=last.payload,
-                source_identity=last.source_identity,
-            )
 
     def _chunk(self, start: int, end: int, content: bytes) -> raw_event_models.RawEvent:
         following = self.following

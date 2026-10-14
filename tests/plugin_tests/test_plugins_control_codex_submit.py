@@ -202,3 +202,42 @@ def test_codex_rename_command_waits_for_native(monkeypatch: pytest.MonkeyPatch, 
 
     assert isinstance(outcome, control_models.MessageDeliveryResult)
     assert outcome.status == fixture.SENT
+
+
+QUESTION_DIALOG = """\
+• Working (12s • esc to interrupt)
+
+  Question 1/1
+  Which scope should I check first?
+
+\u203a 1. One provider      Check the others later.
+  2. All providers
+  3. None of the above   Optionally, add details in notes (tab).
+
+  tab to add notes | enter to submit answer | esc to interrupt
+"""
+
+
+def test_codex_busy_send_refuses_an_open_question(tmp_path: Path) -> None:
+    """Refuse a send while a question dialog waits in the open turn.
+
+    Enter selects the highlighted option in the dialog, so a pasted message
+    and its Enter would answer the question for the user.
+    """
+    session = Session(
+        control_state_values.PRIMARY_SESSION,
+        control_state_values.PRIMARY_ACTOR,
+        str(tmp_path / fixture.ROLLOUT_JSONL_PATH),
+        control_codex_submit_support.temporary_directory_name(tmp_path),
+    )
+    terminal = FakeTerminal(screen_text=QUESTION_DIALOG)
+    outcome = control_driver_support.controller(CODEX_HARNESS).execute(
+        control_models.SendText(
+            session_id=session.session_id, request_id=control_state_values.PRIMARY_REQUEST, text="update the README",
+        ),
+        support_controls.control_context(session, terminal.plugin(), lead_active=True),
+    )
+
+    assert isinstance(outcome, control_models.ControlResult)
+    assert outcome.status == control_models.ControlAcknowledgement.REJECTED
+    assert terminal.submitted == []

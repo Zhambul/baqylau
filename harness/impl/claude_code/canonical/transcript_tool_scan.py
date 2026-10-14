@@ -2,6 +2,7 @@
 """Recover Claude tool calls from transcript history."""
 
 from harness.impl.claude_code.canonical import records
+from harness.impl.claude_code.canonical.tool_kind_values import MONITOR_TOOL_NAME
 from harness.impl.claude_code.canonical.transcript_assignment_scan import _binary_lines, _single_tool_result
 from harness.impl.claude_code.canonical.transcript_model_activity import AssistantTranscriptRecord
 from harness.impl.claude_code.canonical.transcript_parser import parse_line
@@ -9,6 +10,7 @@ from harness.impl.claude_code.ids import ClaudeCodeCallId, ClaudeCodeShellId
 from harness.models import raw_events
 
 TEXT_ENCODING = "utf-8"
+MONITOR_NAME_BYTES = f'"{MONITOR_TOOL_NAME}"'.encode(TEXT_ENCODING)
 
 
 def tool_call_before(
@@ -95,3 +97,43 @@ def _background_candidate(
     if result is None or result.response.background_task_id != task_id:
         return None
     return result.call_id
+
+
+def monitor_call(path: str, task_id: ClaudeCodeShellId) -> ClaudeCodeCallId | None:
+    """Find the Monitor call that armed one native task.
+
+    A restarted daemon did not see the arm. The result of a stop names the
+    same task, so only the result of a Monitor call counts.
+
+    Returns:
+        The call identifier, or None if the transcript has no such call.
+
+    """
+    if not task_id:
+        return None
+    task_bytes = str(task_id).encode(TEXT_ENCODING)
+    monitor_calls: set[ClaudeCodeCallId] = set()
+    for line in _binary_lines(path):
+        if MONITOR_NAME_BYTES in line:
+            monitor_calls.update(_monitor_calls(line))
+        if task_bytes not in line:
+            continue
+        result = _single_tool_result(line)
+        if result is not None and result.call_id in monitor_calls and result.response.task_id == task_id:
+            return result.call_id
+    return None
+
+
+def _monitor_calls(line: bytes) -> set[ClaudeCodeCallId]:
+    try:
+        parsed = parse_line(line.decode(TEXT_ENCODING))
+    except UnicodeDecodeError:
+        return set()
+    blocks = parsed.message.content if isinstance(parsed, AssistantTranscriptRecord) and parsed.message else None
+    if not isinstance(blocks, list):
+        return set()
+    return {
+        ClaudeCodeCallId(block.id)
+        for block in blocks
+        if isinstance(block, records.ToolUseBlock) and block.name == MONITOR_TOOL_NAME and block.id
+    }

@@ -65,11 +65,12 @@ class ObserverCase:
         package: RegistryPackage,
         manager_id: str = observer_doubles.MANAGER,
         policy: ExtensionControlPolicy | None = None,
+        health: pass_health.PassHealth = NO_HEALTH,
     ) -> None:
         """Run every accepted job on a real job executor with one package set."""
         registry = packages.FakeRegistry((package,), self.runtime_revision)
         manager = storage_doubles.FakeManager(self.runtime_revision, manager_id)
-        executor = job_executor_fixture.an_executor(registry, self.stores, manager, policy)
+        executor = job_executor_fixture.an_executor(registry, self.stores, manager, policy, health)
         executor.submit_accepted(MANY)
         executor.close()
 

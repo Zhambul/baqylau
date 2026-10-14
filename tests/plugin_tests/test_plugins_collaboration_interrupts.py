@@ -149,10 +149,14 @@ def test_codex_abort_cancels_its_unfinished_exec() -> None:
     assert finished.outcome == outcomes.Outcome.CANCELLED
 
 
-def test_codex_abort_cancels_exec_that_yielded() -> None:
-    """Verify codex abort cancels an exec that yielded before the abort."""
+def test_codex_abort_keeps_exec_that_yielded() -> None:
+    """Keep an exec that yielded before the abort open until its native completion.
+
+    Codex does not stop a process in the background when the user interrupts
+    the turn. The process can end later with its own exit code.
+    """
     translator = CodexCanonicalTranslator()
-    started = translator.translate(
+    started_shell = payloads(translator.translate(
         raw_event(
             {
                 fixture.TYPE_FIELD: fixture.RESPONSE_ITEM,
@@ -171,7 +175,7 @@ def test_codex_abort_cancels_exec_that_yielded() -> None:
             raw_event_id="sleep-started",
             source_position=fixture.TEN_TEXT,
         ),
-    )
+    ), event_shell.ShellStarted)[0].payload.shell_id
     yielded = translator.translate(
         raw_event(
             {
@@ -205,17 +209,36 @@ def test_codex_abort_cancels_exec_that_yielded() -> None:
         ),
     )
 
-    started_shell = payloads(started, event_shell.ShellStarted)[0].payload.shell_id
-    assert payloads(yielded, event_shell.ShellBackgrounded)[0].payload.shell_id == started_shell
-    assert payloads(aborted, event_shell.ShellFinished)[0].payload == event_shell.ShellFinished(
-        started_shell,
-        outcomes.Outcome.CANCELLED,
-        None,
-        None,
+    completed = translator.translate(
+        raw_event(
+            {
+                fixture.TYPE_FIELD: fixture.EVENT_MSG_ID,
+                fixture.PAYLOAD_FIELD: {
+                    fixture.TYPE_FIELD: fixture.ITEM_COMPLETED,
+                    fixture.ITEM_FIELD: {
+                        fixture.TYPE_FIELD: fixture.COMMAND_EXECUTION_KIND,
+                        fixture.ID_FIELD: "sleep-native",
+                        fixture.PROCESS_ID: "36126",
+                        fixture.COMMAND_FIELD: [fixture.BIN_ZSH_PATH, fixture.LOGIN_SHELL_OPTION, "sleep 60"],
+                        fixture.STATUS_FIELD: fixture.COMPLETED,
+                        fixture.AGGREGATED_OUTPUT_ID: "",
+                        fixture.EXIT_CODE: 0,
+                    },
+                },
+            },
+            harness=CODEX_HARNESS,
+            source_type=fixture.ROLLOUT_SOURCE,
+            raw_event_id="sleep-completed",
+            source_position="13",
+        ),
     )
-    assert payloads(aborted, event_shell.ShellOutputFinished)[0].payload == event_shell.ShellOutputFinished(
+
+    assert payloads(yielded, event_shell.ShellBackgrounded)[0].payload.shell_id == started_shell
+    assert not payloads(aborted, event_shell.ShellFinished)
+    assert payloads(completed, event_shell.ShellFinished)[0].payload.outcome == outcomes.Outcome.SUCCEEDED
+    assert payloads(completed, event_shell.ShellOutputFinished)[0].payload == event_shell.ShellOutputFinished(
         started_shell,
-        outcomes.Outcome.CANCELLED,
+        outcomes.Outcome.SUCCEEDED,
     )
 
 

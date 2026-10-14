@@ -6,8 +6,8 @@ import { buildFeedItems, planDensity } from './feed-model';
 
 function message(
   id: string,
-  role: 'user' | 'assistant' | 'system',
-  phase: 'prompt' | 'intermediate' | 'end_turn' | 'synthetic',
+  role: 'user' | 'assistant' | 'system' | 'peer',
+  phase: 'prompt' | 'intermediate' | 'end_turn' | 'synthetic' | null,
 ): Extract<Entry, { readonly type: 'message' }> {
   return {
     type: 'message',
@@ -332,5 +332,19 @@ describe('feed density', () => {
       kind: 'skill',
       output: { text: '<skill>\nloaded instructions\n</skill>' },
     });
+  });
+
+  it('shows a teammate message as a message of its sender', () => {
+    // A <teammate-message> has the role peer, no phase and no recipient.
+    const items = buildFeedItems(
+      [message('7', 'peer', null)],
+      new Map([[actorId('lead'), 'reviewer']]),
+      [],
+    );
+
+    expect(items[0]?.kind === 'message' ? items[0].label : null).toBe(
+      'reviewer',
+    );
+    expect(planDensity(items, 'default', false, new Set())).toHaveLength(1);
   });
 });

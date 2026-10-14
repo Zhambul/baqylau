@@ -13,7 +13,7 @@ from baqylau_extension_api.manifest.operations import (
     QueryDefinition,
     ServiceRequirement,
 )
-from baqylau_extension_api.manifest.processes import ProcessDeclaration
+from baqylau_extension_api.manifest.processes import MODEL_CALL_SECONDS, ProcessDeclaration
 from baqylau_extension_api.manifest.views import TerminalView, WebView
 from baqylau_extension_api.models.base import WireModel
 
@@ -35,3 +35,11 @@ class Contributions(WireModel):
     processes: Annotated[tuple[ProcessDeclaration, ...], Field(max_length=100)] = ()
     uses_inference: bool = False
     uses_sessions: bool = False
+
+    @property
+    def host_work_seconds(self) -> float:
+        """The longest host work that one call can wait for: the slowest declared program, or a model call."""
+        seconds = [process.max_seconds for process in self.processes]
+        if self.uses_inference:
+            seconds.append(MODEL_CALL_SECONDS)
+        return max(seconds, default=0)

@@ -98,6 +98,7 @@ def test_accepted_session_start_invalidates(tmp_path: foundation_dependencies.st
                     MEDIA_TYPE_FIELD: "text/markdown",
                     TEXT_FIELD: "Look up the weather in Bali.",
                 },
+                "by_assigner": False,
             },
         ),
         (
@@ -113,6 +114,7 @@ def test_accepted_session_start_invalidates(tmp_path: foundation_dependencies.st
                 "outcome": "succeeded",
                 "reason": None,
                 "result": {MEDIA_TYPE_FIELD: "text/plain", TEXT_FIELD: "Sunny"},
+                "by_assigner": False,
             },
         ),
         (

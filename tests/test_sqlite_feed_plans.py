@@ -1,0 +1,89 @@
+# Copyright (c) 2026 Zhambyl Yermagambet
+"""Read the feed rows of a summary or of one extension owner through an index, not through the full feed.
+
+The feed table holds every row of every session, with large payload pages. A
+statement that scans it takes seconds on a real database. Inside a write
+transaction, hook and telemetry writes wait for that time.
+"""
+
+from __future__ import annotations
+
+from functools import partial
+from typing import TYPE_CHECKING
+
+from repository.contract.projection_generations import GenerationState
+from repository.impl.sqlite.projection_generations import SqliteProjectionGenerationRepository
+from tests import (
+    sqlite_domain_dependencies as domain_dependencies,
+    sqlite_repository_dependencies as repository_dependencies,
+    sqlite_test_dependencies as test_dependencies,
+    sqlite_test_migrations,
+)
+
+if TYPE_CHECKING:
+    import sqlite3
+    from collections.abc import Callable
+
+OWNER = "test.owner"
+A_SESSION = domain_dependencies.session_state.SessionFacts(
+    session_id=sqlite_test_migrations.SESSION,
+    harness=sqlite_test_migrations.HARNESS,
+    state=domain_dependencies.lifecycle.LifecycleState.RUNNING,
+    working_directory="/work",
+    started_at=1.0,
+    lead_actor_id=domain_dependencies.domain_ids.ActorId(sqlite_test_migrations.LEAD_ACTOR_ID_TEXT),
+)
+
+
+def test_session_summaries_use_a_covering_index(main: repository_dependencies.SqliteDatabase) -> None:
+    """The newest cursor and time of each session come from the index alone."""
+    store = test_dependencies.SqliteSessionDataRepository(main)
+    store.apply(sqlite_test_migrations.SESSION, repository_dependencies.SessionDataChanges(session=A_SESSION), 1)
+
+    plans = _feed_plans(main, partial(_read_summaries, store))
+
+    assert [plan for statement, plan in plans.items() if "MAX(" in statement] == [
+        "SCAN session_entries USING COVERING INDEX index_session_entries_order",
+        "SEARCH session_entries USING COVERING INDEX index_session_entries_order (session_id=?)",
+    ]
+
+
+def test_owner_rows_are_found_by_index(main: repository_dependencies.SqliteDatabase) -> None:
+    """A settle and a switch hold the write lock, so they find the owner's feed rows by the owner index."""
+    generations = SqliteProjectionGenerationRepository(main)
+    candidate = generations.create(OWNER, "default").generation
+
+    plans = _feed_plans(main, partial(_settle_and_switch, generations, candidate))
+
+    scans = [plan for plan in plans.values() if "SCAN session_entries" in plan]
+    assert plans
+    assert not scans
+
+
+def _read_summaries(store: test_dependencies.SqliteSessionDataRepository) -> None:
+    store.visible()
+    store.read(sqlite_test_migrations.SESSION)
+
+
+def _settle_and_switch(generations: SqliteProjectionGenerationRepository, candidate: str) -> None:
+    generations.settle(candidate, GenerationState.READY)
+    generations.switch(candidate)
+
+
+def _feed_plans(main: repository_dependencies.SqliteDatabase, run: Callable[[], None]) -> dict[str, str]:
+    statements: list[str] = []
+    with main.read() as connection:
+        connection.set_trace_callback(statements.append)
+    run()
+    with main.read() as connection:
+        connection.set_trace_callback(None)
+        return {
+            " ".join(statement.split()): _plan(connection, statement)
+            for statement in statements
+            if "session_entries" in statement and not statement.startswith(("BEGIN", "COMMIT"))
+        }
+
+
+def _plan(connection: sqlite3.Connection, statement: str) -> str:
+    rows = connection.execute(f"EXPLAIN QUERY PLAN {statement}").fetchall()
+    return " | ".join(str(row["detail"]) for row in rows)

@@ -17,8 +17,15 @@ END = b"\x1b[201~"
 def pasted(text: str) -> bytes:
     """Return the bytes of one paste.
 
+    A mark in the text is removed. The program reads the bytes after an end
+    mark as typed keys, so a carriage return in them submits the prompt.
+
     Returns:
         The text between the marks of one paste.
 
     """
-    return START + text.encode("utf-8") + END
+    content = text.encode("utf-8")
+    # A removed mark can join two halves of a new mark.
+    while START in content or END in content:
+        content = content.replace(START, b"").replace(END, b"")
+    return START + content + END

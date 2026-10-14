@@ -102,7 +102,7 @@ class ProjectionRebuild:
             The number of facts read.
 
         """
-        recorded = _RecordedHealth(health)
+        recorded = _RecordedHealth(health, generation.owner)
         candidate = replace(
             self.live, record_reader=self.candidate_reader(generation.generation), heads=None,
             generation=generation.generation,
@@ -118,13 +118,19 @@ class ProjectionRebuild:
 
 @dataclass
 class _RecordedHealth(PassHealth):
-    """Forward each outcome and remember a failure, so the pass can fail its candidate."""
+    """Forward each outcome and remember a failure of the owner, so the pass can fail its candidate.
+
+    A failed transform of another extension does not fail the candidate: the
+    live pass also commits without it.
+    """
 
     health: PassHealth
+    owner: str
     failures: int = 0
 
     def failed(self, extension_id: str) -> None:
-        self.failures += 1
+        if extension_id == self.owner:
+            self.failures += 1
         self.health.failed(extension_id)
 
     def succeeded(self, extension_id: str) -> None:

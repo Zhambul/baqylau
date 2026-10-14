@@ -1,0 +1,4 @@
+{"file": "aworker", "record": {"type": "user", "uuid": "w4", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call-more", "content": ""}]}, "toolUseResult": {"stdout": "", "stderr": "", "interrupted": false}, "isSidechain": true, "agentId": "aworker"}}
+{"file": "aworker", "record": {"type": "assistant", "uuid": "w5", "message": {"id": "mw5", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "More work done."}], "stop_reason": "end_turn"}, "isSidechain": true, "agentId": "aworker"}}
+{"tick": true}
+{"hook": {"hook_event_name": "SubagentStop", "agent_type": "worker", "agent_id": "aworker"}}

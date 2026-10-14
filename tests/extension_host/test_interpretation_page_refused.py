@@ -38,3 +38,24 @@ def _assignment_finish() -> domain.event_base.EventPayload:
     return domain.event_actor.ActorAssignmentFinished(
         session_values.FIRST_ASSIGNMENT_ID, domain.outcomes.Outcome.SUCCEEDED, domain.content.TextContent("done"), None,
     )
+
+
+def test_loop_skips_refused_fact_then_extension(tmp_path: Path) -> None:
+    """Move the read model past a refused core fact that an extension fact follows.
+
+    The page leaves the refused fact out, so the reaction loop first meets the
+    extension fact. Its skip must not count the refused fact as core work that
+    waits, or each tick stops at the same fact and every feed freezes.
+    """
+    case = reactions.installed(tmp_path)
+    case.loop.tick()
+    reactions.append_core(case, _assignment_finish())
+    refused = case.store.current_fact_page(0, 10).head
+    with case.store.database.write() as connection:
+        connection.execute(EMPTY_ASSIGNMENT, (refused,))
+    reactions.append_extensions(case)
+    reactions.append_core(case, _assignment_finish())
+
+    case.loop.tick()
+
+    assert case.view.progress() == case.store.current_fact_page(0, 10).head

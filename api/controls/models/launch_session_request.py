@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from api.common.models.fields import RequiredText
+from api.common.models.fields import RequiredPathText, RequiredText
 from api.controls.models.attachment_reference import AttachmentReferenceBody, references
 from domain.ids import AccountId, SessionId
 from harness.models.launch import (
@@ -18,7 +18,7 @@ class LaunchSessionRequest(BaseModel):
     """Represent launch session request."""
 
     harness: RequiredText
-    working_directory: RequiredText
+    working_directory: RequiredPathText
     initial_text: str | None = None
     model_id: str | None = None
     effort: str | None = None

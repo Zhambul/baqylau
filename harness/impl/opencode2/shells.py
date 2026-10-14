@@ -6,6 +6,7 @@ from domain.content import TextContent
 from domain.event_base import EventPayload
 from harness.impl.opencode2 import background
 from harness.impl.opencode2.records import NativeRecord
+from harness.impl.opencode2.tool_records import SHELL_TOOL
 
 
 def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
@@ -21,17 +22,19 @@ def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
         return background_events
     if native_record.tool is None or details.id is None:
         return ()
-    return _shell(native_record) if native_record.tool.name == "shell" else ()
+    return _shell(native_record) if native_record.tool.name == SHELL_TOOL else ()
 
 
 def _shell(native_record: NativeRecord) -> tuple[EventPayload, ...]:
     details = native_record.event.details
     shell_id = ids.ShellId(str(details.id))
-    if native_record.event.type == "session.tool.called" and details.input is not None:
-        if details.input.command is None:
+    # The native plugin keeps the input of the called tool with its name.
+    shell_input = None if native_record.tool is None else native_record.tool.input
+    if native_record.event.type == "session.tool.called" and shell_input is not None:
+        if shell_input.command is None:
             return ()
         return (event_shell.ShellStarted(
-            shell_id, TextContent(details.input.command), _mode(background=details.input.background), None,
+            shell_id, TextContent(shell_input.command), _mode(background=shell_input.background), None,
         ),)
     return _finished(native_record, shell_id)
 

@@ -36,10 +36,12 @@ class TaskWriter(SessionDataWriter):
         if isinstance(payload, TaskChanged):
             return replace(aggregate_state, session=_task_changed(session, payload))
         if isinstance(payload, TaskListChanged):
-            return replace(
-                aggregate_state,
-                session=_ordered(replace(session, task_order_internal=payload.task_ids)),
-            )
+            # The list names every task, so an empty list leaves no task. An
+            # empty order alone means that no list came yet.
+            listed = replace(session, task_order_internal=payload.task_ids)
+            if not payload.task_ids:
+                listed = replace(listed, tasks=())
+            return replace(aggregate_state, session=_ordered(listed))
         return aggregate_state
 
 

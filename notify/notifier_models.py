@@ -53,7 +53,8 @@ class PendingNotification:
     project: str
     title: str
     due_at: float
-    pushed: bool = False
+    # The monotonic time of the browser push. Then the alert waits for its escalation.
+    pushed_at: float | None = None
 
     def payload(self) -> Alert:
         """Return the payload.

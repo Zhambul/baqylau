@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from api.common.models.fields import SessionIdPath
+from api.common.models.fields import SQLITE_INTEGER_LIMIT, SessionIdPath
 from api.sessiondata import mapper
 from api.sessiondata.models.entry import EntryPageResponse
 from app.provider_session_storage import SessionDataStore
@@ -21,8 +21,8 @@ MAXIMUM_ENTRY_LIMIT = 1000
 def session_entries(
     session_id: SessionIdPath,
     read_model: SessionDataStore,
-    at: int | None = None,
-    before: int | None = None,
+    at: Annotated[int | None, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = None,
+    before: Annotated[int | None, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = None,
     limit: Annotated[int, Query(ge=1, le=MAXIMUM_ENTRY_LIMIT)] = DEFAULT_ENTRY_LIMIT,
 ) -> EntryPageResponse:
     """Return one oldest-first entry page.

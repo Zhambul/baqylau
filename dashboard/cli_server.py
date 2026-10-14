@@ -2,6 +2,7 @@
 """Own dashboard server."""
 
 import os
+import resource
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,12 @@ from dashboard.cli_output import _error
 
 if TYPE_CHECKING:
     from harness.runtime import HarnessRuntimeConfigs
+
+# launchd gives a daemon a soft limit of 256 open files. The daemon keeps one
+# descriptor for each watched file and each database connection, and it used
+# 215 of them. A higher number does not help: `select.select` refuses a
+# descriptor above 1023, and the usage probes use it.
+OPEN_FILE_LIMIT = 1024
 
 
 def _redirect(log_path: str) -> None:
@@ -30,6 +37,14 @@ def _redirect(log_path: str) -> None:
         os.dup2(file_descriptor, 2)
 
 
+def raise_open_file_limit() -> None:
+    """Raise the soft open-file limit of this process to OPEN_FILE_LIMIT."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = OPEN_FILE_LIMIT if hard == resource.RLIM_INFINITY else min(OPEN_FILE_LIMIT, hard)
+    if soft < wanted:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+
+
 def _serve(harness_runtime_configs: "HarnessRuntimeConfigs") -> int:
     from dashboard.frontend_build import (  # noqa: PLC0415 — startup validation stays lazy
         FrontendBuildError,
@@ -43,6 +58,7 @@ def _serve(harness_runtime_configs: "HarnessRuntimeConfigs") -> int:
         return 1
     from api.runtime import ApplicationConfig, DashboardApplication  # noqa: PLC0415 — configuration precedes imports
 
+    raise_open_file_limit()
     return (
         DashboardApplication(
             ApplicationConfig.from_environment(harness_runtime_configs),

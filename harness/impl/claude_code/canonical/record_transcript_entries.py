@@ -28,14 +28,15 @@ class TeammateIdleNotificationDocument(BaseModel):
     `result` arrived with Claude Code 2.1.269 (observed 2026-09-13) and holds
     the final answer of the teammate. It is listed because this model FORBIDS an
     unknown field, and a notification it refuses leaves the lead waiting for a
-    subagent that has already finished.
+    subagent that has already finished. Claude Code 2.1.296 can send `result`
+    with no `idleReason`.
     """
 
     model_config = FOREIGN
     type: Literal["idle_notification"] = "idle_notification"
     from_: str = Field(alias="from")
     timestamp: str | None = None
-    idle_reason: Annotated[str, Field(alias="idleReason")]
+    idle_reason: Annotated[str | None, Field(alias="idleReason")] = None
     failure_reason: Annotated[str | None, Field(alias="failureReason")] = None
     result: str | None = None
 

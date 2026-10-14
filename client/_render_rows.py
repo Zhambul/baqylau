@@ -47,7 +47,8 @@ def rows(
     Three layouts, and each exists for something the pane draws: `word_wrap` for
     prose and command output, `truncate` for a label, a chip and the scoreboard's
     rows (a status row that wraps is not a status row), and `verbatim` for output
-    that already has columns and must not be re-flowed.
+    that already has columns and must not be re-flowed. A verbatim row wider than
+    the pane is cut, because the terminal would fold it under the line numbers.
 
     A newline inside a span is a new logical line, handled here rather than at
     the nine callers that hold text a harness wrote: everything the mirror draws
@@ -64,9 +65,7 @@ def rows(
     has_multiple_lines = any("\n" in span.text for span in content)
     if options.mode != VERBATIM_LAYOUT and has_multiple_lines:
         return _multiline_rows(content, width, first, rest, options)
-    if options.mode == VERBATIM_LAYOUT:
-        return [_painted(first + content, width, options.background)]
-    if options.mode == TRUNCATE_LAYOUT:
+    if options.mode in {VERBATIM_LAYOUT, TRUNCATE_LAYOUT}:
         truncated = _take(first + content, width).taken
         return [_painted(truncated, width, options.background)]
     return _WrapState.from_content(content, first, rest, width, options.background).paint()

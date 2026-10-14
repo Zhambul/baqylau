@@ -8,7 +8,7 @@ from typing import Literal
 
 from harness.impl.codex.canonical.record_context_records import AskQuestionRecord
 from harness.impl.codex.ids_session_types import CodexCallId
-from harness.impl.codex.model import CodexEffort, CodexModel
+from harness.impl.codex.model import CodexEffort
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -63,7 +63,7 @@ class SettingsRecord:
     """Represent settings record."""
 
     kind: Literal["settings"] = "settings"
-    model: CodexModel | None
+    model: str | None
     effort: CodexEffort | None
 
 

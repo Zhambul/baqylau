@@ -7,12 +7,11 @@ from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
-from api.extensions import command_service
 from domain.extension_jobs import JobCancelStatus, JobState
 from domain.ids import ExtensionJobId
 from extensions.job_control import JobNotFoundError, JobRevisionError
 from extensions.job_requests import JobCancelSubmission, JobKey, JobReconcileSubmission
-from tests import command_job_fixture as jobs_fixture, command_package_fixture as packages
+from tests import command_job_fixture as jobs_fixture, command_package_fixture as packages, command_run_fixture
 from tests.extension_api import operation_samples
 
 if TYPE_CHECKING:
@@ -89,10 +88,10 @@ def test_reconcile_stores_a_resolved_outcome(
     """Reconciliation stores the checked outcome without running the command again."""
     fake_commands = packages.FakeCommands()
     request = operation_samples.command_request()
-    jobs_fixture.seed_job(main, request.binding, request.model_dump_json())
+    command_run_fixture.seed_lost_job(main, request.binding, request.model_dump_json())
 
     job = jobs_fixture.control(main, fake_commands).reconcile(
-        JobKey(OWNER, SCOPE, ExtensionJobId(request.binding.job_id)), JobReconcileSubmission(expected_revision=1),
+        JobKey(OWNER, SCOPE, ExtensionJobId(request.binding.job_id)), JobReconcileSubmission(),
     )
 
     assert job.state == JobState.SUCCEEDED
@@ -106,7 +105,7 @@ def test_lost_reply_reconciles_without_a_rewrite(
     """A lost reply after a write is outcome unknown; reconciliation resolves it without a second write (C22)."""
     fake_commands = LostReplyCommands()
     command_dispatch = jobs_fixture.dispatch(main, fake_commands)
-    lost = command_service.run_command(command_dispatch, OWNER, packages.COMMAND_ID, SCOPE, packages.a_request())
+    lost = command_run_fixture.run_command(main, command_dispatch)
 
     assert lost.state == JobState.OUTCOME_UNKNOWN
     resolved = jobs_fixture.control(main, fake_commands).reconcile(

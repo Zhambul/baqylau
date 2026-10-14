@@ -21,6 +21,7 @@ class RecordingTitleAdapter:
         """Create an empty title call record."""
         self.calls: list[tuple[domain_ids.SessionId, str]] = []
         self.result = result or terminal_adapter.SessionTerminalResult(succeeded=True)
+        self.window: domain_ids.WindowId | None = None
 
     def rename_session_tab(
         self,
@@ -35,6 +36,15 @@ class RecordingTitleAdapter:
         """
         self.calls.append((session_id, title))
         return self.result
+
+    def shown_window(self, _session_id: domain_ids.SessionId) -> domain_ids.WindowId | None:
+        """Return the window of the session.
+
+        Returns:
+            The window, or None: the record has no terminal.
+
+        """
+        return self.window
 
 
 class ControlReadModel:

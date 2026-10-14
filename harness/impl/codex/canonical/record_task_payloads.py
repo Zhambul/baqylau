@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from harness.impl.codex.canonical.record_config import FOREIGN, ForeignMetadata
 from harness.impl.codex.ids_conversation_types import CodexTurnId
 from harness.impl.codex.ids_session_types import CodexSessionId
-from harness.impl.codex.model import CodexEffort, CodexModel
+from harness.impl.codex.model import CodexEffort
 
 
 class TaskStartedPayload(BaseModel):
@@ -52,7 +52,7 @@ class CollaborationModeSettings(BaseModel):
     """Represent collaboration mode settings."""
 
     model_config = FOREIGN
-    model: CodexModel | None = None
+    model: str | None = None
     reasoning_effort: CodexEffort | None = None
     developer_instructions: str | None = None
 
@@ -69,11 +69,11 @@ class ThreadSettingsBlock(BaseModel):
     """Represent thread settings block."""
 
     model_config = FOREIGN
-    model: CodexModel | None = None
+    model: str | None = None
     reasoning_effort: CodexEffort | None = None
     model_provider_id: str | None = None
     service_tier: str | None = None
-    approval_policy: str | None = None
+    approval_policy: str | ForeignMetadata | None = None
     approvals_reviewer: str | None = None
     cwd: str | None = None
     personality: str | None = None

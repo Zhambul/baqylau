@@ -16,7 +16,7 @@ export function contextCapture(context) {
         context: { model, window_tokens: limits.get(key) ?? null },
       });
     }
-    if (event.type === "session.step.ended") {
+    if (["session.step.ended", "session.step.failed"].includes(event.type)) {
       const saved = steps.get(event.data.assistantMessageID)?.context ?? null;
       steps.delete(event.data.assistantMessageID);
       return saved;

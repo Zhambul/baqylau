@@ -5,8 +5,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from baqylau_extension_api.models.documents import Diagnostic
 from baqylau_extension_api.models.observer_jobs import (
     ObservationCancelRequest,
+    ObservationCancelResult,
     ObservationJobBinding,
     ObservationJobRequest,
     ObservationReconcileRequest,
@@ -14,30 +16,46 @@ from baqylau_extension_api.models.observer_jobs import (
 from baqylau_extension_api.observers import requests as observer_requests, results as observer_results
 
 from domain.extension_jobs import JobCancelStatus, JobState
-from extensions import job_states, observer_calls, observer_settlement
+from extensions import job_settlement, job_states, observer_calls
 
 if TYPE_CHECKING:
     from baqylau_extension_api.models.documents import EncodedDocument
-    from baqylau_extension_api.models.observer_jobs import ObservationCancelResult
 
     from extensions.observer_models import ObserverRun, ObserverStores
     from extensions.observer_packages import ObserverPackage
     from repository.contract.extension_jobs import ExtensionJob
 
 PROVEN_STOPS = (JobCancelStatus.CANCELED, JobCancelStatus.OUTCOME_UNKNOWN)
+CANCELED_BEFORE_START = Diagnostic(
+    code="host.canceled_before_start", message="The job was canceled before it started, so the observer did not run.",
+)
 
 
 def cancel_observer_job(
     stores: ObserverStores, package: ObserverPackage, job: ExtensionJob, reason: str,
 ) -> tuple[ExtensionJob, ObservationCancelResult]:
-    """Ask the observer to stop one attempt and store only a proven stop.
+    """Stop one job; only a running attempt gets a cancel call, and only a proven stop is stored.
+
+    The host cancels a job that did not start. A job that ended keeps its
+    state and its result.
 
     Returns:
         The stored job and the checked acknowledgment.
 
     """
+    current, answer = job_states.host_cancel(stores.jobs, job, CANCELED_BEFORE_START)
+    if answer is None:
+        return _cancel_running(stores, package, current, reason)
+    binding = ObservationJobBinding.model_validate_json(current.binding)
+    return current, ObservationCancelResult(binding=binding, status=answer)
+
+
+def _cancel_running(
+    stores: ObserverStores, package: ObserverPackage, job: ExtensionJob, reason: str,
+) -> tuple[ExtensionJob, ObservationCancelResult]:
+    binding = observer_calls.current_binding(package, ObservationJobBinding.model_validate_json(job.binding))
     cancel_request = observer_requests.validate_observation_cancel(package.manifest, ObservationCancelRequest(
-        binding=ObservationJobBinding.model_validate_json(job.binding), reason=reason,
+        binding=binding, reason=reason,
     ))
     cancel_result = observer_results.validate_observation_cancel_result(
         cancel_request, package.observer.cancel_observation(cancel_request),
@@ -53,16 +71,20 @@ def reconcile_observer_job(
 ) -> ExtensionJob:
     """Inspect an uncertain attempt without running observe again, then settle it.
 
+    Only a job whose outcome is not known is inspected. Any other job is
+    returned as it is stored, so a queued job still runs.
+
     Returns:
         The stored job after the reconciled outcome.
 
     """
+    if job.state != JobState.OUTCOME_UNKNOWN:
+        return job
     package = observer_run.package
+    observation = observer_calls.current_attempt(package, ObservationJobRequest.model_validate_json(job.request))
     reconcile_request = observer_requests.validate_observation_reconcile(
-        package.manifest, package.schemas, ObservationReconcileRequest(
-            observation=ObservationJobRequest.model_validate_json(job.request), receipt=receipt,
-        ),
+        package.manifest, package.schemas, ObservationReconcileRequest(observation=observation, receipt=receipt),
     )
     reply = package.observer.reconcile_observation(reconcile_request)
     job_result = observer_calls.checked_result(package, reconcile_request.observation.binding, reply)
-    return observer_settlement.settle_result(stores, observer_run, job, job_result)
+    return job_settlement.settle_result(stores, observer_run.owner, job, job_result)

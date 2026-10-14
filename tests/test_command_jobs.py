@@ -16,6 +16,7 @@ from repository.contract.extension_jobs import ExtensionJob, ExtensionJobReposit
 from tests import (
     command_job_fixture as jobs_fixture,
     command_package_fixture as packages,
+    command_run_fixture,
     job_executor_fixture,
 )
 
@@ -91,7 +92,7 @@ def test_changed_settings_reject_the_command(main: repository_dependencies.Sqlit
     changed = replace(packages.a_package(fake_commands), settings=RuntimeSettings(revision=1))
 
     changed_dispatch = command_service.CommandDispatch((changed,), jobs_fixture.job_store(main))
-    job = command_dispatch_module.execute_command_job(changed_dispatch, accepted)
+    job = command_dispatch_module.execute_command_job(changed_dispatch, accepted, command_run_fixture.host(main))
 
     assert job.state == JobState.FAILED
     assert job.diagnostic is not None

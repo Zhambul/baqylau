@@ -105,6 +105,10 @@ class WindowInfo:
     focus — a tab merely selected inside a BACKGROUNDED terminal (a session the
     web dashboard just spawned while you are on your phone) is active but not
     focused.
+
+    `processes` holds the processes that the terminal reports. A reader that
+    must know which process a window hosts adds the processes below them with
+    `terminal.processes.with_descendants`, because that read is slow.
     """
 
     window_id: WindowId

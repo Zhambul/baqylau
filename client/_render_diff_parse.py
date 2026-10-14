@@ -14,7 +14,7 @@ from _render_styles import (
     REMOVED_DIFF_ROW,
 )
 
-_DIFF_HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+_DIFF_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
 def _diff_rows(unified_diff: str) -> list[_DiffRow]:
@@ -37,7 +37,10 @@ def _parse_diff_input_line(parsed: list[_DiffRow], state: _DiffParseState, line:
         if state.old_number is not None:
             parsed.append(_DiffRow("sep", None, "⋮"))
         state.old_number = int(hunk.group(1))
-        state.new_number = int(hunk.group(2))
+        state.new_number = int(hunk.group(3))
+        # A hunk header without a count has one line.
+        state.old_left = int(hunk.group(2) or 1)
+        state.new_left = int(hunk.group(4) or 1)
         return
     if _is_diff_metadata(line, state):
         return
@@ -47,10 +50,12 @@ def _parse_diff_input_line(parsed: list[_DiffRow], state: _DiffParseState, line:
 
 
 def _is_diff_metadata(line: str, state: _DiffParseState) -> bool:
+    # Inside a hunk, a line that starts with `--- ` is a removed line, for
+    # example a removed SQL comment. Only the line counts of the hunk tell it.
     return (
         state.old_number is None
         or state.new_number is None
-        or line.startswith(("--- ", "+++ "))
+        or (line.startswith(("--- ", "+++ ")) and not state.in_hunk())
         or line == r"\ No newline at end of file"
     )
 
@@ -62,13 +67,17 @@ def _parsed_diff_line(line: str, state: _DiffParseState) -> _DiffRow | None:
         return None
     if line.startswith("-"):
         state.old_number = old_number + 1
+        state.old_left -= 1
         return _DiffRow(REMOVED_DIFF_ROW, old_number, line[1:])
     if line.startswith("+"):
         state.new_number = new_number + 1
+        state.new_left -= 1
         return _DiffRow("added", new_number, line[1:])
     if line.startswith(" "):
         state.old_number = old_number + 1
         state.new_number = new_number + 1
+        state.old_left -= 1
+        state.new_left -= 1
         return _DiffRow("context", new_number, line[1:])
     return None
 

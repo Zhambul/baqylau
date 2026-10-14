@@ -69,7 +69,7 @@ def _metadata_events(
 
 
 def _agent_metadata(raw_event: raw_events.RawEvent) -> records.AgentMetaFile:
-    if raw_event.source_type not in {"child_transcript", "teammate_transcript"}:
+    if raw_event.source_type not in {"child_transcript", "child_replay", "teammate_transcript"}:
         return records.AgentMetaFile()
     metadata_path = dependencies.pathlib.Path(raw_event.source_name).with_suffix(".meta.json")
     try:

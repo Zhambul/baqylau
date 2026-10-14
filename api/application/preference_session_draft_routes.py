@@ -1,7 +1,9 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Provide session composer and dialog draft routes."""
 
-from fastapi import APIRouter
+from http import HTTPStatus
+
+from fastapi import APIRouter, HTTPException
 
 from api.application.models.preferences.composer_draft_request import ComposerDraftRequest
 from api.application.models.preferences.dialog_draft_request import DialogDraftRequest
@@ -46,12 +48,18 @@ def save_dialog_draft(
     Returns:
         The saved response.
 
+    Raises:
+        HTTPException: If the question is no longer pending or its answers changed.
+
     """
     selections = tuple(AnswerSelection(answer.selected, answer.other) for answer in dialog_draft_request.answers)
-    workspace.save_dialog_draft(
-        SessionId(session_id),
-        AttentionId(dialog_draft_request.attention_id),
-        selections,
-        dialog_draft_request.origin,
-    )
+    try:
+        workspace.save_dialog_draft(
+            SessionId(session_id),
+            AttentionId(dialog_draft_request.attention_id),
+            selections,
+            dialog_draft_request.origin,
+        )
+    except ValueError as error:
+        raise HTTPException(HTTPStatus.CONFLICT, str(error)) from error
     return SavedResponse()

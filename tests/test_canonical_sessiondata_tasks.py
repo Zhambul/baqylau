@@ -98,3 +98,24 @@ def test_task_nobody_has_listed_yet_still_belongs() -> None:
         ),
     )
     assert [task.task_id for task in folding.session_from(state).tasks] == [session_values.FIRST_TASK_ID]
+
+
+def test_emptied_task_list_has_no_tasks() -> None:
+    """Show no task when the list of the session becomes empty.
+
+    Claude Code deletes every task file, or Codex sends an empty plan. An empty
+    list is a list with no tasks, not a missing list.
+    """
+    state = folding.fold(
+        *session_fixtures.alive(),
+        session_domain.event_work.TaskChanged(
+            session_values.FIRST_TASK_ID,
+            session_values.FIRST_TASK_TEXT,
+            None,
+            session_domain.work_state.TaskState.COMPLETED,
+            session_values.LEAD,
+        ),
+        session_domain.event_work.TaskListChanged(session_values.TASK_LIST_ID, (session_values.FIRST_TASK_ID,)),
+        session_domain.event_work.TaskListChanged(session_values.TASK_LIST_ID, ()),
+    )
+    assert folding.session_from(state).tasks == ()

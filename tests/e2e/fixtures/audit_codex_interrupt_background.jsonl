@@ -1,0 +1,10 @@
+{"type":"session_meta","payload":{"id":"session-one","cwd":"/tmp/codex-turn-test"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn-one"}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"call-server","input":"text(await tools.exec_command({cmd:\"npm run dev\",yield_time_ms:1000}));","internal_chat_message_metadata_passthrough":{"turn_id":"turn-one"}}}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call-server","output":[{"type":"input_text","text":"Script completed\nWall time 1.0 seconds\nOutput:\n"},{"type":"input_text","text":"{\"session_id\":36126,\"output\":\"server ready\"}"}]}}
+{"type":"event_msg","payload":{"type":"turn_aborted","turn_id":"turn-one","reason":"interrupted"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn-two"}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"call-stop","input":"text(await tools.write_stdin({session_id:36126,chars:\"\\u0003\",yield_time_ms:1000}));","internal_chat_message_metadata_passthrough":{"turn_id":"turn-two"}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"native-server","process_id":36126,"command":["/bin/zsh","-lc","npm run dev"],"status":"completed","aggregated_output":"server ready\nstopped","exit_code":0}}}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call-stop","output":[{"type":"input_text","text":"Script completed\nWall time 0.5 seconds\nOutput:\n"},{"type":"input_text","text":"{\"exit_code\":0,\"output\":\"stopped\"}"}]}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-two","last_agent_message":"Done."}}

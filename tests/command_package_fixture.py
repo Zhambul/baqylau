@@ -17,6 +17,7 @@ from tests.extension_api import operation_samples, service_samples
 
 if TYPE_CHECKING:
     from baqylau_extension_api.contracts.lifecycle import ExtensionLifecycle
+    from baqylau_extension_api.contracts.operations import ExtensionCommands
 
 OWNER = operation_samples.OWNER
 COMMAND_ID = operation_samples.COMMAND_ID
@@ -80,7 +81,7 @@ class FakePlugin:
     capabilities: ExtensionCapabilities
 
 
-def a_package(fake_commands: FakeCommands, *, effect: Literal["read", "write"] = "read") -> RegistryPackage:
+def a_package(fake_commands: ExtensionCommands, *, effect: Literal["read", "write"] = "read") -> RegistryPackage:
     """Build an enabled package double with the command capability.
 
     Returns:

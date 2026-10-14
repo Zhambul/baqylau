@@ -8,17 +8,20 @@ event. A window that reports only its own program therefore cannot answer the
 one question ownership asks — does this window host the process of my session?
 
 The whole table is read at once, because one read answers for every window and
-costs the same as a read for one process.
+costs the same as a read for one process. That read is slow on a busy machine,
+so a terminal reports only its own programs, and only a reader that asks which
+process a window hosts adds the processes below them with `with_descendants`.
 """
 
 from __future__ import annotations
 
 from contextlib import suppress
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import psutil
 
-from terminal.models.values import WindowProcess
+from terminal.models.values import WindowInfo, WindowProcess
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -58,6 +61,22 @@ class ProcessTree:
             return ()
         return self._below(process_id, set())
 
+    def hosted(self, reported: tuple[WindowProcess, ...]) -> tuple[WindowProcess, ...]:
+        """Return the reported processes and every live process below them.
+
+        Returns:
+            The reported processes first, then each process below them once.
+
+        """
+        found = list(reported)
+        known = {process.process_id for process in reported}
+        for process in reported:
+            for below in self.descendants(process.process_id):
+                if below.process_id not in known:
+                    known.add(below.process_id)
+                    found.append(below)
+        return tuple(found)
+
     def _below(self, process_id: int, seen: set[int]) -> tuple[WindowProcess, ...]:
         seen.add(process_id)
         found: list[WindowProcess] = []
@@ -67,6 +86,23 @@ class ProcessTree:
             found.append(child)
             found.extend(self._below(child.process_id, seen))
         return tuple(found)
+
+
+def with_descendants(windows: tuple[WindowInfo, ...]) -> tuple[WindowInfo, ...]:
+    """Add the live processes below the processes that each window reports.
+
+    Returns:
+        The windows, each with its reported processes and every process below them.
+
+    """
+    if not any(window_info.processes for window_info in windows):
+        return windows
+    process_tree = ProcessTree.sample()
+    return tuple(_hosting(window_info, process_tree) for window_info in windows)
+
+
+def _hosting(window_info: WindowInfo, process_tree: ProcessTree) -> WindowInfo:
+    return replace(window_info, processes=process_tree.hosted(window_info.processes))
 
 
 def _record(children: dict[int, list[WindowProcess]], process: psutil.Process) -> None:

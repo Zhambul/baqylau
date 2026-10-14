@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 from domain.ids import WindowId
 from harness.contract import ComposerDriver
+from harness.impl.codex.controls.screen_lines import below_last_prompt
 
 Driver = ComposerDriver
 POLL_SECONDS = 0.15
@@ -52,11 +53,15 @@ def poll(
 def dialog_open(screen: str) -> bool:
     """Return true when the question dialog is visible.
 
+    Only a footer below the last prompt marker counts, so dialog words in the
+    transcript do not open the dialog.
+
     Returns:
         True when the question dialog is visible.
 
     """
-    return FOOT in screen or NOTES_FOOT in screen
+    footer = below_last_prompt(screen)
+    return FOOT in footer or NOTES_FOOT in footer
 
 
 def notes_open(screen: str) -> bool:
@@ -66,7 +71,7 @@ def notes_open(screen: str) -> bool:
         True when the notes input is visible.
 
     """
-    return NOTES_FOOT in screen
+    return NOTES_FOOT in below_last_prompt(screen)
 
 
 def confirm_open(screen: str) -> bool:

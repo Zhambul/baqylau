@@ -10,7 +10,7 @@ import psutil
 
 from terminal import processes
 from terminal.impl.kitty import metadata as kitty_metadata, remote_text, remote_tree
-from terminal.models.values import WindowProcess
+from terminal.models.values import TabId, WindowId, WindowInfo, WindowProcess
 
 if TYPE_CHECKING:
     import pytest
@@ -40,25 +40,66 @@ def test_sample_skips_unreadable_process(monkeypatch: pytest.MonkeyPatch) -> Non
     assert sampled.descendants(ROOT_PROCESS_ID) == (WindowProcess(CHILD_PROCESS_ID, ("child",)),)
 
 
-def test_kitty_window_reports_its_child_process() -> None:
-    """Report the process that speaks for the session, not only the program.
+def test_kitty_window_reports_only_its_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read no process table for a window list.
+
+    Each loop of the daemon lists the windows several times each second, and a
+    read of the whole process table took 349 ms on a busy machine.
+    """
+    monkeypatch.setattr(psutil, "process_iter", Mock(side_effect=AssertionError("the process table was read")))
+    tab = remote_tree.KittyTab(id=1, windows=[_opencode_window()])
+    remote = Mock()
+    remote.ls.return_value = [remote_tree.KittyOSWindow(tabs=[tab])]
+
+    window = kitty_metadata.KittyMetadata(remote).windows()[0]
+
+    assert [process.process_id for process in window.processes] == [PROGRAM_PROCESS_ID]
+
+
+def test_kitty_adds_the_child_process_on_demand(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Report the process that speaks for the session when a reader asks for it.
 
     Kitty names the program it started. OpenCode2 starts its native server as a
     child, and that child is the process that reports. A window that hides it
     cannot be attached to its own session.
     """
-    window_info = remote_tree.KittyWindowInfo(
+    server = WindowProcess(SERVER_PROCESS_ID, ("/lib/opencode2.exe", "serve"))
+    process_tree = processes.ProcessTree({PROGRAM_PROCESS_ID: (server,)})
+    monkeypatch.setattr(processes.ProcessTree, "sample", Mock(return_value=process_tree))
+    window = WindowInfo(
+        window_id=WindowId("7"),
+        tab_id=TabId("1"),
+        tags={},
+        columns=0,
+        lines=0,
+        is_first_in_tab=True,
+        tab_is_active=True,
+        tab_is_focused=True,
+        processes=kitty_metadata.window_processes(_opencode_window()),
+    )
+
+    hosting = kitty_metadata.KittyMetadata(Mock()).with_descendants((window,))[0]
+
+    assert [process.process_id for process in hosting.processes] == [PROGRAM_PROCESS_ID, SERVER_PROCESS_ID]
+
+
+def test_hosted_names_each_process_once() -> None:
+    """Keep a reported child once when the terminal names it and its parent."""
+    shell = WindowProcess(CHILD_PROCESS_ID, ("zsh",))
+    process_tree = processes.ProcessTree({ROOT_PROCESS_ID: (shell,)})
+
+    hosted = process_tree.hosted((WindowProcess(ROOT_PROCESS_ID, ("kitty",)), shell))
+
+    assert [process.process_id for process in hosted] == [ROOT_PROCESS_ID, CHILD_PROCESS_ID]
+
+
+def _opencode_window() -> remote_tree.KittyWindowInfo:
+    return remote_tree.KittyWindowInfo(
         id=7,
         foreground_processes=[
             remote_tree.KittyProcess(pid=PROGRAM_PROCESS_ID, cmdline=["/bin/opencode2", "--standalone"]),
         ],
     )
-    server = WindowProcess(SERVER_PROCESS_ID, ("/lib/opencode2.exe", "serve"))
-    process_tree = processes.ProcessTree({PROGRAM_PROCESS_ID: (server,)})
-
-    reported = kitty_metadata.window_processes(window_info, process_tree)
-
-    assert [process.process_id for process in reported] == [PROGRAM_PROCESS_ID, SERVER_PROCESS_ID]
 
 
 def test_process_tree_reads_every_depth_once() -> None:

@@ -43,12 +43,17 @@ class HealthTracker:
         return _StageHealth(self, where, audit)
 
     def failed(self, extension_id: str, where: str) -> None:
-        """Add one failure; at the limit, the failed callback runs once."""
+        """Add one failure; at the limit and after it, the failed callback runs.
+
+        Only a running extension fails, and the count stays when the user
+        enables the extension again. So each failure from the limit on asks for
+        the disable, also after a refused disable or after a new enable.
+        """
         health = self.store.record_failure(HealthFailure(
             extension_id=extension_id, where=where, at=self.clock(), limit=self.policy.failure_limit,
         ))
         self._owners().add(extension_id)
-        if health.state == HealthState.FAILED and health.consecutive_failures == self.policy.failure_limit:
+        if health.state == HealthState.FAILED and health.consecutive_failures >= self.policy.failure_limit:
             self.on_failed(health)
 
     def succeeded(self, extension_id: str) -> None:

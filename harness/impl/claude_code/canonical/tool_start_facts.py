@@ -83,6 +83,8 @@ def assignment_started(
         support.content(arguments.description or prompt or ""),
         actor_name=str(actor_name) if actor_name else None,
         prompt=support.content(prompt, markdown=True) if prompt else None,
+        # The Agent call is in the transcript and the hooks of the actor that gives the work.
+        by_assigner=True,
     )
     draft = support.CanonicalEventDraft("actor_assignment", str(assignment_id), "started", payload)
     return support.event(raw_event, draft)

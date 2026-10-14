@@ -115,7 +115,9 @@ class ClaudeHookGateway(HarnessHookGateway):
 
         """
         document = records.HookPayload.model_validate_json(harness_hook_request.payload)
-        hook_observation = observation.hook_observation(document, harness_hook_request.payload)
+        hook_observation = observation.hook_observation(
+            document, harness_hook_request.payload, harness_hook_request.client_process_id,
+        )
         raw_events = _hook_events(harness_hook_request, hook_observation)
         output_events, reply = shell_output.shell_output_events(
             document,

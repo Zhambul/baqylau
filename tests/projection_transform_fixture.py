@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import NoReturn
 
 from baqylau_extension_api.identities import DerivedIdentity, derived_projection_change_id
 from baqylau_extension_api.models import documents, projection_transforms
 from baqylau_extension_api.models.projection_changes import ExtensionEntryChange, ExtensionRecordChange
 from baqylau_extension_api.models.projection_entries import ProjectedEntry
 from baqylau_extension_api.models.transforms import Drop, Insert
+from baqylau_extension_api.runtime.models import ExtensionTransportError
 
 from tests.projection_pass_fixture import ENTRY_TYPE, EXTRA_KEY, OWNER
 
@@ -73,3 +75,20 @@ class AddEntryTransformer:
                 input_id=anchor.change_id, output_key=EXTRA_KEY, position="after", document=addition,
             ),),
         )
+
+
+class TimedOutTransformer:
+    """Fail each transform as a worker that does not answer in time."""
+
+    def transform(
+        self, transform_request: projection_transforms.ProjectionTransformRequest,
+    ) -> NoReturn:
+        """Fail before any result.
+
+        Raises:
+            ExtensionTransportError: Always.
+
+        """
+        cursor = transform_request.binding.context.input_cursor
+        message = f"transform at {cursor} timed out"
+        raise ExtensionTransportError(message)

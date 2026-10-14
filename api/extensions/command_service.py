@@ -8,7 +8,6 @@ from extensions.command_dispatch import (
     CommandDispatch as CommandDispatch,
     CommandSubmission,
     accept_command as accept_host_command,
-    run_command as run_host_command,
 )
 from extensions.command_packages import CommandNotFoundError as CommandNotFoundError
 from repository.contract.extension_jobs import ExtensionJob
@@ -28,22 +27,6 @@ def accept_command(
 
     """
     return accept_host_command(dispatch, extension_id, command_id, scope, submission(document))
-
-
-def run_command(
-    dispatch: CommandDispatch,
-    extension_id: str,
-    command_id: str,
-    scope: ExtensionScope,
-    document: command_models.ExtensionCommandRequest,
-) -> ExtensionJob:
-    """Accept and run one command against the active package.
-
-    Returns:
-        The stored job after its final state.
-
-    """
-    return run_host_command(dispatch, extension_id, command_id, scope, submission(document))
 
 
 def submission(document: command_models.ExtensionCommandRequest) -> CommandSubmission:

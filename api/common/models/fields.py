@@ -5,12 +5,28 @@
 from typing import Annotated
 
 from fastapi import Path
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from api.config import SESSION_ID_PATTERN
 
 RequiredText = Annotated[str, Field(min_length=1)]
 Scalar = str | int | float | bool | None
+
+# A draft sequence orders two writes. JSON can carry 1e400, which Python reads
+# as infinity: that draft won every later order check, and the frame sent it
+# as null. So a sequence must be a finite number.
+FiniteNumber = Annotated[float, Field(allow_inf_nan=False)]
+
+# A directory that the daemon resolves on disk. `Path.resolve()` raises for a
+# NUL byte, so the request refuses that byte here. These constraints are not a
+# FastAPI parameter, so the same type works in a body and in a query.
+_WITHOUT_NUL = r"^[^\x00]*$"
+PathText = Annotated[str, StringConstraints(pattern=_WITHOUT_NUL)]
+RequiredPathText = Annotated[str, StringConstraints(min_length=1, pattern=_WITHOUT_NUL)]
+
+# SQLite keeps a signed 64-bit integer (2**63 - 1 at most). A larger cursor
+# fails in the query.
+SQLITE_INTEGER_LIMIT = 9223372036854775807
 
 # The two identifiers that arrive in a URL, constrained where they arrive.
 #

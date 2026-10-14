@@ -166,6 +166,10 @@ def _monitor_output_finished(
         else tool_calls.monitor_shell(source.raw_event, record.task)
     )
     if shell_id is None:
+        # A restarted daemon did not see the arm, so the transcript gives the Monitor call.
+        call_id = transcript.monitor_call(source.raw_event.source_name, claude_ids.ClaudeCodeShellId(record.task))
+        shell_id = None if call_id is None else claude_ids.shell_id_from_claude_code_call(call_id)
+    if shell_id is None:
         return None
     payload = event_shell.ShellOutputFinished(shell_id, background_outcome(record.status))
     tool_calls.monitor_finished(source.raw_event, shell_id)

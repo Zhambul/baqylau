@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from baqylau_extension_api.schemas import SchemaSet
 
-from extensions import projection_pass
+from extensions import pass_health, projection_pass
 from extensions.models.registry import RuntimeSettings
 from extensions.projector_packages import ProjectorPackage
 from repository.impl.sqlite import extension_projections, extension_records
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from repository.impl.sqlite.connection import SqliteDatabase
 
 RUNTIME_REVISION = "runtime-one"
+NO_HEALTH = pass_health.AuditOnlyHealth(lambda _owner: None)
 
 
 def build_pass(main: SqliteDatabase) -> projection_pass.ProjectionPass:

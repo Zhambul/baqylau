@@ -30,7 +30,7 @@ EXPECTED_ENTER_ATTEMPTS = 2
 def test_type_command_verifies_submit_and_retries(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify type command verifies the submit and retries the enter."""
     monkeypatch.setattr("harness.impl.claude_code.controls.tui.time.sleep", lambda _seconds: None)
-    monkeypatch.setattr("harness.impl.claude_code.controls.clipboard_image.clear_image", clipboard_has_no_image)
+    monkeypatch.setattr("harness.impl.claude_code.controls.clipboard_image.has_image", clipboard_has_no_image)
     monkeypatch.setattr(
         claude_tui,
         "_submission_pending",
@@ -53,7 +53,7 @@ def test_type_command_confirms_attachment_prompt(
 ) -> None:
     """Verify type command confirms an attachment prompt with the enter retry budget."""
     monkeypatch.setattr("harness.impl.claude_code.controls.tui.time.sleep", lambda _seconds: None)
-    monkeypatch.setattr("harness.impl.claude_code.controls.clipboard_image.clear_image", clipboard_has_no_image)
+    monkeypatch.setattr("harness.impl.claude_code.controls.clipboard_image.has_image", clipboard_has_no_image)
     monkeypatch.setattr(
         claude_tui,
         "_submission_pending",

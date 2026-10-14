@@ -123,6 +123,10 @@ PYDANTIC_PACKAGE = "pydantic"
 PYDANTIC_DEPENDENCIES = (PYDANTIC_PACKAGE,)
 
 
+# The pane counts columns with the cell rules of kitty.
+WCWIDTH_DEPENDENCIES = ("wcwidth",)
+
+
 PYTHON_FILE_PATTERN = "*.py"
 
 
@@ -143,6 +147,7 @@ CLIENT_DEPENDENCIES = MappingProxyType({
     "_extension_selector.py": PYDANTIC_DEPENDENCIES,
     "_model_terminal.py": PYDANTIC_DEPENDENCIES,
     "_pane_connection.py": PYDANTIC_DEPENDENCIES,
+    "_render_width.py": WCWIDTH_DEPENDENCIES,
     "terminal_keys.py": PYDANTIC_DEPENDENCIES,
     "terminal_pane.py": PYDANTIC_DEPENDENCIES,
 })
@@ -214,7 +219,8 @@ def _checks_root_anchor(path: Path) -> bool:
         Whether a file must not walk up to the repository root.
 
     """
-    if "__pycache__" in path.parts or ".venv" in path.parts:
+    # A worktree in .claude is a copy of the repository, not a part of it.
+    if any(part in {"__pycache__", ".git", ".claude", ".venv"} for part in path.parts):
         return False
     relative_path = path.relative_to(ROOT).as_posix()
     return relative_path not in ROOT_ANCHORS and not relative_path.startswith("tests/")

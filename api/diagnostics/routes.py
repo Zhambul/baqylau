@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
+from api.common.models.fields import SQLITE_INTEGER_LIMIT
 from api.diagnostics.models import (
     AuditProblemResponse,
     DiagnosticsCheckpointResponse,
@@ -48,10 +49,10 @@ def checkpoint(diagnostics: Diagnostics) -> DiagnosticsCheckpointResponse:
 @router.get("/report")
 def report(
     diagnostics: Diagnostics,
-    after_raw_event: Annotated[int, Query(ge=0)] = 0,
-    through_raw_event: Annotated[int, Query(ge=0)] = 0,
-    after_audit_error: Annotated[int, Query(ge=0)] = 0,
-    through_audit_error: Annotated[int, Query(ge=0)] = 0,
+    after_raw_event: Annotated[int, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = 0,
+    through_raw_event: Annotated[int, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = 0,
+    after_audit_error: Annotated[int, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = 0,
+    through_audit_error: Annotated[int, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = 0,
 ) -> DiagnosticsReportResponse:
     """Report.
 
@@ -123,7 +124,8 @@ def terminal_diagnostics(
 
     """
     windows = []
-    for window in terminal_plugin.metadata.windows():
+    metadata = terminal_plugin.metadata
+    for window in metadata.with_descendants(metadata.windows()):
         screen = terminal_plugin.viewport.read_screen(
             ScreenReadRequest(window.window_id),
         )

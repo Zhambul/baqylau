@@ -26,7 +26,12 @@ DISTINCT_HOOK_PAYLOAD_COUNT = 2
 
 
 def test_claude_hook_and_child_transcript() -> None:
-    """Verify claude hook and child transcript deduplicate actor start."""
+    """Verify claude hook and child transcript start one actor.
+
+    The hook names one run of the child, because a teammate or a resumed
+    agent runs again with the same hook bytes. So the two starts are two facts
+    of one actor with one role.
+    """
     hook = replace(
         raw_event(
             {
@@ -61,7 +66,7 @@ def test_claude_hook_and_child_transcript() -> None:
     hook_start = ClaudeCanonicalTranslator().translate(hook).canonical_events[0]
     transcript_start = ClaudeCanonicalTranslator().translate(transcript_record).canonical_events[0]
 
-    assert encoded_event(hook_start) == encoded_event(transcript_start)
+    assert (hook_start.actor_id, hook_start.payload) == (transcript_start.actor_id, transcript_start.payload)
 
 
 def test_claude_subagent_stop_hook_finishes_actor() -> None:

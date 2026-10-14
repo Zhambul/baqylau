@@ -116,7 +116,7 @@ def mcp_completed(mcp_item: record_mcp_items.McpToolCallItem) -> record_terminal
         title=mcp_item.arguments.title if mcp_item.arguments else None,
         result=mcp_result_text(result) or None,
         result_is_error=result.is_error if result else False,
-        browser_use=bool(result and result.metadata and result.metadata.browser_use),
+        browser_use=bool(result and result.metadata and result.metadata.browser_use_flag),
     )
 
 

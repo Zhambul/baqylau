@@ -52,6 +52,8 @@ class ExecResultRecord:
     process_id: CodexShellId | None = None
     running: bool = False
     interrupted: bool = False
+    # A code-mode script stopped at an error, so its later commands did not run.
+    script_failed: bool = False
     ts: str | None = None
 
 

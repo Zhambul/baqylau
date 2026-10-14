@@ -1,0 +1,2 @@
+{"type":"user","uuid":"prompt-record","promptId":"prompt-one","origin":{"kind":"human"},"promptSource":"typed","message":{"role":"user","content":"Read the thread."}}
+{"type":"assistant","uuid":"error-record","parentUuid":"prompt-record","isApiErrorMessage":true,"error":"authentication_failed","message":{"id":"response-error","role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Not logged in · Please run /login"}],"stop_reason":"stop_sequence","stop_sequence":""}}

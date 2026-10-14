@@ -1,0 +1,2 @@
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"batch-one","input":"text(await tools.exec_command({cmd:\"sleep 30\",yield_time_ms:1000}));"}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"batch-two","input":"text(await tools.exec_command({cmd:\"printf ready\",yield_time_ms:1000}));text(await tools.write_stdin({session_id:57150,chars:\"\",yield_time_ms:1000}));"}}

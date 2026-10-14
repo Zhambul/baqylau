@@ -13,6 +13,8 @@ from engine.interpret import output_source
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 LARGE_OUTPUT_BYTES = 4 * MAX_CONTENT_BYTES
 MAXIMUM_RAW_EVENTS = 8
 BYTE_VALUES = 256
@@ -50,3 +52,20 @@ def test_large_output_is_few_raw_events(tmp_path: Path) -> None:
     assert len(raw_events) <= MAXIMUM_RAW_EVENTS
     assert all(len(raw_event.payload) <= MAX_CONTENT_BYTES for raw_event in raw_events)
     assert raw_events[-1].source_position == str(LARGE_OUTPUT_BYTES)
+
+
+def test_followed_output_stops_at_its_size_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep only the first part of a very large output.
+
+    A command can write gigabytes to a followed file. Each byte became a
+    stored chunk, and one command added 418 MB to the database.
+    """
+    monkeypatch.setattr(output_source, "MAXIMUM_FOLLOWED_BYTES", 2 * output_source.READ_SIZE)
+    output_path = tmp_path / "large.out"
+    output_path.write_bytes(ALL_BYTES * (LARGE_OUTPUT_BYTES // len(ALL_BYTES)))
+    source = _source(output_path)
+
+    raw_events = source.read(None)
+
+    assert raw_events[-1].source_position == str(output_source.MAXIMUM_FOLLOWED_BYTES)
+    assert source.read(raw_events[-1].source_position) == ()

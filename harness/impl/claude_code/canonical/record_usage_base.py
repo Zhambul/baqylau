@@ -42,6 +42,8 @@ class UsageIterationType(StrEnum):
 
     MESSAGE = "message"
     FALLBACK_MESSAGE = "fallback_message"
+    # Claude Code 2.1.296 reports the tokens of an advisor call as one iteration.
+    ADVISOR_MESSAGE = "advisor_message"
 
 
 class UsageIteration(BaseModel):

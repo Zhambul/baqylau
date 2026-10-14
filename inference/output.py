@@ -1,18 +1,16 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Read a structured title from provider terminal output."""
+"""Read the answer from provider terminal output."""
 
 from __future__ import annotations
 
-import re
+from itertools import chain
+from typing import TYPE_CHECKING
 
-from pydantic import TypeAdapter, ValidationError
+from inference.output_decoders import provider_answers
+from inference.provider_errors import ProviderAnswerMissingError, ProviderAvailabilityError
 
-from inference.output_decoders import claude_title, codex_title, direct_title
-from inference.provider_errors import (
-    ProviderAvailabilityError,
-    ProviderTitleMissingError,
-    ProviderTitleShapeError,
-)
+if TYPE_CHECKING:
+    from inference.contract import AnswerFormat
 
 UNAVAILABLE_MARKERS = (
     "rate limit",
@@ -24,74 +22,37 @@ UNAVAILABLE_MARKERS = (
     "authentication_error",
     "not logged in",
 )
-ESCAPED_TITLE = re.compile(r'\\?"title\\?"\s*:\s*\\?"((?:\\.|[^"\\])*)\\?"')
-MINIMUM_TITLE_WORDS = 3
 
 
-def title_from_output(output: str) -> str:
-    """Return a valid title from one provider output stream.
+def answer_from_output(output: str, answer_format: AnswerFormat | None) -> str:
+    """Return the answer from one provider output stream.
+
+    A request with an answer format reads each provider answer, and then each
+    document of the output, with the read function of that format.
 
     Returns:
-        A valid title from one provider output stream.
+        The last plain answer, or the first answer of the requested format.
 
     Raises:
         ProviderAvailabilityError: If a provider is not available.
-        ProviderTitleMissingError: If a provider has no title.
-        ProviderTitleShapeError: If a provider title has an invalid shape.
+        ProviderAnswerMissingError: If a provider gave no usable answer.
 
     """
-    title, invalid_shape = _document_title(output)
-    if title:
-        return title
-    escaped_title = _escaped_title(output)
-    if escaped_title:
-        if _has_requested_title_shape(escaped_title):
-            return escaped_title
-        invalid_shape = True
+    documents = _document_candidates(output)
+    answers = tuple(chain.from_iterable(map(provider_answers, documents)))
+    if answer_format is None:
+        answer = next(iter(answers), None)
+    else:
+        candidates = (*answers, *documents)
+        answer = next(filter(None, map(answer_format.read, candidates)), None)
+    if answer:
+        return answer
     lowered_output = output.lower()
     if any(marker in lowered_output for marker in UNAVAILABLE_MARKERS):
         raise ProviderAvailabilityError
-    if invalid_shape:
-        raise ProviderTitleShapeError
-    raise ProviderTitleMissingError
-
-
-def _document_title(output: str) -> tuple[str | None, bool]:
-    invalid_shape = False
-    for candidate in _document_candidates(output):
-        title = _title_from_document(candidate)
-        if not title:
-            continue
-        if _has_requested_title_shape(title):
-            return title, invalid_shape
-        invalid_shape = True
-    return None, invalid_shape
+    raise ProviderAnswerMissingError
 
 
 def _document_candidates(output: str) -> tuple[str, ...]:
     lines = output.splitlines()
     return *reversed(lines), "".join(lines)
-
-
-def _title_from_document(document_text: str) -> str | None:
-    title = direct_title(document_text)
-    if title:
-        return title
-    title = codex_title(document_text)
-    if title:
-        return title
-    return claude_title(document_text)
-
-
-def _escaped_title(output: str) -> str | None:
-    match = ESCAPED_TITLE.search(output)
-    if match is None:
-        return None
-    try:
-        return TypeAdapter(str).validate_json(f'"{match.group(1)}"')
-    except ValidationError:
-        return None
-
-
-def _has_requested_title_shape(title: str) -> bool:
-    return len(title.split()) >= MINIMUM_TITLE_WORDS

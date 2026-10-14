@@ -225,12 +225,10 @@ class _CodexPendingShells(_CodexTranslationLifecycle):
         if not native_command:
             return None
         source_key = event_dependencies.translator_started_events.source_key(raw_event)
+        open_shell = self._open_shell_for_command(source_key, native_command)
+        if open_shell is not None:
+            return open_shell
         command_texts = runtime_dependencies.translator_recovery.command_texts(native_command)
-        candidates = self._pending_exec_candidates(source_key, command_texts)
-        # Equal commands have equal meaning here. Native completions arrive in
-        # start order, so the oldest open wrapper is the stable owner.
-        if candidates:
-            return candidates[0]
 
         # The call is durable in the rollout even when an application restart
         # cleared translator memory. Rebuild the pending set up to, but not
@@ -246,12 +244,22 @@ class _CodexPendingShells(_CodexTranslationLifecycle):
         self._call_records[source_key, recovered_call.call_id] = recovered_call
         return dependencies.translator_id_dependencies.ids_session.shell_id_from_codex_call(recovered_call.call_id)
 
-    def _pending_exec_candidates(
+    def _open_shell_for_command(
         self,
         source_key: str,
-        command_texts: set[str],
-    ) -> list[dependencies.translator_type_dependencies.ids.ShellId]:
-        candidates = []
+        native_command: tuple[str, ...],
+    ) -> dependencies.translator_type_dependencies.ids.ShellId | None:
+        """Find the open command with this text in translator memory.
+
+        Returns:
+            The shell id of the oldest open command, or None.
+
+        """
+        if not native_command:
+            return None
+        command_texts = runtime_dependencies.translator_recovery.command_texts(native_command)
+        # Equal commands have equal meaning here. Native completions arrive in
+        # start order, so the oldest open wrapper is the stable owner.
         for (known_source, native_call_id), call_record in self._call_records.items():
             if not runtime_dependencies.translator_indexes.is_pending_exec_candidate(
                 known_source, call_record, source_key, command_texts,
@@ -261,8 +269,8 @@ class _CodexPendingShells(_CodexTranslationLifecycle):
                 dependencies.translator_id_dependencies.ids_session_types.CodexCallId(native_call_id),
             )
             if not runtime_dependencies.translator_indexes.has_shell(self._finished_shells, source_key, shell_id):
-                candidates.append(shell_id)
-        return candidates
+                return shell_id
+        return None
 
     def _process_shell(
         self,
@@ -746,14 +754,14 @@ class _CodexSessionTranslator(_CodexSourceTranslator):
             dependencies.translator_type_dependencies.event_base.EventPayload
         ]
     ]:
-        source_key = source.source_key
         session_id = source.raw_event.session_id
         native_turn_id = dependencies.translator_id_dependencies.ids_conversation_types.CodexTurnId(
             record.turn or f"{session_id}:{source.native_identity}",
         )
-        self._active_turns[source_key] = native_turn_id
+        events = self._lost_turn_events(source, native_turn_id)
+        self._active_turns[source.source_key] = native_turn_id
         turn_id = dependencies.translator_id_dependencies.ids_conversation.turn_id_from_codex(native_turn_id)
-        events = [
+        events.append(
             dependencies.translator_codex_dependencies.support.event(
                 source.raw_event,
                 dependencies.translator_service_dependencies.CanonicalEventDraft(
@@ -765,7 +773,7 @@ class _CodexSessionTranslator(_CodexSourceTranslator):
                     occurred_at=source.occurred_at,
                 ),
             ),
-        ]
+        )
         if source.raw_event.parent_actor_id is not None and source.raw_event.source_type == "child_rollout":
             events.append(
                 event_dependencies.translator_child_events.child_assignment_started(source, native_turn_id, turn_id),
@@ -789,22 +797,7 @@ class _CodexSessionTranslator(_CodexSourceTranslator):
         if self._active_turns.get(source_key) == native_turn_id:
             self._active_turns.pop(source_key, None)
         turn_id = dependencies.translator_id_dependencies.ids_conversation.turn_id_from_codex(native_turn_id)
-        events = [
-            dependencies.translator_codex_dependencies.support.event(
-                source.raw_event,
-                dependencies.translator_service_dependencies.CanonicalEventDraft(
-                    "turn",
-                    str(turn_id),
-                    runtime_dependencies.translator_core_values.FINISHED_PHASE,
-                    dependencies.translator_domain_events.event_conversation.TurnFinished(
-                        None,
-                        dependencies.translator_domain_values.outcomes.Outcome.SUCCEEDED,
-                    ),
-                    turn_id=turn_id,
-                    occurred_at=source.occurred_at,
-                ),
-            ),
-        ]
+        events = event_dependencies.translator_turn_events.turn_completed_events(source, record, turn_id)
         if source.raw_event.parent_actor_id is not None and source.raw_event.source_type == "child_rollout":
             events.append(
                 event_dependencies.translator_child_events.child_assignment_finished(
@@ -876,38 +869,49 @@ class _CodexSessionTranslator(_CodexSourceTranslator):
                 dependencies.translator_type_dependencies.event_base.EventPayload
             ]
         ] = []
-        for shell_id in self._interrupted_shells(source_key, native_turn_id):
-            self._finished_shells.add(runtime_dependencies.translator_identity.SourceShellKey(source_key, shell_id))
-            self._finished_shell_outcomes.add(
-                runtime_dependencies.translator_identity.FinishedShellKey(
-                    source_key, shell_id, dependencies.translator_domain_values.outcomes.Outcome.CANCELLED,
-                ),
-            )
-            events.append(event_dependencies.translator_child_events.cancelled_shell_event(source, shell_id, turn_id))
-            if runtime_dependencies.translator_indexes.has_shell(self._backgrounded_shells, source_key, shell_id):
-                self._backgrounded_shells.discard(
-                    runtime_dependencies.translator_identity.SourceShellKey(source_key, shell_id),
-                )
-                events.append(
-                    event_dependencies.translator_child_events.cancelled_output_event(source, shell_id, turn_id),
-                )
-        return events
-
-    def _interrupted_shells(
-        self,
-        source_key: str,
-        native_turn_id: dependencies.translator_id_dependencies.ids_conversation_types.CodexTurnId,
-    ) -> list[dependencies.translator_type_dependencies.ids.ShellId]:
-        interrupted_shells = []
         for exec_call in typing.cast("_CodexTurnTranslator", self)._turn_exec_calls(source_key, native_turn_id):  # noqa: SLF001 -- The cast still refers to self.
             if runtime_dependencies.translator_tool_paths.read_skill_name(exec_call.record.cmd) is not None:
                 continue
             shell_id = dependencies.translator_id_dependencies.ids_session.shell_id_from_codex_call(
                 dependencies.translator_id_dependencies.ids_session_types.CodexCallId(exec_call.native_call_id),
             )
-            if not runtime_dependencies.translator_indexes.has_shell(self._finished_shells, source_key, shell_id):
-                interrupted_shells.append(shell_id)
-        return interrupted_shells
+            key = runtime_dependencies.translator_identity.SourceShellKey(source_key, shell_id)
+            # Codex does not stop a process in the background when a turn
+            # ends early. It stays open until its native completion.
+            if key in self._finished_shells or key in self._backgrounded_shells:
+                continue
+            self._finished_shells.add(key)
+            self._finished_shell_outcomes.add(
+                runtime_dependencies.translator_identity.FinishedShellKey(
+                    source_key, shell_id, dependencies.translator_domain_values.outcomes.Outcome.CANCELLED,
+                ),
+            )
+            events.append(event_dependencies.translator_child_events.cancelled_shell_event(source, shell_id, turn_id))
+        return events
+
+    def _lost_turn_events(
+        self,
+        source: runtime_dependencies.translator_state_models.RecordSource,
+        native_turn_id: dependencies.translator_id_dependencies.ids_conversation_types.CodexTurnId,
+    ) -> list[
+        dependencies.translator_type_dependencies.event_base.CanonicalEvent[
+            dependencies.translator_type_dependencies.event_base.EventPayload
+        ]
+    ]:
+        """End a turn that lost its end record.
+
+        Codex runs one turn at a time in a file. So a new turn start ends a
+        turn that is still open, for example when Codex stopped in it.
+
+        Returns:
+            The abort facts of the lost turn, or no events.
+
+        """
+        lost_turn_id = self._active_turns.get(source.source_key)
+        if lost_turn_id is None or lost_turn_id == native_turn_id:
+            return []
+        lost_turn = dependencies.record_canonical_namespaces.record_task_records.TurnAbortedRecord(turn=lost_turn_id)
+        return self._turn_aborted(source, lost_turn)
 
 
 class _CodexTurnTranslator(_CodexSessionTranslator):
@@ -1100,8 +1104,16 @@ class _CodexActivityTranslator(_CodexTurnTranslator):
                 dependencies.translator_type_dependencies.event_base.EventPayload
             ]
         ] = []
+        failures: list[dependencies.translator_service_dependencies.raw_events.TranslationError] = []
         for action in record.actions:
-            events.extend(self._batch_action_events(source, observation, action))
+            # One action that cannot be translated, for example input to a
+            # process that no record named, must not lose the other actions.
+            try:
+                events.extend(self._batch_action_events(source, observation, action))
+            except dependencies.translator_service_dependencies.raw_events.TranslationError as failure:
+                failures.append(failure)
+        if failures and not events:
+            raise failures[0]
         return events
 
     def _batch_action_events(
@@ -1329,7 +1341,19 @@ class _CodexToolCallTranslator(_CodexActivityTranslator):
                 dependencies.translator_type_dependencies.event_base.EventPayload
             ]
         ] = []
-        for nested in translator_batch_results.command_results(call_record, record):
+        nested_results = list(translator_batch_results.command_results(call_record, record))
+        if record.script_failed:
+            # A script stops at its first error, and Codex writes no completion
+            # for a command that did not run. A command that ran already has
+            # its completion, so this result changes nothing for it.
+            nested_results.extend(
+                dependencies.record_canonical_namespaces.record_tool_records.ExecResultRecord(
+                    exit=record.exit, output="", call_id=action.call_id, ts=record.ts,
+                )
+                for action in call_record.actions
+                if isinstance(action, dependencies.record_canonical_namespaces.record_tool_records.ExecRecord)
+            )
+        for nested in nested_results:
             events.extend(typing.cast("RecordTailTranslator", self)._exec_result_events(source, nested))  # noqa: SLF001 -- The cast still refers to self.
         for action in call_record.actions:
             if not isinstance(action, dependencies.record_canonical_namespaces.record_tool_records.ToolRecord):

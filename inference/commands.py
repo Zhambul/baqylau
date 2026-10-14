@@ -15,9 +15,14 @@ if TYPE_CHECKING:
     from harness.runtime import HarnessRuntimeConfig
 
 INTERNAL_MODEL_VARIABLE = "BAQYLAU_INTERNAL_MODEL"
-TITLE_SCHEMA_JSON = (
-    '{"type":"object","properties":{"title":{"type":"string"}},"required":["title"],"additionalProperties":false}'
-)
+
+
+@dataclass(frozen=True)
+class AnswerSchema:
+    """Hold the JSON schema of an answer, and the path of the file with a copy of it."""
+
+    text: str
+    path: str
 
 
 @dataclass(frozen=True)
@@ -26,10 +31,10 @@ class ProviderCandidate:
 
     harness: HarnessName
     executable: str
-    command: Callable[[str, str], tuple[str, ...]]
+    command: Callable[[str, AnswerSchema | None], tuple[str, ...]]
 
 
-def codex_command(prompt: str, schema_path: str) -> tuple[str, ...]:
+def codex_command(prompt: str, schema: AnswerSchema | None) -> tuple[str, ...]:
     """Build an isolated Codex command.
 
     Returns:
@@ -52,18 +57,15 @@ def codex_command(prompt: str, schema_path: str) -> tuple[str, ...]:
             'model_reasoning_effort="low"',
             "--sandbox",
             "read-only",
-            "--output-schema",
-            schema_path,
-            "--color",
-            "never",
-            "--json",
-            prompt,
         ),
     )
+    if schema is not None:
+        arguments.extend(("--output-schema", schema.path))
+    arguments.extend(("--color", "never", "--json", prompt))
     return tuple(arguments)
 
 
-def claude_command(prompt: str, _schema_path: str) -> tuple[str, ...]:
+def claude_command(prompt: str, schema: AnswerSchema | None) -> tuple[str, ...]:
     """Build an isolated Claude command.
 
     Returns:
@@ -80,17 +82,10 @@ def claude_command(prompt: str, _schema_path: str) -> tuple[str, ...]:
         "--model",
         "haiku",
     ]
-    arguments.extend(
-        (
-            "--effort",
-            "low",
-            "--output-format",
-            "json",
-            "--json-schema",
-            TITLE_SCHEMA_JSON,
-            prompt,
-        ),
-    )
+    arguments.extend(("--effort", "low", "--output-format", "json"))
+    if schema is not None:
+        arguments.extend(("--json-schema", schema.text))
+    arguments.append(prompt)
     return tuple(arguments)
 
 

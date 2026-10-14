@@ -37,8 +37,13 @@ class _PaneRenderingContext(Protocol):
     width: int
     _busy: bool
     _resized: bool
+    _widest: int
+    _widest_shown: int
     _opened: frozenset[str]
     _published: dict[str, str]
+
+    def paint(self) -> None:
+        """Paint one complete terminal pane."""
 
     def _busy_state(self) -> ExitStack:
         """Keep the pane busy for one update."""
@@ -60,16 +65,22 @@ class PaneRendering:
     """Provide terminal pane rendering operations."""
 
     def paint(self: _PaneRenderingContext) -> None:
-        """Paint one complete terminal pane."""
+        """Paint one complete terminal pane.
+
+        A resize signal that comes during the paint paints the pane again at
+        the new width.
+        """
         if self._busy:
             self._resized = True
             return
         with self._busy_state():
+            self._resized = False
             self.width = terminal_width()
             picture = self._picture()
             sys.stdout.write(picture)
             sys.stdout.flush()
-            self._resized = False
+        if self._resized:
+            self.paint()
 
     def _picture(self: _PaneRenderingContext) -> str:
         if self.kind == "mirror":
@@ -80,8 +91,13 @@ class PaneRendering:
                 view=self._view_link,
                 opened=self._opened,
             )
-            # A pane keeps only the feed that its paint shows, so it does not grow with the session.
-            self.model.keep_newest(painted.shown)
+            # A pane keeps only the feed that its widest paint shows, so it does not
+            # grow with the session. A narrow paint shows fewer items, and the pane
+            # must show them again when it gets wide.
+            if self.width >= self._widest:
+                self._widest = self.width
+                self._widest_shown = painted.shown
+            self.model.keep_newest(max(painted.shown, self._widest_shown))
             sections = _extension_sections.mirror_rows(self.sections.current(self.width), self.width)
             picture = _render.mirror_screen(painted.rows, self.width, sections)
             self._publish()

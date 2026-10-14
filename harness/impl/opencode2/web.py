@@ -4,6 +4,7 @@
 from domain import content, event_resource, outcomes
 from domain.event_base import EventPayload
 from harness.impl.opencode2.records import NativeRecord
+from harness.impl.opencode2.tool_records import WEB_FETCH_TOOL, WEB_SEARCH_TOOL
 
 
 def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
@@ -22,9 +23,9 @@ def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
     if native_record.event.type == "session.tool.failed":
         outcome = outcomes.Outcome.FAILED
     result = _result(native_record)
-    if tool.name == "webfetch" and tool.input.url is not None:
+    if tool.name == WEB_FETCH_TOOL and tool.input.url is not None:
         return (event_resource.WebFetched(tool.input.url, result, outcome),)
-    if tool.name == "websearch" and tool.input.query is not None:
+    if tool.name == WEB_SEARCH_TOOL and tool.input.query is not None:
         return (event_resource.SearchPerformed(
             tool.name, content.TextContent(tool.input.query), result, outcome,
         ),)

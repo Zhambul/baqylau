@@ -19,11 +19,13 @@ from tests.plugin_tests.collaboration_queued_support import (
     assert_queued_turn_sequence,
 )
 from tests.plugin_tests.support_events import encoded_event, payloads, raw_event
+from tests.plugin_tests.translation_stage_fixture import claude_prompt
 
 
 def test_claude_hook_and_transcript_produce() -> None:
     """Verify claude hook and transcript produce identical tool start facts."""
     translator = ClaudeCanonicalTranslator()
+    translator.translate(claude_prompt("Print the directory"))
     hook = translator.translate(
         raw_event(
             {
@@ -254,8 +256,8 @@ def test_claude_queued_prompt_after_interrupt() -> None:
     )
 
 
-def test_claude_queued_attachment_starts_turn() -> None:
-    """Verify claude queued attachment starts a turn before the stop hook."""
+def test_claude_queued_attachment_joins_turn() -> None:
+    """Verify a claude queued attachment joins the running turn before the stop hook."""
     translator = ClaudeCanonicalTranslator()
     first = translator.translate(
         raw_event(

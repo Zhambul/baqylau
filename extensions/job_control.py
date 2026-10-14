@@ -68,7 +68,9 @@ class JobControl:
         """
         job = self._job(job_key, submission.expected_revision)
         if job.kind == JobKind.COMMAND:
-            return command_recovery.reconcile_command_job(self.packages, self.stores.jobs, job, submission.receipt)
+            return command_recovery.reconcile_command_job(
+                self.packages, self.stores, job, submission.receipt, self.manager_id,
+            )
         if self.manager_id is None:
             message = "no committed manager owns the active runtime"
             raise RuntimeIdentityError(message)

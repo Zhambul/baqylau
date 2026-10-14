@@ -3,16 +3,34 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
 
 @dataclass(frozen=True)
+class AnswerFormat:
+    """Name the JSON form that the answer to a prompt must have.
+
+    The provider must answer with a JSON document of the schema. The read
+    function gives the answer from one document, or None for a document of a
+    wrong form. Then the provider tries again.
+    """
+
+    schema_json: str
+    read: Callable[[str], str | None]
+
+
+@dataclass(frozen=True)
 class ModelPromptRequest:
-    """Hold one prompt and its audit session identifier."""
+    """Hold one prompt and its audit session identifier.
+
+    A request with no answer format gets the plain answer of the model.
+    """
 
     prompt: str
     session_id: str = ""
+    answer_format: AnswerFormat | None = None
 
 
 @dataclass(frozen=True)

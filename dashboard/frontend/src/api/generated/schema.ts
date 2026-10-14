@@ -6905,7 +6905,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Rejected — nothing was launched. */
+            /** @description Rejected — the session did not start. The reason tells if a terminal tab stays open. */
             409: {
                 headers: {
                     [name: string]: unknown;

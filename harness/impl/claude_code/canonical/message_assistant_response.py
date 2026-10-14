@@ -21,12 +21,15 @@ def assistant_response(record: transcript.AssistantTranscriptRecord) -> message_
     reference = (
         model_reference(model_names.record_model(model_id)) if model_id and model_id != SYNTHETIC_MODEL_ID else None
     )
+    # An API error reply ends its turn. Its Stop hook can arrive before the
+    # prompt, and then the hook finds no turn to close.
     return message_models.AssistantResponse(
         message,
         blocks,
-        message is not None and message.stop_reason == "end_turn",
+        record.api_error or (message is not None and message.stop_reason == "end_turn"),
         _last_text_index(blocks),
         message_models.AssistantModel(model_id, reference),
+        failed=record.api_error,
     )
 
 

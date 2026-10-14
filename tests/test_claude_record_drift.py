@@ -10,7 +10,18 @@ already finished. A field is listed as soon as a record carries it.
 import pytest
 
 from harness.impl.claude_code import model, model_names
-from harness.impl.claude_code.canonical import record_attachments, record_documents, record_transcript_entries
+from harness.impl.claude_code.canonical import (
+    record_attachments,
+    record_documents,
+    record_transcript_entries,
+    transcript,
+)
+
+PEER_MESSAGE = (
+    '{"type": "attachment", "uuid": "peer-message-one", "attachment": {"type": "queued_command", '
+    '"commandMode": "prompt", "prompt": "<agent-message from=\'reviewer\'>Done.</agent-message>", '
+    '"origin": {"kind": "peer", "from": "reviewer"}, "isMeta": true, "reminderId": "bb0484af487c5b44"}}'
+)
 
 
 def test_background_subagent_sidecar_fields() -> None:
@@ -35,6 +46,12 @@ def test_background_subagent_sidecar_fields() -> None:
     assert record.request_shape == "background"
     assert record.request_non_interactive is True
     assert record.spawned_with_worktree is True
+    # A teammate sidecar of 2026-10-13 added `spawnedAgentType`.
+    teammate = record_documents.AgentMetaFile.model_validate({
+        "taskKind": "in_process_teammate",
+        "spawnedAgentType": "general-purpose",
+    })
+    assert teammate.spawned_agent_type == "general-purpose"
 
 
 def test_queued_command_attachment_rendered_twice() -> None:
@@ -42,7 +59,9 @@ def test_queued_command_attachment_rendered_twice() -> None:
 
     Claude Code 2.1.269 added `renderedInHumanTurn`. The attachment model
     forbids an unknown field, and a record it refuses stops the transcript of
-    its session.
+    its session. Claude Code 2.1.296 added `reminderId` to a queued peer
+    message. That message is meta: a peer sent it, so it is not a prompt that
+    the user typed.
     """
     record = record_attachments.AttachmentRecord[record_attachments.AttachmentHeader].model_validate({
         "type": "attachment",
@@ -56,23 +75,25 @@ def test_queued_command_attachment_rendered_twice() -> None:
     assert [block.content for block in record.rendered_in_human_turn or ()] == [
         "<system-reminder>one</system-reminder>",
     ]
+    peer = transcript.parse_line(PEER_MESSAGE)
+    assert isinstance(peer, transcript.PromptTranscriptRecord)
+    assert peer.meta
 
 
-def test_teammate_idle_notification_result() -> None:
+@pytest.mark.parametrize("idle_reason", ["completed", None])
+def test_teammate_idle_notification_result(idle_reason: str | None) -> None:
     """Keep reading an idle notification that carries the answer of a teammate.
 
-    Claude Code 2.1.269 added `result`. The notification model forbids an
-    unknown field, and the lead waits for a subagent that already finished when
-    the record is refused.
+    Claude Code 2.1.269 added `result`, and 2.1.296 can send it with no
+    `idleReason`. The notification model forbids an unknown field, and the lead
+    waits for a subagent that already finished when the record is refused.
     """
-    record = record_transcript_entries.TeammateIdleNotificationDocument.model_validate({
-        "type": "idle_notification",
-        "from": "e2e_terminal_color_work",
-        "idleReason": "completed",
-        "result": "TERMINAL_COLOR_DONE",
-    })
+    document = {"from": "e2e_terminal_color_work", "result": "TERMINAL_COLOR_DONE"}
+    if idle_reason is not None:
+        document["idleReason"] = idle_reason
+    record = record_transcript_entries.TeammateIdleNotificationDocument.model_validate(document)
 
-    assert record.idle_reason == "completed"
+    assert record.idle_reason == idle_reason
     assert record.result == "TERMINAL_COLOR_DONE"
 
 

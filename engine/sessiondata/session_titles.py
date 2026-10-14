@@ -70,12 +70,22 @@ def retitled(session_facts: SessionFacts) -> SessionFacts:
         Session facts with title precedence applied.
 
     """
-    return replace(
-        session_facts,
-        title=(
-            session_facts.custom_title_internal
-            or session_facts.automatic_title_internal
-            or session_facts.summary_title_internal
-            or session_facts.prompt_title_internal
-        ),
+    return replace(session_facts, title=reported_title(session_facts) or session_facts.prompt_title_internal)
+
+
+def reported_title(session_facts: SessionFacts) -> str | None:
+    """Return the title that the user or the harness gave the session.
+
+    A custom title has precedence over an automatic title, and an automatic
+    title has precedence over a summary. A title from the prompt is not a
+    reported title.
+
+    Returns:
+        The reported title, or None when no title was reported.
+
+    """
+    return (
+        session_facts.custom_title_internal
+        or session_facts.automatic_title_internal
+        or session_facts.summary_title_internal
     )

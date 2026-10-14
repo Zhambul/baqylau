@@ -10,13 +10,18 @@ import pytest
 
 from repository.contract.projection_generations import GenerationComparison, GenerationState, ProjectionSwitchError
 from repository.impl.sqlite import read_model_views
-from tests import projection_pass_fixture as fixture, projection_rebuild_fixture as rebuild_fixture
+from tests import (
+    projection_pass_fixture as fixture,
+    projection_rebuild_fixture as rebuild_fixture,
+    projection_transform_fixture as transform_fixture,
+)
 
 if TYPE_CHECKING:
     from baqylau_extension_api.models import projections
 
     from repository.impl.sqlite.connection import SqliteDatabase
 
+OTHER = "test.other"
 LIVE_ENTRIES = ("Card summary", "Card detail")
 LIVE_GENERATION = "default"
 LIVE_VIEW = (LIVE_ENTRIES, LIVE_GENERATION)
@@ -114,3 +119,17 @@ def test_failed_rebuild_keeps_the_live_generation(main: SqliteDatabase) -> None:
     with pytest.raises(ProjectionSwitchError):
         case.generations.switch(candidate.generation)
     assert case.live_view() == LIVE_VIEW
+
+
+def test_other_transform_failure_keeps_candidate(main: SqliteDatabase) -> None:
+    """Another extension's failed transform counts for that extension; the candidate builds without it."""
+    case = rebuild_fixture.a_case(main)
+    package = rebuild_fixture.a_package(fixture.LocalProjector())
+    other = rebuild_fixture.a_transform_package(OTHER, transform_fixture.TimedOutTransformer())
+    candidate = case.rebuild.request(fixture.OWNER, (package,))
+
+    assert case.build(package, other) == 1
+
+    built = case.generations.read(candidate.generation)
+    assert built is not None
+    assert built.state == GenerationState.READY

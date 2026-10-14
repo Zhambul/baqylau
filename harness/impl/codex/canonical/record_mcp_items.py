@@ -29,7 +29,9 @@ class McpToolResultMetadata(BaseModel):
     """Represent mcp tool result metadata."""
 
     model_config = OPEN_FOREIGN
-    browser_use: bool = Field(default=False, alias="codex/browserUse")
+    # Not named `browser_use`: the models also read a field by its name, and
+    # Codex writes its own `browser_use` key with an object value.
+    browser_use_flag: bool = Field(default=False, alias="codex/browserUse")
 
 
 class McpToolCallResult(BaseModel):

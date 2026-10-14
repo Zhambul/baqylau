@@ -13,6 +13,8 @@ from tests import (
 SESSION = domain_dependencies.domain_ids.SessionId("session-one")
 FACT_CURSOR = 20
 PAGE_LIMIT = 10
+FIRST = "first"
+LATE = "late"
 
 
 def commit(store: test_dependencies.SqliteSessionDataRepository, entry_id: str) -> None:
@@ -46,3 +48,22 @@ def test_reader_has_the_rows_of_its_cursor(main: repository_dependencies.SqliteD
     assert delta.empty
     stored = store.entries_page(SESSION, limit=PAGE_LIMIT).entries
     assert delta.entry_cursor == max(entry.cursor for entry in stored)
+
+
+def test_late_entry_keeps_the_reader_cursor(main: repository_dependencies.SqliteDatabase) -> None:
+    """A late entry at an old canonical cursor does not move the reader back.
+
+    A reader that moved back would get every later entry again.
+    """
+    store = test_dependencies.SqliteSessionDataRepository(main)
+    commit(store, FIRST)
+    changes = repository_dependencies.SessionDataChanges(entries=(sqlite_test_migrations.an_entry("later"),))
+    store.apply(SESSION, changes, FACT_CURSOR + 2)
+    first = store.delta(SESSION, FACT_CURSOR - 1)
+    commit(store, LATE)
+
+    late = store.delta(SESSION, first.cursor, first.entry_cursor)
+
+    assert [entry.entry_id for entry in late.entries] == [LATE]
+    assert late.cursor == first.cursor == FACT_CURSOR + 2
+    assert store.delta(SESSION, late.cursor, late.entry_cursor).empty

@@ -50,7 +50,7 @@ class _HookEventIdentity:
     observation_id: str
 
 
-def hook_observation(hook_payload: HookPayload, payload: bytes) -> HookObservation:
+def hook_observation(hook_payload: HookPayload, payload: bytes, client_process_id: int | None) -> HookObservation:
     """Build source identity for a hook delivery.
 
     Returns:
@@ -65,7 +65,7 @@ def hook_observation(hook_payload: HookPayload, payload: bytes) -> HookObservati
     source_reference = hook_payload.transcript_path or ""
     if not source_reference:
         raise errors.MissingTranscriptPathError
-    event_identity = _hook_event_identity(hook_payload, payload)
+    event_identity = _hook_event_identity(hook_payload, payload, client_process_id)
     source_type = _hook_source_type(hook_payload, source_reference, actors)
     return HookObservation(
         actors,
@@ -94,11 +94,21 @@ def _hook_actors(hook_payload: HookPayload) -> HookActors:
     )
 
 
-def _hook_event_identity(hook_payload: HookPayload, payload: bytes) -> _HookEventIdentity:
+def _hook_event_identity(
+    hook_payload: HookPayload, payload: bytes, client_process_id: int | None,
+) -> _HookEventIdentity:
     native_event_id_value = hook_payload.hook_event_id or hook_payload.uuid
     payload_digest = hashlib.sha256(payload).hexdigest()
     native_event_id = str(native_event_id_value or payload_digest)
-    observation_id = native_event_id if native_event_id_value is None else f"{native_event_id}:{payload_digest}"
+    if native_event_id_value is not None:
+        observation_id = f"{native_event_id}:{payload_digest}"
+    elif client_process_id is not None:
+        # Claude Code can send the same bytes again, for example for a second
+        # compaction in one prompt. Each hook runs in a new process, and that
+        # process sends its delivery one time.
+        observation_id = f"{payload_digest}:{client_process_id}"
+    else:
+        observation_id = native_event_id
     return _HookEventIdentity(native_event_id, observation_id)
 
 

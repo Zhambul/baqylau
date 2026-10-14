@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NoReturn
 
 from repository.contract.history_reprocessing import ReprocessingRefusedError
-from repository.impl.sqlite import session_data_progress
+from repository.impl.sqlite import session_data_progress, session_history
 
 if TYPE_CHECKING:
     import sqlite3
@@ -15,8 +15,8 @@ if TYPE_CHECKING:
 
 DEFAULT_HISTORY = "default"
 _SESSION_HEAD_SQL = (
-    "SELECT COALESCE(MAX(cursor), 0) FROM canonical_events WHERE history_revision=? "
-    "AND (session_id=? OR json_extract(scope, '$.session_id')=?)"
+    "SELECT COALESCE(MAX(cursor), 0) FROM canonical_events WHERE history_revision=? "  # noqa: S608 -- Fixed SQL.
+    f"AND cursor IN ({session_history.session_rows_sql('canonical_events', 'cursor')})"
 )
 _PENDING_SQL = (
     "SELECT 1 FROM pending_raw_events AS pending JOIN raw_events AS raw ON raw.id=pending.raw_event_row_id "

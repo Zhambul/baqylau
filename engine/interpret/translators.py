@@ -103,7 +103,7 @@ class LivenessTranslator(CoreTranslator):
         reason = "terminal_reassigned" if observation.state == "displaced" else "process_exited"
         finished = event_session.SessionFinished(outcomes.Outcome.UNKNOWN, reason)
         return stages.select_result(TranslationResult(
-            (session_run_finished_event(raw_event, finished),),
+            (session_run_finished_event(raw_event, finished, process_id=observation.process_id),),
             records.RecordedTranslationDecision.TRANSLATED,
         ), translation_stage)
 

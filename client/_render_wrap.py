@@ -17,7 +17,7 @@ from _render_styles import (
     Span,
     spans_width,
 )
-from _render_width import text_width
+from _render_width import first_cell, text_width
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -95,8 +95,10 @@ class _WrapState:
 
 def _first_character(atom: Span) -> tuple[list[Span], list[Span]]:
     # A wide character wider than the whole line still takes one row.
-    first = atom.sized(atom.text[:1])
-    return [first], [atom.sized(atom.text[1:])]
+    length = first_cell(atom.text)
+    first = atom.sized(atom.text[:length])
+    rest = atom.sized(atom.text[length:])
+    return [first], [rest]
 
 
 def _content_atoms(content: list[Span]) -> list[Span]:

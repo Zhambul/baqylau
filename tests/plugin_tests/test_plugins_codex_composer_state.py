@@ -20,3 +20,28 @@ def test_codex_plan_picker_hides_composer() -> None:
     """
     assert composer_state.typed(PLAN_PICKER_SCREEN) is None
     assert composer_state.typed(f"{PROMPT_MARKER} Run the tests") == "Run the tests"
+
+
+QUESTION_DIALOG_SCREEN = f"""  Question 1/1
+  Which scope should I check first?
+
+{PROMPT_MARKER} 1. One provider      Check the others later.
+  2. All providers
+
+  tab to add notes | enter to submit answer | esc to interrupt"""
+
+
+def test_transcript_dialog_words_keep_composer() -> None:
+    """Read the draft when the transcript above the composer has dialog words.
+
+    A dialog footer counts only below the last prompt marker. There, the
+    selected row of a dialog or a picker is the last marker line.
+    """
+    transcript = (
+        "• Press Enter to submit the form.\n"
+        "  Implement this plan? Press enter select to choose.\n\n"
+        f"{PROMPT_MARKER} fix the README too\n\n  ? for shortcuts"
+    )
+    assert composer_state.typed(transcript) == "fix the README too"
+    assert composer_state.typed(QUESTION_DIALOG_SCREEN) is None
+    assert composer_state.typed(PLAN_PICKER_SCREEN) is None

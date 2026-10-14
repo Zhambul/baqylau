@@ -273,11 +273,15 @@ class _ToolCallAssignments(_ToolCallMemory):
         # as a task notification, with the result. If this hook writes the same
         # canonical identity first, normal deduplication must discard the richer
         # notification. Keep a failed hook because no successful completion
-        # notification will follow it.
-        if outcome == domain_dependencies.outcomes.Outcome.SUCCEEDED:
+        # notification will follow it. A foreground call is different: it
+        # returns when its agent completes, with the result, and no task
+        # notification follows it.
+        if _waits_for_notification(tool_response, outcome):
             return []
         assignment_id = runtime_dependencies.ids.assignment_id_from_claude_code_call(call_id)
-        payload = domain_dependencies.event_actor.ActorAssignmentFinished(assignment_id, outcome, None, None)
+        payload = domain_dependencies.event_actor.ActorAssignmentFinished(
+            assignment_id, outcome, _foreground_result(tool_response), None, by_assigner=True,
+        )
         return [
             runtime_dependencies.support.event(
                 raw_event,
@@ -286,3 +290,28 @@ class _ToolCallAssignments(_ToolCallMemory):
                 ),
             ),
         ]
+
+
+def _foreground(tool_response: runtime_dependencies.records.ToolResponse) -> bool:
+    return tool_response.status == "completed"
+
+
+def _waits_for_notification(
+    tool_response: runtime_dependencies.records.ToolResponse,
+    outcome: domain_dependencies.outcomes.Outcome,
+) -> bool:
+    return outcome == domain_dependencies.outcomes.Outcome.SUCCEEDED and not _foreground(tool_response)
+
+
+def _foreground_result(
+    tool_response: runtime_dependencies.records.ToolResponse,
+) -> domain_dependencies.content.Content | None:
+    blocks = tool_response.content if _foreground(tool_response) else None
+    if isinstance(blocks, runtime_dependencies.records.ToolResponseBlocks):
+        blocks = "\n".join(_block_text(block) for block in blocks.root)
+    text = (blocks or "").strip()
+    return runtime_dependencies.support.content(text, markdown=True) if text else None
+
+
+def _block_text(block: runtime_dependencies.records.InnerContentBlock | str) -> str:
+    return block if isinstance(block, str) else block.text or ""

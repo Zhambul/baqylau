@@ -7,11 +7,17 @@ import time
 from typing import TYPE_CHECKING
 
 from repository.contract.projection_generations import GenerationComparison, GenerationState, ProjectionSwitchError
-from repository.impl.sqlite import generation_heads, read_model_views
+from repository.impl.sqlite import generation_heads, read_model_views, scope_heads
 
 if TYPE_CHECKING:
     import sqlite3
 
+_DELETE_ROWS_SQL = (
+    "DELETE FROM extension_candidate_records WHERE generation=?",
+    "DELETE FROM extension_candidate_entries WHERE generation=?",
+    "DELETE FROM extension_projection_cursors WHERE generation=?",
+    "DELETE FROM extension_consumer_floors WHERE generation=?",
+)
 _BEHIND_SQL = (
     "SELECT COUNT(*) AS behind FROM extension_projection_cursors AS live "
     "LEFT JOIN extension_projection_cursors AS candidate ON candidate.owner=live.owner "
@@ -58,11 +64,27 @@ def ensure_generation(connection_handle: sqlite3.Connection, owner: str, history
     return live
 
 
+def delete_rows(connection_handle: sqlite3.Connection, generation: str) -> None:
+    """Delete the mirror rows, cursors, and floor of a generation that can never become live."""
+    for statement in _DELETE_ROWS_SQL:
+        connection_handle.execute(statement, (generation,))
+
+
 def make_live(connection_handle: sqlite3.Connection, owner: str, generations: tuple[str, str]) -> None:
-    """Archive the previous live rows, restore the target's rows, and move the owner's head, in one transaction."""
+    """Archive the previous live rows, restore the target's rows, and move the owner's head, in one transaction.
+
+    The target starts a scope that it has no cursor for at the switch. A floor
+    from its first live pass skips the facts that come before that pass.
+    """
     target, previous = generations
     archive_live(connection_handle, owner, previous)
     restore_candidate(connection_handle, owner, target)
+    history_revision = connection_handle.execute(
+        "SELECT history_revision FROM extension_projection_generations WHERE generation=?", (target,),
+    ).fetchone()["history_revision"]
+    scope_heads.ensure_floor(
+        connection_handle, scope_heads.ConsumerCursorTable.PROJECTION, (owner, history_revision, target),
+    )
     read_model_views.bump(connection_handle)
     now = time.time()
     connection_handle.execute(

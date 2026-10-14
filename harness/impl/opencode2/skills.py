@@ -4,6 +4,7 @@
 from domain import content, event_resource, ids, outcomes
 from domain.event_base import EventPayload
 from harness.impl.opencode2.records import NativeRecord
+from harness.impl.opencode2.tool_records import SKILL_TOOL
 
 
 def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
@@ -17,7 +18,7 @@ def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
     details = native_record.event.details
     session = native_record.session
     if (
-        tool is None or tool.name != "skill" or tool.input is None
+        tool is None or tool.name != SKILL_TOOL or tool.input is None
         or tool.input.skill_id is None
     ):
         return ()

@@ -129,8 +129,8 @@ class RouteDecision:
     candidates: list[RouteCandidate] = field(default_factory=list)
 
 
-class RecentDevices(OrderedDict[str, float]):
-    """Represent recent devices."""
+class RecentTimes(OrderedDict[str, float]):
+    """Keep the last time of each key, for the DEVICE_SEEN_CAP keys that changed last."""
 
     def __setitem__(self, key: str, seen_at: float) -> None:
         """Set the selected item."""
@@ -166,9 +166,13 @@ class Presence:
         # session_id -> monotonic deadline (last beat + TTL)
         """Initialize the object."""
         self.viewing: dict[str, float] = {}
-        # device_id -> monotonic last-seen, capped (see RecentDevices above)
-        self.seen_at = RecentDevices()
+        # device_id -> monotonic last-seen, capped (see RecentTimes above)
+        self.seen_at = RecentTimes()
         self.away: set[str] = set()
+        # session_id -> monotonic time of the last viewing beat, capped. A look
+        # stays known after the page goes away, so that a later alert of the
+        # session knows that the user saw it.
+        self.viewed_at = RecentTimes()
 
     def mark_viewing(self, session_id: SessionId) -> None:
         """Record a viewing heartbeat for `session_id` — presence is fresh for VIEW_LIFETIME_SECONDS.
@@ -192,6 +196,7 @@ class Presence:
         for expired_session_id in expired_sessions:
             self.viewing.pop(expired_session_id, None)
         self.viewing[session_id] = now + VIEW_LIFETIME_SECONDS
+        self.viewed_at[session_id] = now
 
     def web_viewing(self, session_id: SessionId) -> bool:
         """Return the web viewing.

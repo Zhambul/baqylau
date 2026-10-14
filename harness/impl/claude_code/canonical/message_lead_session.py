@@ -50,7 +50,9 @@ def _lead_start_events(
     session_started: dependencies.event_session.SessionStarted,
     actor_started: dependencies.event_actor.ActorStarted,
 ) -> list[dependencies.event_base.CanonicalEvent[dependencies.event_base.EventPayload]]:
-    if raw_event.source_type == "hook" and raw_event.terminal_window_id is not None:
+    if raw_event.source_type == "hook" and (
+        raw_event.terminal_window_id is not None or raw_event.harness_process_id is not None
+    ):
         return list(
             dependencies.raw_event_builders.session_run_started_events(
                 raw_event,

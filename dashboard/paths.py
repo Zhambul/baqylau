@@ -48,7 +48,9 @@ def safe_session_name(session_id: SessionId) -> str:
         Safe session name.
 
     """
-    return re.sub(r"[^A-Za-z0-9._-]", "-", session_id)
+    name = re.sub(r"[^A-Za-z0-9._-]", "-", session_id)
+    # "." and ".." name a directory that is not a session directory.
+    return "" if set(name) <= {"."} else name
 
 
 def session_uploads_directory(session_id: SessionId) -> str:

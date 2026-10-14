@@ -48,12 +48,15 @@ class _ManagedWorker:
         if self.plan.stop is not None:
             self.plan.stop()
 
-    def join(self) -> None:
+    def join(self) -> bool:
+        """Wait for the thread to stop.
+
+        Returns:
+            False when a worker that must stop is still running.
+
+        """
         self.thread.join(timeout=2)
-        if self.thread.is_alive() and self.plan.requires_join:
-            name = self.plan.name
-            message = f"daemon worker did not stop: {name}"
-            raise RuntimeError(message)
+        return not (self.thread.is_alive() and self.plan.requires_join)
 
 
 @dataclass
@@ -63,6 +66,7 @@ class _WorkerGroup:
     panes: PaneReactionThread
     terminal_plugin: TerminalPlugin
     extensions: ExtensionManager
+    hook_recorder: provider_harness_sessions.HookRecorder
 
     def start(self, plans: tuple[worker_plans.WorkerPlan, ...]) -> None:
         """Retain each started thread if a later thread fails to start."""
@@ -79,13 +83,21 @@ class _WorkerGroup:
         # A naming call can wait on a native model process. Close its private
         # terminal first so the worker can observe cancellation.
         self.model_terminal.close()
-        for worker in self.workers:
-            worker.join()
-        # The engine adds no pane facts now. Finish the queued pane actions
-        # before their terminal closes.
-        self.panes.close()
-        self.terminal_plugin.close()
-        self.extensions.close()
+        running = [managed.plan.name for managed in self.workers if not managed.join()]
+        if not running:
+            # The engine adds no pane facts now. Finish the queued pane actions
+            # before their terminal closes.
+            self.panes.close()
+            self.terminal_plugin.close()
+            self.extensions.close()
+        # The daemon replied to these hooks, and the hooks have no file to read
+        # again. So the last deliveries are written also when a worker did not
+        # stop, and before the database closes.
+        self.hook_recorder.close()
+        if running:
+            names = ", ".join(running)
+            message = f"daemon worker did not stop: {names}"
+            raise RuntimeError(message)
 
 
 def _start_workers(instances: Instances, extensions: ExtensionManager) -> _WorkerGroup:
@@ -104,6 +116,7 @@ def _prepare_workers(
     group = _WorkerGroup(
         (), resolve(instances, runtime_providers.model_terminal), resolve(instances, provider_reactions.pane_reaction),
         resolve(instances, runtime_providers.terminal_plugin), extensions,
+        resolve(instances, provider_harness_sessions.hook_recorder),
     )
     return group, worker_plans.plans(instances)
 
@@ -119,14 +132,12 @@ def background_workers(instances: Instances) -> Iterator[None]:
     resolve(instances, runtime_providers.terminal_plugin).metadata.windows()
     factory = resolve(instances, provider_extension_runtime.extension_manager_factory)
     extensions = factory.open_manager()
+    # The job executor reports to the extension health, which needs the daemon's own runtime manager.
+    seed(instances, provider_extension_runtime.extension_runtime, provider_extension_runtime.RuntimeManager(extensions))
     with job_workers.job_executor(instances, extensions) as jobs:
-        runtime = provider_extension_runtime.RuntimeManager(extensions)
-        seed(instances, provider_extension_runtime.extension_runtime, runtime)
         jobs.submit_accepted(job_workers.RECOVERY_JOB_LIMIT)
         workers = _start_workers(instances, extensions)
         try:
             yield
         finally:
             workers.close()
-            # The last hook deliveries are written before the database closes.
-            resolve(instances, provider_harness_sessions.hook_recorder).close()

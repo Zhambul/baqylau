@@ -112,10 +112,10 @@ def child_assignment_finished(
 ) -> dependencies.translator_type_dependencies.event_base.CanonicalEvent[
     dependencies.translator_type_dependencies.event_base.EventPayload
 ]:
-    """Build a successful assignment finish from a completed child turn.
+    """Build the assignment finish from a completed child turn; an error fails it.
 
     Returns:
-        The assignment finish with its final message, when present.
+        The assignment finish with its final message and its error, when present.
 
     """
     assignment_id = dependencies.translator_id_dependencies.ids_conversation.assignment_id_from_codex_turn(
@@ -132,9 +132,9 @@ def child_assignment_finished(
             FINISHED_PHASE,
             dependencies.translator_domain_events.event_actor.ActorAssignmentFinished(
                 assignment_id,
-                dependencies.translator_domain_values.outcomes.Outcome.SUCCEEDED,
+                dependencies.translator_codex_dependencies.support.outcome_of(succeeded=record.error is None),
                 result,
-                None,
+                record.error or None,
             ),
             turn_id=turn_id,
             occurred_at=record_source.occurred_at,
@@ -166,35 +166,6 @@ def cancelled_shell_event(
                 dependencies.translator_domain_values.outcomes.Outcome.CANCELLED,
                 None,
                 None,
-            ),
-            turn_id=turn_id,
-            occurred_at=record_source.occurred_at,
-        ),
-    )
-
-
-def cancelled_output_event(
-    record_source: RecordSource,
-    shell_id: dependencies.translator_type_dependencies.ids.ShellId,
-    turn_id: dependencies.translator_type_dependencies.ids.TurnId,
-) -> dependencies.translator_type_dependencies.event_base.CanonicalEvent[
-    dependencies.translator_type_dependencies.event_base.EventPayload
-]:
-    """Build an output finish for an interrupted background shell.
-
-    Returns:
-        A cancelled shell-output event.
-
-    """
-    return dependencies.translator_codex_dependencies.support.event(
-        record_source.raw_event,
-        dependencies.translator_service_dependencies.CanonicalEventDraft(
-            SHELL_SUBJECT,
-            str(shell_id),
-            "output_finished",
-            dependencies.translator_domain_events.event_shell.ShellOutputFinished(
-                shell_id,
-                dependencies.translator_domain_values.outcomes.Outcome.CANCELLED,
             ),
             turn_id=turn_id,
             occurred_at=record_source.occurred_at,

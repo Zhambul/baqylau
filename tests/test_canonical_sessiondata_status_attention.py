@@ -17,7 +17,10 @@ def test_unanswered_question_outlives_work_that() -> None:
     """Verify an unanswered question outlives the work that finished after it.
 
     The pending set is why: a finish has to know whether anybody is still
-        waiting, and no single fact can say so.
+        waiting, and no single fact can say so. The answer to one dialog
+        also keeps the actor waiting while another dialog has no answer
+        (live: OpenCode session ses_f5b7ba455ffe asked three permissions at
+        once).
     """
     assert (
         session_fixtures.status_after(session_domain.event_work.QuestionAsked(session_values.QUESTION_ATTENTION_ID, ()))
@@ -37,6 +40,7 @@ def test_unanswered_question_outlives_work_that() -> None:
     )
     assert (
         session_fixtures.status_after(
+            session_domain.event_conversation.TurnStarted(None),
             session_domain.event_work.QuestionAsked(session_values.QUESTION_ATTENTION_ID, ()),
             session_domain.event_work.QuestionAnswered(session_values.QUESTION_ATTENTION_ID, (), None),
             session_domain.event_shell.ShellFinished(
@@ -47,6 +51,15 @@ def test_unanswered_question_outlives_work_that() -> None:
             ),
         )
         == session_values.WORKING_STATE
+    )
+    assert (
+        session_fixtures.status_after(
+            session_domain.event_conversation.TurnStarted(None),
+            session_domain.event_work.QuestionAsked(session_values.QUESTION_ATTENTION_ID, ()),
+            session_domain.event_work.QuestionAsked(session_domain.ids.AttentionId("attention-two"), ()),
+            session_domain.event_work.QuestionAnswered(session_values.QUESTION_ATTENTION_ID, (), None),
+        )
+        == session_domain.actor_state.ActorStatus.AWAITING_ATTENTION
     )
 
 
@@ -63,6 +76,7 @@ def test_plan_waits_for_person_same_way_question() -> None:
     )
     assert (
         session_fixtures.status_after(
+            session_domain.event_conversation.TurnStarted(None),
             session_domain.event_work.PlanProposed(
                 session_values.QUESTION_ATTENTION_ID,
                 session_domain.content.TextContent("do it"),

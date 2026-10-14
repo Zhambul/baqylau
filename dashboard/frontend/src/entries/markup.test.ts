@@ -33,6 +33,24 @@ describe('trusted entry markup', () => {
     );
   });
 
+  it('keeps inline code in a link label', () => {
+    const rendered = markdownHtml(
+      'See [`markup.ts:42`](https://example.com/markup.ts#L42) and [the `foo()` docs](https://example.com).',
+    ).value;
+
+    expect(rendered).toContain('><code>markup.ts:42</code></a>');
+    expect(rendered).toContain('>the <code>foo()</code> docs</a>');
+  });
+
+  it('ends a bare link at the end of bold and italic text', () => {
+    const rendered = markdownHtml(
+      '**See https://example.com/docs** and *https://example.com/more*',
+    ).value;
+
+    expect(rendered).toContain('href="https://example.com/docs"');
+    expect(rendered).toContain('href="https://example.com/more"');
+  });
+
   it('escapes ANSI text while retaining supported terminal styles', () => {
     const rendered = ansiHtml('\u001b[31mred <tag>\u001b[0m plain').value;
 
@@ -57,6 +75,20 @@ describe('trusted entry markup', () => {
     expect(diff).toContain('<span class="dm" aria-hidden="true">+</span>');
     expect(diff).toContain('&#x3C;tag>');
     expect(diff).not.toContain('<tag>');
+  });
+
+  it('keeps a diff line that starts like a file header', () => {
+    const diff = unifiedDiffHtml(
+      '--- a/schema.sql\n+++ b/schema.sql\n@@ -1,4 +1,4 @@\n CREATE TABLE t (\n--- the old id column\n-  id INT,\n+++ count;\n+  id BIGINT,\n );\n',
+      'notes.txt',
+    ).value;
+
+    expect(diff).toContain('aria-label="removed line 2"');
+    expect(diff).toContain('-- the old id column');
+    expect(diff).toContain('aria-label="removed line 3"');
+    expect(diff).toContain('aria-label="added line 2"');
+    expect(diff).toContain('++ count;');
+    expect(diff).toContain('aria-label="added line 3"');
   });
 
   it('colors source and diff code from the file path', () => {
@@ -85,6 +117,30 @@ describe('trusted entry markup', () => {
     expect(diff).toContain('<span class="token keyword">let</span>');
     expect(diff).toContain(
       '<span class="token boolean"><mark class="changed">tru</mark>e</span>',
+    );
+  });
+
+  it('keeps the numbers of a loose ordered list', () => {
+    const rendered = markdownHtml(
+      '1. **First finding.**\n\n   Detail of the first finding.\n\n2. **Second finding.**\n\n   Detail.\n\n3. **Third finding.**',
+    ).value;
+
+    expect(rendered).toBe(
+      '<ol><li><strong>First finding.</strong><p>Detail of the first finding.</p></li><li><strong>Second finding.</strong><p>Detail.</p></li><li><strong>Third finding.</strong></li></ol>',
+    );
+  });
+
+  it('keeps the first number of an ordered list', () => {
+    expect(
+      markdownHtml('Steps that are left:\n\n4. Deploy.\n5. Verify.').value,
+    ).toBe(
+      '<p>Steps that are left:</p><ol start="4"><li>Deploy.</li><li>Verify.</li></ol>',
+    );
+  });
+
+  it('ends a list at a line that is not indented', () => {
+    expect(markdownHtml('- one\n- two\n\nAfter the list.').value).toBe(
+      '<ul><li>one</li><li>two</li></ul><p>After the list.</p>',
     );
   });
 });

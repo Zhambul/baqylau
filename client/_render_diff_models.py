@@ -18,6 +18,12 @@ class _DiffRow(NamedTuple):
 class _DiffParseState:
     old_number: int | None = None
     new_number: int | None = None
+    # The old and new lines of the hunk that the parser did not read yet.
+    old_left: int = 0
+    new_left: int = 0
+
+    def in_hunk(self) -> bool:
+        return self.old_left > 0 or self.new_left > 0
 
 
 class _TextRange(NamedTuple):

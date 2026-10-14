@@ -82,7 +82,8 @@ def test_claude_teammate_hook_and_transcript(monkeypatch: pytest.MonkeyPatch, tm
     )
     interpreter.tick()
 
-    assert [
+    # The hook starts one run, and the transcript starts the actor: both are facts of one teammate.
+    assert {
         actor.role
         for actor in stored_payloads(
             runtime,
@@ -90,4 +91,4 @@ def test_claude_teammate_hook_and_transcript(monkeypatch: pytest.MonkeyPatch, tm
             event_actor.ActorStarted,
         )
         if actor.name == fixture.WORKER_ONE_ID
-    ] == ["teammate"]
+    } == {"teammate"}

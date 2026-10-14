@@ -67,6 +67,7 @@ TOOL_KINDS: Mapping[str, ToolKind] = MappingProxyType({
     "TaskOutput": ToolKind.IGNORED,
     "ListAgents": ToolKind.IGNORED,
     "DesignSync": ToolKind.IGNORED,
+    "SendFeedback": ToolKind.IGNORED,
     "GenerateImage": ToolKind.IGNORED,
     "image_gen__imagegen": ToolKind.IGNORED,
 })

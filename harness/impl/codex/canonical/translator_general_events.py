@@ -149,10 +149,13 @@ def _usage_event(
 ) -> dependencies.translator_type_dependencies.event_base.CanonicalEvent[
     dependencies.translator_type_dependencies.event_base.EventPayload
 ]:
+    cached_tokens = record.usage.cached_input_tokens or 0
     tokens = dependencies.translator_domain_values.usage.TokenUsage(
-        input_tokens=record.usage.input_tokens or 0,
+        # Codex counts its cached input inside its input. The canonical input
+        # excludes cache reads, as each view adds the two.
+        input_tokens=max(0, (record.usage.input_tokens or 0) - cached_tokens),
         output_tokens=record.usage.output_tokens or 0,
-        cache_read_tokens=record.usage.cached_input_tokens or 0,
+        cache_read_tokens=cached_tokens,
     )
     payload = dependencies.translator_domain_values.event_telemetry.UsageReported(
         scope=dependencies.translator_domain_values.usage.UsageScope.SESSION,

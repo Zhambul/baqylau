@@ -6,17 +6,20 @@ from collections.abc import Callable
 from baqylau_extension_api.models import content, events, scopes
 
 from audit.failures import FailureContext
-from domain import event_session, ids, records
+from domain import event_base, event_session, ids, records
 from engine.interpret import consistency, dependencies, extension_mapping, snapshots
 from extensions.interpretation_contract import CoreInterpretation
 from extensions.models.interpretation_steps import CoreActivityStep, CoreLifecycleStep
 from extensions.models.interpretations import InterpretationOutcome
 from extensions.models.observations import StoredObservation
 from extensions.models.processing_input import observation_scope
-from harness.contract import CoreTranslator, HarnessPlugin
+from harness.contract import CanonicalEventReaction, CoreTranslator, HarnessPlugin
 from harness.models import raw_events, translation_stages as stages
 
 TRANSLATION_BATCH_SIZE = 500
+# A locked database makes one write wait 10 s, and the lock can stay for about
+# a minute. The hook recorder uses the same number of attempts.
+REACTION_ATTEMPTS = 6
 
 
 class TranslationPhase(CoreInterpretation):
@@ -96,16 +99,7 @@ class TranslationPhase(CoreInterpretation):
             self.terminal_snapshots.invalidate()
         for reaction in self.dependencies.services.inputs:
             for canonical_event in outcome.accepted:
-                try:
-                    reaction.react(canonical_event)
-                except Exception:  # noqa: BLE001 - Record each failed reaction and let other reactions run.
-                    self.audit_failure(
-                        type(reaction).__name__,
-                        FailureContext(
-                            session_id=canonical_event.session_id,
-                            event_id=canonical_event.event_id,
-                        ),
-                    )
+                _react(reaction, canonical_event, self.audit_failure)
 
     def _release_finished(
         self,
@@ -129,6 +123,29 @@ class TranslationPhase(CoreInterpretation):
                     f"{name} memory release",
                     FailureContext(session_id=session_id),
                 )
+
+
+def _react(
+    canonical_event_reaction: CanonicalEventReaction,
+    canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
+    audit_failure: Callable[[str, FailureContext], None],
+) -> None:
+    """Run one input reaction, and run it again after a failure.
+
+    The fact is committed before its reactions run, so no later pass runs a
+    failed reaction again. The input reactions write idempotent rows.
+    """
+    for attempt in range(1, REACTION_ATTEMPTS + 1):
+        try:
+            canonical_event_reaction.react(canonical_event)
+        except Exception:  # noqa: BLE001 - Record a failed reaction and let other reactions run.
+            if attempt == REACTION_ATTEMPTS:
+                audit_failure(
+                    type(canonical_event_reaction).__name__,
+                    FailureContext(session_id=canonical_event.session_id, event_id=canonical_event.event_id),
+                )
+        else:
+            return
 
 
 def _translate_safely(

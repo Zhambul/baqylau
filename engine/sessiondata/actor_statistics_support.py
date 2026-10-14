@@ -13,10 +13,11 @@ from domain import (
     event_actor,
     event_conversation,
     event_resource,
-    event_session,
     event_shell,
+    messaging,
     outcomes,
 )
+from engine.sessiondata import actor_end
 
 if TYPE_CHECKING:
     from domain import event_base
@@ -114,7 +115,10 @@ def _tool_counted(actor_statistics: actor_state.ActorStatistics, tool: str) -> a
 
 
 def _timed(
-    actor_statistics: actor_state.ActorStatistics, canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
+    actor_statistics: actor_state.ActorStatistics,
+    canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
+    *,
+    finished: bool,
 ) -> actor_state.ActorStatistics:
     """Return the timed.
 
@@ -125,30 +129,24 @@ def _timed(
         can continue work after a background notification. A command result
         alone does not reopen an interval that already ended.
 
+        A started lead waits at its prompt, also after a resume, so only a
+        child starts with work. A subagent can have no turn facts, so the end
+        of the actor also closes its interval. A finished actor opens no
+        interval: a late record of it is not new work.
+
     Returns:
         Timed.
 
     """
     payload = canonical_event.payload
     at = canonical_event.happened_at
-    if actor_statistics.active_since_internal is None:
-        if isinstance(
-            payload,
-            (
-                event_session.SessionStarted,
-                event_actor.ActorStarted,
-                event_conversation.TurnStarted,
-                event_shell.ShellStarted,
-            ),
-        ) or _is_prompt(payload):
-            return replace(actor_statistics, active_since_internal=at)
-        return actor_statistics
-    if isinstance(
-        payload, (event_conversation.TurnFinished, event_conversation.TurnAborted, event_session.SessionFinished),
-    ):
-        return replace(
-            actor_statistics,
-            active_seconds=actor_statistics.active_seconds + max(0, at - actor_statistics.active_since_internal),
-            active_since_internal=None,
-        )
+    if finished or isinstance(payload, (event_conversation.TurnFinished, event_conversation.TurnAborted)):
+        return actor_end.closed_interval(actor_statistics, at)
+    opens = (
+        isinstance(payload, (event_conversation.TurnStarted, event_shell.ShellStarted))
+        or (isinstance(payload, event_actor.ActorStarted) and payload.role != messaging.ActorRole.LEAD)
+        or _is_prompt(payload)
+    )
+    if opens and actor_statistics.active_since_internal is None:
+        return replace(actor_statistics, active_since_internal=at)
     return actor_statistics

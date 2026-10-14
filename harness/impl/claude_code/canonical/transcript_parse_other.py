@@ -54,7 +54,10 @@ def _queued_attachment_record(line: str) -> PromptTranscriptRecord | None:
         return None
     if queued_attachment.command_mode != TranscriptKind.PROMPT.value:
         return None
-    return PromptTranscriptRecord(queued_attachment.prompt or "", queued=True)
+    # Claude Code 2.1.293 gives a queued prompt to the running turn as this
+    # attachment ("absorbed_mid_turn"), so it does not replace that turn. A
+    # meta command, for example a peer message, is not a prompt that the user typed.
+    return PromptTranscriptRecord(queued_attachment.prompt or "", meta=bool(queued_attachment.is_meta))
 
 
 def _parse_queue_record(line: str) -> TranscriptRecord | None:

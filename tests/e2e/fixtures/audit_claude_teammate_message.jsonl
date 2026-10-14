@@ -1,0 +1,4 @@
+{"type":"user","uuid":"prompt-record","promptId":"prompt-one","origin":{"kind":"human"},"promptSource":"typed","message":{"role":"user","content":"Start the reviewers."}}
+{"type":"assistant","uuid":"answer-one","parentUuid":"prompt-record","message":{"id":"response-one","role":"assistant","content":[{"type":"text","text":"The reviewers run."}],"stop_reason":"end_turn"}}
+{"type":"user","uuid":"teammate-message","parentUuid":"answer-one","promptId":"prompt-one","message":{"role":"user","content":"Another Claude session sent a message:\n<teammate-message teammate_id=\"reviewer\" summary=\"report\">\nTwo bugs are proven.\n</teammate-message>"}}
+{"type":"assistant","uuid":"answer-two","parentUuid":"teammate-message","message":{"id":"response-two","role":"assistant","content":[{"type":"text","text":"I read the report."}],"stop_reason":"end_turn"}}

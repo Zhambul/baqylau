@@ -3,7 +3,7 @@
 
 from domain.event_work import TaskListChanged
 from domain.records import RecordedTranslationDecision
-from harness.impl.claude_code.canonical import records
+from harness.impl.claude_code.canonical import records, transcript_start
 from harness.impl.claude_code.canonical.otel import translate_otel
 from harness.impl.claude_code.canonical.support import event
 from harness.impl.claude_code.canonical.tasks import task_file_event
@@ -72,3 +72,25 @@ def translate_task_list_source(raw_event: RawEvent) -> TranslationResult:
     )
     canonical = event(raw_event, CanonicalEventDraft("task_list", raw_event.source_position, "changed", payload))
     return TranslationResult((canonical,), RecordedTranslationDecision.TRANSLATED)
+
+
+def translate_fork_copy(raw_event: RawEvent) -> TranslationResult:
+    """Ignore a line that a fork transcript copied from its parent's history.
+
+    The parent's own sources already gave the facts of that history. The first
+    line still starts the fork actor, as the first line of each child
+    transcript does.
+
+    Returns:
+        The fork start for the first line, and otherwise the non-semantic result.
+
+    """
+    document = records.TranscriptDocument.model_validate_json(raw_event.payload)
+    started = transcript_start.build(raw_event, document).session_events
+    if started:
+        return TranslationResult(tuple(started), RecordedTranslationDecision.TRANSLATED)
+    return TranslationResult(
+        (),
+        RecordedTranslationDecision.IGNORED_NONSEMANTIC,
+        "parent history copied into a fork transcript",
+    )

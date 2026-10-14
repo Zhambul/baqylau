@@ -11,9 +11,12 @@ properties of being an OTLP endpoint — and nothing else: what an export MEANS 
 decided daemon-side (`harness/impl/claude_code/otel/gateway.py`).
 
 The daemon spawns it and passes every number it needs, so the launcher's
-already-listening pre-check and this bind can no longer disagree. An export the
-daemon does not accept is dropped in silence; OTLP counters are re-exported on
-the next interval, so this is the cheapest raw event in the tree to miss.
+already-listening pre-check and this bind can no longer disagree. Claude Code
+can export its counters as deltas, and then an export that is lost is lost for
+good. So an export that the daemon does not accept, for example while the daemon
+restarts, waits here, and goes again after the next export that the daemon
+accepts. The daemon names an export by its session and bytes, so a second copy
+is not counted two times.
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import MappingProxyType
-from typing import cast, override
+from typing import NamedTuple, cast, override
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # my own directory
 
@@ -40,6 +43,11 @@ COMMAND_ARGUMENT_COUNT = 4
 # not our error channel.
 ACKNOWLEDGEMENT = b"{}"
 TELEMETRY_HEADERS = MappingProxyType({_http.TELEMETRY_KIND_HEADER: "otlp"})
+# Claude Code exports about each 2 s, so the waiting exports cover a daemon that
+# is down for 10 minutes. The daemon can refuse an export for ever, so each
+# waiting export goes at most this number of times.
+WAITING_LIMIT = 300
+DELIVERY_ATTEMPTS = 5
 
 
 def deliver(body: bytes, daemon_host: str, daemon_port: int) -> bool:
@@ -66,6 +74,13 @@ def deliver(body: bytes, daemon_host: str, daemon_port: int) -> bool:
     )
 
 
+class _Waiting(NamedTuple):
+    """Keep one export that the daemon did not accept, and its attempts left."""
+
+    export: bytes
+    attempts: int
+
+
 class TelemetryServer(HTTPServer):
     """Store the delivery target and the idle clock for one receiver."""
 
@@ -75,15 +90,33 @@ class TelemetryServer(HTTPServer):
         self.daemon_host = daemon_host
         self.daemon_port = daemon_port
         self.last_delivery_at = time.time()
+        self.waiting: list[_Waiting] = []
 
     def deliver(self, body: bytes) -> bool:
         """Send one export to this server's daemon target.
+
+        When the daemon accepts it, the exports that wait go again. A daemon
+        that does not accept the new export does not get the waiting ones,
+        because each attempt can wait for the delivery timeout.
 
         Returns:
             True when the daemon accepts the export.
 
         """
-        return deliver(body, self.daemon_host, self.daemon_port)
+        if not self._send(body):
+            if body:
+                self.waiting.append(_Waiting(body, DELIVERY_ATTEMPTS))
+            self.waiting = self.waiting[-WAITING_LIMIT:]
+            return False
+        self.waiting = [
+            _Waiting(waiting.export, waiting.attempts - 1)
+            for waiting in self.waiting
+            if waiting.attempts > 1 and not self._send(waiting.export)
+        ]
+        return True
+
+    def _send(self, export: bytes) -> bool:
+        return deliver(export, self.daemon_host, self.daemon_port)
 
 
 class Receiver(BaseHTTPRequestHandler):

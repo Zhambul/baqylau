@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain.ids import HarnessName, WindowId
-from harness.contract import HarnessLauncher, SessionResumeRecorder
+from harness.contract import HarnessLauncher, SessionResumeRecorder, terminal_window_session
 from harness.impl.claude_code import startup
 from harness.impl.claude_code.attachments import prompt_with_attachments
 from harness.models.launch import (
@@ -31,12 +31,14 @@ LAUNCH_MODEL_VARIABLE = "BAQYLAU_LAUNCH_MODEL"
 LAUNCH_EFFORT_VARIABLE = "BAQYLAU_LAUNCH_EFFORT"
 
 PERMISSION_ARGUMENT = "--dangerously-skip-permissions"
+RESUME_OPTION = "--resume"
+RESUME_SHORT_OPTION = "-r"
 
 
 def _claude_arguments(launch_request: LaunchRequest) -> list[str]:
     arguments = [PERMISSION_ARGUMENT]
     if launch_request.resume_session_id is not None:
-        arguments.extend(("--resume", str(launch_request.resume_session_id)))
+        arguments.extend((RESUME_OPTION, str(launch_request.resume_session_id)))
     if launch_request.model:
         arguments.extend(("--model", launch_request.model))
     if launch_request.effort:
@@ -46,6 +48,10 @@ def _claude_arguments(launch_request: LaunchRequest) -> list[str]:
         launch_request.attachments,
     )
     if prompt.strip():
+        if prompt.startswith("-"):
+            # A first message can be a Markdown list, and the CLI reads an
+            # argument that starts with "-" as an option.
+            arguments.append("--")
         arguments.append(prompt)
     return arguments
 
@@ -149,4 +155,19 @@ class ClaudeCodeLauncher(HarnessLauncher):
         session_id = launch_request.resume_session_id
         if session_id is None:
             return False
-        return startup.session_is_live(self.terminal, session_id)
+        session_text = str(session_id)
+        # The session tag comes after the hook, the engine and the pane. So a
+        # window whose process resumes the session also counts.
+        return any(
+            terminal_window_session(window) == session_text
+            or any(_resumes(process.command, session_text) for process in window.processes)
+            for window in self.terminal.metadata.windows()
+        )
+
+
+def _resumes(command: tuple[str, ...], session_text: str) -> bool:
+    if session_text not in command[1:]:
+        return False
+    # The argument before the session ID is the resume option.
+    option = command[command.index(session_text, 1) - 1]
+    return option in {RESUME_OPTION, RESUME_SHORT_OPTION}

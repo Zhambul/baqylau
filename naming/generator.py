@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from pydantic import TypeAdapter
 
 from inference.contract import ModelPromptRequest
+from naming.title_answer import TITLE_FORMAT
 from naming.titles import bounded_prompt, normalize_title
 
 if TYPE_CHECKING:
@@ -46,6 +47,7 @@ class TitleGenerator:
         request = ModelPromptRequest(
             TITLE_PROMPT.format(prompt=quoted),
             session_id,
+            TITLE_FORMAT,
         )
         response = self.models.small().send(request)
         return normalize_title(response.text)

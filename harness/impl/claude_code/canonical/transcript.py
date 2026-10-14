@@ -117,6 +117,7 @@ from harness.impl.claude_code.canonical.transcript_teammates import (
 )
 from harness.impl.claude_code.canonical.transcript_tool_scan import (
     background_call as background_call,
+    monitor_call as monitor_call,
     tool_call_before as tool_call_before,
 )
 from harness.impl.claude_code.canonical.transcript_turn_scan import prompt_turn_before as prompt_turn_before

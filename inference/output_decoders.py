@@ -1,54 +1,33 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Decode provider-specific structured title documents."""
+"""Decode the answers in provider-specific output documents."""
 
 from __future__ import annotations
 
 from pydantic import BaseModel, ValidationError
 
-from inference.output_documents import ClaudeOutput, CodexEvent, TitleDocument
+from inference.output_documents import CODEX_ANSWER_ITEM_TYPE, ClaudeOutput, CodexEvent
 
 
-def direct_title(document_text: str) -> str | None:
-    """Read a direct title document.
-
-    Returns:
-        Text result.
-
-    """
-    document = _document(TitleDocument, document_text)
-    if document and document.title.strip():
-        return document.title
-    return None
-
-
-def codex_title(document_text: str) -> str | None:
-    """Read a title from one Codex event.
+def provider_answers(document_text: str) -> tuple[str, ...]:
+    """Read the answers in one Codex event or one Claude result.
 
     Returns:
-        Text result.
+        The answer texts, the structured answer first.
 
     """
     event = _document(CodexEvent, document_text)
-    if event is None or event.event_item is None or event.event_item.text is None:
-        return None
-    return direct_title(event.event_item.text)
-
-
-def claude_title(document_text: str) -> str | None:
-    """Read a title from one Claude result.
-
-    Returns:
-        Text result.
-
-    """
+    if event is not None and event.event_item is not None:
+        message = event.event_item
+        return (message.text,) if message.item_type == CODEX_ANSWER_ITEM_TYPE and message.text else ()
     output = _document(ClaudeOutput, document_text)
-    if output is None:
-        return None
-    if output.structured_output and output.structured_output.title.strip():
-        return output.structured_output.title
+    if output is None or output.is_error:
+        return ()
+    answers: list[str] = []
+    if output.structured_output is not None:
+        answers.append(output.structured_output.model_dump_json())
     if output.result:
-        return direct_title(output.result)
-    return None
+        answers.append(output.result)
+    return tuple(answers)
 
 
 def _document[Document: BaseModel](

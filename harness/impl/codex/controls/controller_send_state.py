@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from harness.impl.codex.controls import composer
+from harness.impl.codex.controls import composer, composer_state
 from harness.impl.codex.controls.controller_results import (
     RolloutPosition,
     control_result,
@@ -19,6 +19,9 @@ from harness.services.terminal_driver import TerminalDriver
 
 if TYPE_CHECKING:
     from domain.ids import WindowId
+
+DIALOG_OPEN_REASON = "a Codex dialog waits for an answer, so the message was not sent"
+SCREEN_UNREADABLE_REASON = "the Codex screen is not readable, so the message was not sent"
 
 
 @dataclass(frozen=True)
@@ -38,16 +41,34 @@ def queue_active_message(
 ) -> control_models.ControlResult | control_models.MessageDeliveryResult:
     """Submit a message while the session is active.
 
+    A question dialog or a plan picker can wait in the open turn. Enter then
+    selects an option of the dialog, so the message goes only to a visible
+    composer.
+
     Returns:
         A queued delivery result on success, or a rejected control result.
 
     """
+    refusal = _queue_refusal(control_context)
+    if refusal is not None:
+        return control_models.ControlResult(
+            request.request_id, control_models.ControlAcknowledgement.REJECTED, refusal,
+        )
     submission = submit_text(request, control_context, message_text(request))
     if submission.status != control_models.ControlAcknowledgement.ACKNOWLEDGED:
         return control_models.ControlResult(
             submission.request_id, control_models.ControlAcknowledgement.REJECTED, submission.reason,
         )
     return control_models.MessageDeliveryResult(submission.request_id, control_models.MessageDeliveryStatus.QUEUED)
+
+
+def _queue_refusal(control_context: control_models.ControlContext) -> str | None:
+    window_id = control_context.terminal_window_id
+    screen_driver = TerminalDriver(control_context.terminal)
+    screen = None if window_id is None else screen_driver.read_text(window_id)
+    if screen is None:
+        return SCREEN_UNREADABLE_REASON
+    return DIALOG_OPEN_REASON if composer_state.composer_hidden(screen) else None
 
 
 def clear_composer(terminal_driver: TerminalDriver, window_id: WindowId) -> str | None:

@@ -131,10 +131,9 @@ class CodexTitleRawEventSource(harness_contract.HarnessRawEventSource):
         observed_title = self.title_repository.read_title(
             self.context.source_reference,
         )
-        self._store_marker = native_title.title_store_marker(
-            self.context.source_reference,
-            self.title_repository.configuration_directory,
-        )
+        # The marker comes from before the read. A title that Codex writes
+        # during the read changes the store after this marker.
+        self._store_marker = store_marker
         self._checked_store = True
         if observed_title is None:
             return ()

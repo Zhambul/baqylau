@@ -19,6 +19,7 @@ class ActorUsage(CoreModel):
 
     tokens: TokenUsage = TokenUsage()
     cost_in_usd: Decimal | None = None
+    cumulative_base_internal: TokenUsage = TokenUsage()
 
 
 class ActorContext(CoreModel):

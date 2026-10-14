@@ -97,14 +97,18 @@ def session_run_started_events(
     actor_started: event_actor.ActorStarted,
     *,
     occurred_at: float | None = None,
+    native_run: str | None = None,
 ) -> tuple[CanonicalEvent[EventPayload], CanonicalEvent[EventPayload]]:
     """Build the two facts that start one native session run.
+
+    A harness that shows several sessions in one process names each run in
+    `native_run`.
 
     Returns:
         The session and actor run events.
 
     """
-    run_id = str(raw_event.terminal_window_id or raw_event.source_position)
+    run_id = _run_id(raw_event, raw_event.harness_process_id, native_run)
     return (
         canonical_event(
             raw_event,
@@ -132,18 +136,46 @@ def session_run_started_events(
 def session_run_finished_event(
     raw_event: RawEvent,
     session_finished: event_session.SessionFinished,
+    *,
+    process_id: int | None = None,
+    native_run: str | None = None,
 ) -> CanonicalEvent[EventPayload]:
     """Build the finish fact for one native session run.
+
+    A liveness observation does not come from the process of the run, so it
+    gives the process of the run in `process_id`.
 
     Returns:
         The canonical event.
 
     """
-    run_id = str(raw_event.terminal_window_id or raw_event.source_position)
+    run_id = _run_id(raw_event, process_id or raw_event.harness_process_id, native_run)
     return canonical_event(
         raw_event,
         CanonicalEventDraft("session_run", run_id, "finished", session_finished),
     )
+
+
+def _run_id(raw_event: RawEvent, process_id: int | None, native_run: str | None) -> str:
+    """Name one native run: one CLI process in one terminal window.
+
+    A session can run again in the same window, for example after the user
+    exits the CLI and resumes the session there. The new process makes it a
+    new run, so its start is a new fact. A session with no window can also run
+    again, so its process names its run. One process that shows another
+    session and then this session again starts a new run too, and the harness
+    names that run.
+
+    Returns:
+        The run identity.
+
+    """
+    window_id = raw_event.terminal_window_id
+    if window_id is None:
+        process_run = str(raw_event.source_position) if process_id is None else f"process:{process_id}"
+    else:
+        process_run = str(window_id) if process_id is None else f"{window_id}:{process_id}"
+    return process_run if native_run is None else f"{process_run}:{native_run}"
 
 
 def output_location_raw_event(

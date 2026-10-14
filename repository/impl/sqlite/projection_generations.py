@@ -81,15 +81,20 @@ class SqliteProjectionGenerationRepository:
         return tuple(_row_generation(row) for row in rows)
 
     def settle(self, generation: str, generation_state: GenerationState, diagnostic: str | None = None) -> None:
-        """Record a built or failed candidate and its comparison with the live generation."""
+        """Record a built or failed candidate and its comparison with the live generation.
+
+        A failed candidate can never become live or build again, so its rows go.
+        """
         with self.database.write(notify_readers=False) as connection_handle:
             owner = _generation(connection_handle, generation).owner
             comparison = generation_mirrors.compare(connection_handle, owner, generation).model_dump_json()
-            connection_handle.execute(
+            settled = connection_handle.execute(
                 "UPDATE extension_projection_generations SET state=?, comparison=?, diagnostic=?, updated_at=? "
                 "WHERE generation=? AND state='building'",
                 (generation_state, comparison, diagnostic, time.time(), generation),
-            )
+            ).rowcount
+            if settled and generation_state == GenerationState.FAILED:
+                generation_mirrors.delete_rows(connection_handle, generation)
 
     def resume(self, generation: str) -> ProjectionGeneration:
         """Let a retired generation catch up from its own cursors before a switch back to it.

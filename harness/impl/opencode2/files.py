@@ -7,11 +7,7 @@ from domain import content, event_resource, outcomes
 from domain.event_base import EventPayload
 from harness.impl.opencode2 import file_changes
 from harness.impl.opencode2.records import NativeRecord
-
-WRITE_TOOL = "write"
-# The patch tool applies one text patch that can add, change, delete, and move
-# files. It gives no path of its own: it names each file it wrote in its result.
-FILE_TOOLS = frozenset(("read", WRITE_TOOL, "edit", "patch"))
+from harness.impl.opencode2.tool_records import FILE_TOOLS, WRITE_TOOL
 
 
 def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:

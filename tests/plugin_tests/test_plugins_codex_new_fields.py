@@ -50,7 +50,36 @@ def test_header_with_workspace_roots_is_a_lead(tmp_path: Path) -> None:
         fixture.TYPE_FIELD: "compacted",
         fixture.PAYLOAD_FIELD: {"message": "", "replacement_history_metadata": [{"client_authored": False}]},
     },
-], ids=["task-started-root-turn", "turn-context-disabled-plugins", "thread-settings-new-fields", "compacted-metadata"])
+    {
+        fixture.TYPE_FIELD: "turn_context",
+        fixture.PAYLOAD_FIELD: {
+            "approval_policy": {"granular": {"sandbox_approval": False}},
+            "active_permission_profile": {"id": ":workspace"},
+        },
+    },
+    {
+        fixture.TYPE_FIELD: fixture.EVENT_MSG_ID,
+        fixture.PAYLOAD_FIELD: {
+            fixture.TYPE_FIELD: "thread_settings_applied",
+            "thread_settings": {"approval_policy": {"granular": {"rules": False}}},
+        },
+    },
+    {
+        fixture.TYPE_FIELD: fixture.EVENT_MSG_ID,
+        fixture.PAYLOAD_FIELD: {
+            fixture.TYPE_FIELD: "item_completed",
+            fixture.TURN_ID_FIELD: fixture.TURN_ONE_ID,
+            "item": {
+                fixture.TYPE_FIELD: "McpToolCall", "id": "mcp-one", "server": "node_repl", "tool": "js",
+                "arguments": {"code": "1"}, "status": "completed",
+                "result": {"content": [], "_meta": {"browser_use": {}}},
+            },
+        },
+    },
+], ids=[
+    "task-started-root-turn", "turn-context-disabled-plugins", "thread-settings-new-fields", "compacted-metadata",
+    "turn-context-granular-approval", "thread-settings-granular-approval", "mcp-result-browser-use-object",
+])
 def test_new_record_fields_translate(record: dict[str, JsonValue]) -> None:
     """A task start with its root turn and a turn context with disabled plugins translate."""
     CodexCanonicalTranslator().translate(

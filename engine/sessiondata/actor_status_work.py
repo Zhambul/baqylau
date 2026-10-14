@@ -17,7 +17,6 @@ from domain import (
 
 if TYPE_CHECKING:
     from domain import event_base
-    from engine.sessiondata import contract
 
 
 def _finished_turn_actor(actor: actor_state.ActorFacts) -> actor_state.ActorFacts:
@@ -37,15 +36,6 @@ def _finished_turn_actor(actor: actor_state.ActorFacts) -> actor_state.ActorFact
         actor_state.ActorStatus.AWAITING_BACKGROUND if has_background else actor_state.ActorStatus.AWAITING_RESPONSE
     )
     return replace(actor, status=status, pending_attention_internal=())
-
-
-def _clear_actor_statuses(aggregate_state: contract.AggregateState) -> contract.AggregateState:
-    # The session is over: nobody is doing anything, and every actor
-    # should say so rather than keep the last thing it was doing.
-    idle_actors = {}
-    for actor_id, actor in aggregate_state.actors.items():
-        idle_actors[actor_id] = replace(actor, status=None)
-    return aggregate_state.with_actors(idle_actors)
 
 
 def _is_new_actor(payload: event_base.EventPayload, actor: actor_state.ActorFacts) -> bool:

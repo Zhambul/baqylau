@@ -15,6 +15,8 @@ class ProxySelection:
     caller: RemoteCaller
     # Pure calls on the engine thread use a caller with the shorter transform deadline.
     pure_caller: RemoteCaller | None = None
+    # Command and observer calls can wait for declared host work, so their caller has the job deadline.
+    job_caller: RemoteCaller | None = None
 
     def select[Capability](self, name: str, factory: Callable[[RemoteCaller], Capability]) -> Capability | None:
         """Construct the proxy only when the backend actually declares its capability.
@@ -35,4 +37,16 @@ class ProxySelection:
 
         """
         caller = self.caller if self.pure_caller is None else self.pure_caller
+        return factory(caller) if name in self.names else None
+
+    def select_job[Capability](
+        self, name: str, factory: Callable[[RemoteCaller], Capability],
+    ) -> Capability | None:
+        """Construct a command or observer proxy with the job deadline.
+
+        Returns:
+            The typed proxy or an absent optional capability.
+
+        """
+        caller = self.caller if self.job_caller is None else self.job_caller
         return factory(caller) if name in self.names else None

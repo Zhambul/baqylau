@@ -54,7 +54,7 @@ class CodexHookGateway(HarnessHookGateway):
         """
         payload = harness_hook_request.payload
         document = _hook_document(payload)
-        context = _hook_context(document, payload)
+        context = _hook_context(document, payload, harness_hook_request.client_process_id)
         raw_event = _raw_event(harness_hook_request, payload, context)
         return HarnessHookResponse((raw_event,), b"")
 
@@ -70,10 +70,10 @@ def _hook_document(payload: bytes) -> CodexHookPayload:
     return document
 
 
-def _hook_context(codex_hook_payload: CodexHookPayload, payload: bytes) -> _HookContext:
+def _hook_context(codex_hook_payload: CodexHookPayload, payload: bytes, client_process_id: int | None) -> _HookContext:
     return _HookContext(
         *_hook_actor_context(codex_hook_payload),
-        *_hook_identity(codex_hook_payload, payload),
+        *_hook_identity(codex_hook_payload, payload, client_process_id),
     )
 
 
@@ -90,11 +90,17 @@ def _hook_actor_context(
     return session_id, actor_id, parent_actor_id
 
 
-def _hook_identity(codex_hook_payload: CodexHookPayload, payload: bytes) -> tuple[str, str]:
+def _hook_identity(
+    codex_hook_payload: CodexHookPayload, payload: bytes, client_process_id: int | None,
+) -> tuple[str, str]:
     hook_name = codex_hook_payload.hook_event_name or "hook"
     native_event_id = codex_hook_payload.hook_event_id or codex_hook_payload.uuid
-    event_id = str(native_event_id or hashlib.sha256(payload).hexdigest())
-    return hook_name, event_id
+    if native_event_id:
+        return hook_name, str(native_event_id)
+    payload_digest = hashlib.sha256(payload).hexdigest()
+    # Codex sends the same bytes again, for example for a second compaction in
+    # one turn. Each hook runs in a new process that sends its delivery one time.
+    return hook_name, payload_digest if client_process_id is None else f"{payload_digest}:{client_process_id}"
 
 
 def _raw_event(

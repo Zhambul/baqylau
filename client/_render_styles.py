@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import NamedTuple
 
-from _render_width import text_width
+from _render_width import printed_text, text_width
 
 RGB_COMPONENT_COUNT = 3
 
@@ -202,6 +202,12 @@ class Span:
     bold: bool = False
     dim: bool = False
     link: str | None = None
+
+    def __post_init__(self) -> None:
+        # A harness writes text that can hold terminal control sequences. On
+        # the pane, they can change the clipboard (OSC 52), clear the screen or
+        # reach Kitty remote control. So a span keeps only the printed text.
+        self.text = printed_text(self.text)
 
     def style(self) -> _SpanStyle:
         return _SpanStyle(self.color, self.background, self.bold, self.dim, self.link)

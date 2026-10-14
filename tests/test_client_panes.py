@@ -71,6 +71,9 @@ SESSION_ID_FIELD = "session_id"
 
 
 TEST_SESSION_ID_TEXT = "session-one"
+# The handoff files are in the shared temporary directory, and another test
+# runs a pane of TEST_SESSION_ID_TEXT at the same time.
+HANDOFF_SESSION_ID_TEXT = "session-handoff"
 
 
 LEAD_ACTOR_ID_FIELD = "lead_actor_id"
@@ -130,9 +133,9 @@ def _install_fake_clipboard(tmp_path: Path) -> None:
 def _clean_handoff_paths() -> tuple[str, ...]:
     handoff_paths = test_client_loading.load_shared("_handoff_paths").handoff_paths
     paths = (
-        handoff_paths.pane_path(TEST_SESSION_ID_TEXT, HANDOFF_KIND),
-        handoff_paths.view_path(TEST_SESSION_ID_TEXT, HANDOFF_KIND),
-        handoff_paths.lock_path(TEST_SESSION_ID_TEXT, HANDOFF_KIND),
+        handoff_paths.pane_path(HANDOFF_SESSION_ID_TEXT, HANDOFF_KIND),
+        handoff_paths.view_path(HANDOFF_SESSION_ID_TEXT, HANDOFF_KIND),
+        handoff_paths.lock_path(HANDOFF_SESSION_ID_TEXT, HANDOFF_KIND),
     )
     for pane_path in paths:
         Path(pane_path).unlink(missing_ok=True)
@@ -167,32 +170,32 @@ def test_copy_and_expand_handlers_reach_pane(daemon: client_test_servers._Captur
     paths = _clean_handoff_paths()
 
     # The pane's half of the channel, written the way the pane writes it.
-    handoff.publish(TEST_SESSION_ID_TEXT, HANDOFF_KIND, {"sh:sh-1:out": "445 passed"})
+    handoff.publish(HANDOFF_SESSION_ID_TEXT, HANDOFF_KIND, {"sh:sh-1:out": "445 passed"})
     with contextlib.ExitStack() as cleanup:
         _register_handoff_cleanup(cleanup, paths)
         content = test_client_programs.run_client(
             TERMINAL_CONTENT,
-            [f"baqylau-content://{TEST_SESSION_ID_TEXT}/{HANDOFF_KIND}/sh:sh-1:out"],
+            [f"baqylau-content://{HANDOFF_SESSION_ID_TEXT}/{HANDOFF_KIND}/sh:sh-1:out"],
             port=daemon.port,
             environment={"PATH": "{}:{}".format(tmp_path, os.environ.get("PATH", ""))},
         )
         view = test_client_programs.run_client(
             TERMINAL_VIEW,
-            [f"baqylau-view://{TEST_SESSION_ID_TEXT}/{HANDOFF_KIND}/entry-9"],
+            [f"baqylau-view://{HANDOFF_SESSION_ID_TEXT}/{HANDOFF_KIND}/entry-9"],
             port=daemon.port,
         )
 
         assert (content.returncode, view.returncode) == (0, 0)
         assert (tmp_path / "copied").read_bytes() == b"445 passed"
         # The expansion is recorded where the PANE will read it…
-        assert handoff.opened(TEST_SESSION_ID_TEXT, HANDOFF_KIND) == frozenset(("entry-9",))
+        assert handoff.opened(HANDOFF_SESSION_ID_TEXT, HANDOFF_KIND) == frozenset(("entry-9",))
         # …and toggling the same entry again puts it back.
         test_client_programs.run_client(
             TERMINAL_VIEW,
-            [f"baqylau-view://{TEST_SESSION_ID_TEXT}/{HANDOFF_KIND}/entry-9"],
+            [f"baqylau-view://{HANDOFF_SESSION_ID_TEXT}/{HANDOFF_KIND}/entry-9"],
             port=daemon.port,
         )
-        assert handoff.opened(TEST_SESSION_ID_TEXT, HANDOFF_KIND) == frozenset()
+        assert handoff.opened(HANDOFF_SESSION_ID_TEXT, HANDOFF_KIND) == frozenset()
         # Neither gesture asked the daemon anything.
         assert not daemon.deliveries
 

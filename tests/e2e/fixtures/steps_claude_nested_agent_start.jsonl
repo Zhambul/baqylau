@@ -1,0 +1,14 @@
+{"file": "lead", "record": {"type": "user", "uuid": "u0", "promptId": "prompt-one", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Review with a helper."}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "u1", "message": {"id": "m1", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "call-review", "name": "Agent", "input": {"description": "Review", "subagent_type": "general-purpose", "prompt": "Review the code."}}], "stop_reason": "tool_use"}}}
+{"file": "lead", "record": {"type": "user", "uuid": "u2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call-review", "content": "Async agent launched successfully."}]}, "toolUseResult": {"isAsync": true, "status": "async_launched", "agentId": "areview"}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "u3", "message": {"id": "m2", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "The helper works."}], "stop_reason": "end_turn"}}}
+{"meta": "areview", "document": {"agentType": "general-purpose", "description": "Review", "toolUseId": "call-review"}}
+{"file": "areview", "record": {"type": "user", "uuid": "r0", "isSidechain": true, "agentId": "areview", "message": {"role": "user", "content": "Review the code."}}}
+{"hook": {"hook_event_name": "SessionStart"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_use_id": "call-review", "tool_input": {"description": "Review", "subagent_type": "general-purpose", "prompt": "Review the code."}, "prompt_id": "prompt-one"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_use_id": "call-review", "tool_input": {"description": "Review", "subagent_type": "general-purpose", "prompt": "Review the code."}, "prompt_id": "prompt-one", "tool_response": {"isAsync": true, "status": "async_launched", "agentId": "areview"}}}
+{"hook": {"hook_event_name": "Stop", "prompt_id": "prompt-one"}}
+{"hook": {"hook_event_name": "SubagentStart", "agent_type": "general-purpose", "agent_id": "areview"}}
+{"file": "areview", "record": {"type": "assistant", "uuid": "r1", "message": {"id": "mr1", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "call-search", "name": "Agent", "input": {"description": "Find files", "subagent_type": "Explore", "prompt": "Find the files."}}], "stop_reason": "tool_use"}, "isSidechain": true, "agentId": "areview"}}
+{"tick": true}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_use_id": "call-search", "tool_input": {"description": "Find files", "subagent_type": "Explore", "prompt": "Find the files."}, "agent_id": "areview"}}

@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, override
 
+from domain import lifecycle
 from engine.sessiondata import contract
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ class StatisticsWriter(contract.SessionDataWriter):
         if actor is None:
             return aggregate_state
         statistics = _counted(actor.statistics, payload)
-        statistics = _timed(statistics, canonical_event)
+        statistics = _timed(statistics, canonical_event, finished=actor.state == lifecycle.LifecycleState.FINISHED)
         if statistics == actor.statistics:
             return aggregate_state
         return aggregate_state.with_actor(replace(actor, statistics=statistics))

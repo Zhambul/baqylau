@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import StreamingResponse
 
-from api.common.models.fields import SessionIdPath
+from api.common.models.fields import SQLITE_INTEGER_LIMIT, SessionIdPath
 from api.sessiondata import stream_dependencies
 from api.sessiondata.stream_global_frames import global_frames
 from api.sessiondata.stream_global_models import GlobalFrameSources
@@ -47,11 +47,11 @@ def from_cursor(last_event_id: str | None, after_cursor: int) -> int:
 
 
 def session_stream_query(
-    after_cursor: int = 0,
+    after_cursor: Annotated[int, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = 0,
     *,
     include_application: bool = True,
     view_revision: int | None = None,
-    after_entry: Annotated[int | None, Query(ge=0)] = None,
+    after_entry: Annotated[int | None, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = None,
 ) -> SessionStreamQuery:
     """Collect the session stream query parameters.
 
@@ -96,17 +96,21 @@ def session_stream(
 @router.get("/sessionData/stream")
 def global_stream(
     sources: GlobalStreamDependency,
-    after_cursor: int = 0,
+    after_cursor: Annotated[int, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = 0,
+    view_revision: int | None = None,
     last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
 ) -> StreamingResponse:
     """Return the global stream response.
+
+    A client that knows its view revision sends it, so a switch during a
+    disconnect also resets it.
 
     Returns:
         The global stream response.
 
     """
     return StreamingResponse(
-        global_frames(sources, from_cursor(last_event_id, after_cursor)),
+        global_frames(sources, from_cursor(last_event_id, after_cursor), view_revision),
         media_type=EVENT_STREAM,
         headers=NO_STORE,
     )

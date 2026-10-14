@@ -44,8 +44,8 @@ class RebuildCase:
     rebuild: projection_rebuild.ProjectionRebuild
     generations: projection_generations.SqliteProjectionGenerationRepository
 
-    def build(self, package: registry_package.RegistryPackage) -> int:
-        """Run the rebuild stage until no generation is building.
+    def build(self, *registry_packages: registry_package.RegistryPackage) -> int:
+        """Run the rebuild stage over the active packages until no generation is building.
 
         Returns:
             The number of recorded failures.
@@ -57,7 +57,7 @@ class RebuildCase:
         failures: list[str] = []
         health = pass_health.AuditOnlyHealth(failures.append)
         for _ in range(MAX_PASSES):
-            if not self.rebuild.build_pending((package,), health):
+            if not self.rebuild.build_pending(registry_packages, health):
                 return len(failures)
         message = "the rebuild did not finish"
         raise AssertionError(message)
@@ -98,6 +98,26 @@ def a_package(projector: projection.ExtensionProjector) -> registry_package.Regi
     plugin = packages.FakePlugin(extension_info=environment.extension_info, capabilities=capabilities)
     return registry_package.RegistryPackage(
         manifest=fixture.MANIFEST,
+        entry=DirectoryEntry(extension_info=environment.extension_info, state="enabled"),
+        environment=environment,
+        plugin=cast("ExtensionPlugin", plugin),
+    )
+
+
+def a_transform_package(
+    owner: str, transformer: projection.ExtensionProjectionTransformer,
+) -> registry_package.RegistryPackage:
+    """Build another extension's enabled package with one projection transform.
+
+    Returns:
+        The registry package.
+
+    """
+    environment = service_samples.environment(owner)
+    capabilities = ExtensionCapabilities(lifecycle=example.SampleLifecycle(), projection_transformer=transformer)
+    plugin = packages.FakePlugin(extension_info=environment.extension_info, capabilities=capabilities)
+    return registry_package.RegistryPackage(
+        manifest=fixture.TRANSFORM_MANIFEST.model_copy(update={"extension_id": owner}),
         entry=DirectoryEntry(extension_info=environment.extension_info, state="enabled"),
         environment=environment,
         plugin=cast("ExtensionPlugin", plugin),

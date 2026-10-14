@@ -7,25 +7,26 @@
     unifiedDiffHtml,
   } from './markup';
   import type { PresentationBody } from './presentation';
-  import TrustedHtml from './TrustedHtml.svelte';
+  import RenderedText from './RenderedText.svelte';
 
   let { body }: { body: PresentationBody } = $props();
 </script>
 
 {#if body.kind === 'content'}
   <div class="md">
-    <TrustedHtml
-      html={body.content.mediaType === 'text/markdown'
-        ? markdownHtml(body.content.text)
-        : plainTextHtml(body.content.text)}
+    <RenderedText
+      text={body.content.text}
+      render={body.content.mediaType === 'text/markdown'
+        ? markdownHtml
+        : plainTextHtml}
     />
   </div>
 {:else if body.kind === 'ansi'}
-  <pre class="opo"><TrustedHtml html={ansiHtml(body.text)} /></pre>
+  <pre class="opo"><RenderedText text={body.text} render={ansiHtml} /></pre>
 {:else if body.kind === 'source'}
-  <TrustedHtml html={sourceHtml(body.text, body.path)} />
+  <RenderedText text={body.text} path={body.path} render={sourceHtml} />
 {:else if body.kind === 'diff'}
-  <TrustedHtml html={unifiedDiffHtml(body.text, body.path)} />
+  <RenderedText text={body.text} path={body.path} render={unifiedDiffHtml} />
 {:else if body.kind === 'answers'}
   {#if body.answers.length > 0}
     <div class="ansqa">
@@ -53,7 +54,7 @@
   <div class="md">
     {#if body.edited}<span class="pedit">edited before approval</span>{/if}
     {#if body.feedback !== null}
-      <TrustedHtml html={markdownHtml(body.feedback)} />
+      <RenderedText text={body.feedback} render={markdownHtml} />
     {/if}
   </div>
 {:else if body.kind === 'skill'}
@@ -61,16 +62,17 @@
     {#if body.arguments !== null}
       <div class="skill-section-label">Arguments</div>
       <div class="md">
-        <TrustedHtml html={plainTextHtml(body.arguments.text)} />
+        <RenderedText text={body.arguments.text} render={plainTextHtml} />
       </div>
     {/if}
     {#if body.output !== null}
       <div class="skill-section-label">Output</div>
       <div class="md">
-        <TrustedHtml
-          html={body.output.mediaType === 'text/markdown'
-            ? markdownHtml(body.output.text)
-            : plainTextHtml(body.output.text)}
+        <RenderedText
+          text={body.output.text}
+          render={body.output.mediaType === 'text/markdown'
+            ? markdownHtml
+            : plainTextHtml}
         />
       </div>
     {/if}

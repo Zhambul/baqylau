@@ -10,11 +10,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from baqylau_extension_api.runtime import bootstrap, bridge, methods
+from baqylau_extension_api.manifest.processes import MAX_PROCESS_SECONDS
+from baqylau_extension_api.runtime import bootstrap, methods
 from baqylau_extension_api.runtime.channel import RpcChannel, stream_channel
 from baqylau_extension_api.runtime.models import MAX_HEADER_BYTES
 
 REQUEST_SECONDS = 30.0
+# The channel bounds the longest call: a host program call. Each bridge bounds its own class of call.
+CHANNEL_SECONDS = REQUEST_SECONDS + MAX_PROCESS_SECONDS
 
 
 class WorkerArguments(argparse.Namespace):
@@ -46,9 +49,8 @@ def main() -> None:
 
 async def _serve(arguments: WorkerArguments) -> None:
     async with _worker_channel(arguments) as channel:
-        caller = bridge.RpcBridge(channel, asyncio.get_running_loop(), REQUEST_SECONDS)
         channel.register_async(methods.LOAD, bootstrap.WorkerBootstrap(
-            channel, caller, arguments.runtime_revision, arguments.package_directory,
+            channel, REQUEST_SECONDS, arguments.runtime_revision, arguments.package_directory,
         ))
         channel.start()
         await channel.completion
@@ -58,7 +60,7 @@ async def _serve(arguments: WorkerArguments) -> None:
 async def _worker_channel(arguments: WorkerArguments) -> AsyncIterator[RpcChannel]:
     with socket.socket(fileno=arguments.rpc_fd) as inherited:
         streams = await asyncio.open_connection(sock=inherited, limit=MAX_HEADER_BYTES)
-        channel = stream_channel(*streams, arguments.runtime_revision, REQUEST_SECONDS)
+        channel = stream_channel(*streams, arguments.runtime_revision, CHANNEL_SECONDS)
         try:
             yield channel
         finally:

@@ -19,6 +19,7 @@ from tests.plugin_tests import support_hooks, support_runtime, support_storage, 
 from tests.plugin_tests.hook_common_support import PRIMARY_SESSION, decoded_output_content
 
 REDIRECTED_OUTPUT_EVENT_COUNT = 2
+READABLE_FOLDER_MODE = 0o700
 
 
 def test_claude_fg_bytes_flow_through_raw_audit(
@@ -158,3 +159,30 @@ def test_claude_several_redirected_files_flow(
     ]
     assert len(progressed) == REDIRECTED_OUTPUT_EVENT_COUNT
     assert len({event.event_id for event in progressed}) == len(progressed)
+
+
+def test_unreadable_redirect_keeps_the_hook(tmp_path: Path) -> None:
+    """Record the tool call start of a command that writes into a folder that the daemon cannot read.
+
+    The daemon cannot follow that file, so it follows no file. Before, the
+    error lost the whole PreToolUse delivery.
+    """
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0)
+    document = {
+        fixture.SESSION_ID_FIELD: fixture.SESSION_ONE_ID,
+        fixture.TRANSCRIPT_PATH: str(tmp_path / fixture.SESSION_ONE_JSONL_PATH),
+        fixture.CWD_FIELD: str(tmp_path),
+        fixture.HOOK_EVENT_NAME_FIELD: fixture.PRE_TOOL_USE_HOOK,
+        fixture.HOOK_EVENT_ID_FIELD: "pre-locked-one",
+        fixture.TOOL_NAME_FIELD: fixture.BASH_TOOL,
+        fixture.TOOL_USE_ID_FIELD: fixture.BACKGROUND_ONE,
+        fixture.TOOL_INPUT_FIELD: {fixture.COMMAND_FIELD: f"echo hi > {locked}/out.log"},
+    }
+
+    request = support_hooks.hook_request(json.dumps(document).encode())
+
+    response = claude_hooks.ClaudeHookGateway().receive_hook(request)
+
+    locked.chmod(READABLE_FOLDER_MODE)
+    assert response.raw_events

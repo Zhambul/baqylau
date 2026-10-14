@@ -60,7 +60,7 @@ def database(database_path: str) -> foundation_dependencies.repository.SqliteDat
 
 def finished_liveness_event(
     plugin: foundation_dependencies.engine.harness_contract.HarnessPlugin,
-    window_id: str,
+    window_id: str | None,
     process_id: int,
 ) -> foundation_dependencies.domain.event_base.CanonicalEvent[foundation_dependencies.domain.event_base.EventPayload]:
     """Translate the first process liveness observation for a test session.
@@ -72,7 +72,7 @@ def finished_liveness_event(
     session = foundation_dependencies.standard.replace(
         foundation_test_events.example_session(),
         plugin=plugin,
-        terminal_window_id=foundation_dependencies.domain.domain_ids.WindowId(window_id),
+        terminal_window_id=None if window_id is None else foundation_dependencies.domain.domain_ids.WindowId(window_id),
         harness_process_id=process_id,
     )
     raw_event = foundation_components.liveness.SessionLivenessSource(

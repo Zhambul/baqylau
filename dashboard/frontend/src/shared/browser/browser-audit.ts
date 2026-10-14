@@ -26,7 +26,6 @@ export class BrowserAudit {
     name: string,
     details: TelemetryFields = {},
   ): void {
-    if (this.flushing) return;
     try {
       this.events.push({
         timestamp: Date.now(),

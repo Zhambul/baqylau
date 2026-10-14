@@ -89,21 +89,36 @@ class JobExecutor(job_scheduling_contract.JobScheduling):
             self._dispatch(read.snapshot, job_key)
 
     def _dispatch(self, snapshot: RuntimeSnapshot, job_key: job_requests.JobKey) -> None:
-        job = self.services.stores.jobs.read(job_key.owner, job_key.scope, job_key.job_id)
+        services = self.services
+        job = services.stores.jobs.read(job_key.owner, job_key.scope, job_key.job_id)
         if job is None or job.state != JobState.ACCEPTED:
             return
-        if job.kind == JobKind.COMMAND:
-            dispatch = command_dispatch.CommandDispatch(
-                snapshot.packages, self.services.stores.jobs, self.services.policy,
-            )
-            command_dispatch.execute_command_job(dispatch, job)
-            return
-        manager_state = self.services.manager.read_state()
-        manager_id = runtime_identity.snapshot_manager_id(manager_state, snapshot.directory.runtime_revision)
-        if manager_id is None:
-            return
-        observer_context = observer_models.ObserverJobContext(snapshot.packages, manager_id, self.services.policy)
-        observer_execution.run_observer_job(self.services.stores, observer_context, job)
+        manager_id = _manager_id(services.manager, snapshot)
+        with self._grant(snapshot, job_key):
+            if job.kind == JobKind.COMMAND:
+                command_dispatch.execute_command_job(
+                    command_dispatch.CommandDispatch(snapshot.packages, services.stores.jobs, services.policy),
+                    job,
+                    observer_models.JobHost(services.stores, manager_id, services.health),
+                )
+            elif manager_id is not None:
+                observer_context = observer_models.ObserverJobContext(
+                    snapshot.packages, manager_id, services.policy, services.health,
+                )
+                observer_execution.run_observer_job(services.stores, observer_context, job)
+
+    def _grant(self, snapshot: RuntimeSnapshot, job_key: job_requests.JobKey) -> AbstractContextManager[object]:
+        """Open the root call grant of one job, which ends with the job's call deadline.
+
+        Returns:
+            The grant, or no grant when the job's package is not active.
+
+        """
+        for package in snapshot.packages:
+            if package.manifest.extension_id == job_key.owner and package.environment is not None:
+                seconds = self.services.limits.job_seconds(package.manifest)
+                return self.services.ledger.root(package.environment, job_key.scope, seconds)
+        return nullcontext()
 
 
 def open_job_executor(services: job_executor_services.JobExecutorServices) -> JobExecutor:
@@ -117,6 +132,12 @@ def open_job_executor(services: job_executor_services.JobExecutorServices) -> Jo
         services=services,
         pool=ThreadPoolExecutor(max_workers=JOB_WORKERS, thread_name_prefix="baqylau-extension-job"),
     )
+
+
+def _manager_id(manager: runtime_identity.ManagerStateReads | None, snapshot: RuntimeSnapshot) -> str | None:
+    if manager is None:
+        return None
+    return runtime_identity.snapshot_manager_id(manager.read_state(), snapshot.directory.runtime_revision)
 
 
 def _switch_pending(manager: runtime_identity.ManagerStateReads | None) -> bool:

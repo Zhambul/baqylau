@@ -7,6 +7,7 @@ from typing import Annotated
 
 from baqylau_extension_api.terminal.models import MAX_VIEWPORT_SIZE, TerminalSelection, TerminalViewport
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import ValidationError
 
 from api.extensions import terminal_models
 from api.extensions.scope_documents import request_scope
@@ -42,8 +43,16 @@ def view_focus(
     Returns:
         The focus, or None.
 
+    Raises:
+        HTTPException: If the block or the item is not an identifier.
+
     """
-    return None if block_id is None else TerminalSelection(block_id=block_id, item_id=item_id)
+    if block_id is None:
+        return None
+    try:
+        return TerminalSelection(block_id=block_id, item_id=item_id)
+    except ValidationError as error:
+        raise HTTPException(HTTPStatus.BAD_REQUEST, "block and item must be identifiers") from error
 
 
 @router.get(f"{TERMINAL_ROUTE}/views/{{extension_id}}/{{view_id}}")

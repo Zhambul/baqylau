@@ -11,6 +11,7 @@ import threading
 from typing import TYPE_CHECKING
 
 from harness.hooks.recorder import HOOK_WRITE, OrderedHookRecorder
+from repository.errors import EventIdentityConflictError
 from tests import foundation_test_events
 from tests.harness_names import CLAUDE_CODE_HARNESS
 from tests.plugin_tests.support_events import raw_event
@@ -37,7 +38,7 @@ class _HeldWriter:
         assert self.release.wait(WAIT_SECONDS)
         if any(event.raw_event_id == REUSED_ID for event in raw_events):
             message = "raw event id reused with different bytes"
-            raise ValueError(message)
+            raise EventIdentityConflictError(message)
         self.written.extend(event.raw_event_id for event in raw_events)
 
 

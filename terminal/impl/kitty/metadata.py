@@ -7,42 +7,36 @@ from terminal.contract import TerminalMetadata
 from terminal.impl.kitty import match, remote as kitty_remote_api
 from terminal.models.metadata import WindowTagRequest, WindowTagResponse
 from terminal.models.values import TabId, WindowId, WindowInfo, WindowProcess
-from terminal.processes import ProcessTree
+from terminal.processes import with_descendants
 
 MATCH_OPTION = "--match"
 
 
-def _tab_windows(tab: kitty_remote_api.KittyTab, process_tree: ProcessTree) -> list[WindowInfo]:
+def _tab_windows(tab: kitty_remote_api.KittyTab) -> list[WindowInfo]:
     windows = tab.windows or []
-    return [_window_info(tab, window, position, process_tree) for position, window in enumerate(windows)]
+    return [_window_info(tab, window, position) for position, window in enumerate(windows)]
 
 
-def window_processes(
-    window: kitty_remote_api.KittyWindowInfo,
-    process_tree: ProcessTree,
-) -> tuple[WindowProcess, ...]:
-    """Return the program of the window and every process below it.
+def window_processes(window: kitty_remote_api.KittyWindowInfo) -> tuple[WindowProcess, ...]:
+    """Return the foreground processes that kitty reports for the window.
 
-    Kitty names the program it started. The process that reports for a session
-    can be a child of that program, so the children answer for the window too.
+    The processes below them are not read here. A reader that asks which
+    process a window hosts adds them with `terminal.processes.with_descendants`.
 
     Returns:
         The processes of the window.
 
     """
-    found: list[WindowProcess] = []
-    for process in window.foreground_processes or ():
-        command = tuple(process.cmdline or ())
-        found.append(WindowProcess(process_id=process.pid, command=command))
-        found.extend(process_tree.descendants(process.pid))
-    return tuple(found)
+    return tuple(
+        WindowProcess(process_id=process.pid, command=tuple(process.cmdline or ()))
+        for process in window.foreground_processes or ()
+    )
 
 
 def _window_info(
     tab: kitty_remote_api.KittyTab,
     window: kitty_remote_api.KittyWindowInfo,
     position: int,
-    process_tree: ProcessTree,
 ) -> WindowInfo:
     return WindowInfo(
         window_id=WindowId(str(window.id)),
@@ -54,7 +48,7 @@ def _window_info(
         tab_is_active=bool(tab.is_active),
         tab_is_focused=bool(tab.is_focused),
         is_active_in_tab=bool(window.is_active),
-        processes=window_processes(window, process_tree),
+        processes=window_processes(window),
     )
 
 
@@ -76,13 +70,22 @@ class KittyMetadata(TerminalMetadata):
         tree = self.kitty_remote.ls()
         if tree is None:
             return self._last_windows
-        process_tree = ProcessTree.sample()
         found = []
         for operating_system_window in tree:
             for tab in operating_system_window.tabs or []:
-                found.extend(_tab_windows(tab, process_tree))
+                found.extend(_tab_windows(tab))
         self._last_windows = tuple(found)
         return self._last_windows
+
+    @override
+    def with_descendants(self, windows: tuple[WindowInfo, ...]) -> tuple[WindowInfo, ...]:
+        """Add the processes below the foreground processes that kitty reports.
+
+        Returns:
+            The windows with every process that they host.
+
+        """
+        return with_descendants(windows)
 
     def last_windows(self) -> tuple[WindowInfo, ...]:
         """Return the windows of the last read, without a remote-control query.

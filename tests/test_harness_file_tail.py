@@ -1,14 +1,18 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Provide the test harness file tail module."""
 
-from collections.abc import Callable
+from __future__ import annotations
+
 from functools import partialmethod
 from pathlib import Path
-from typing import IO
-
-import pytest
+from typing import IO, TYPE_CHECKING
 
 from harness.file_tail import CompleteLine, CompleteLineTail
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import pytest
 
 
 def _record_file_open(

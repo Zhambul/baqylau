@@ -3,8 +3,11 @@
 
 from dataclasses import replace
 
+from pydantic import ValidationError
+
 from domain import ids
 from harness.impl.opencode2.records import NativeRecord
+from harness.impl.opencode2.tool_records import SUBAGENT_TOOL
 from harness.models.raw_events import RawEvent
 
 
@@ -15,7 +18,7 @@ def child_id(native_record: NativeRecord) -> str | None:
         The native child identity, when this is a subagent tool event.
 
     """
-    if native_record.tool is None or native_record.tool.name != "subagent":
+    if native_record.tool is None or native_record.tool.name != SUBAGENT_TOOL:
         return None
     metadata = native_record.event.details.metadata
     return None if metadata is None else metadata.session_id
@@ -24,11 +27,18 @@ def child_id(native_record: NativeRecord) -> str | None:
 def located(raw_event: RawEvent) -> RawEvent:
     """Apply the recorded parent link to the raw event address.
 
+    A record that does not validate keeps the address of its source. Its
+    translation then gives the verdict for that one record, and the reader
+    goes on to the next record.
+
     Returns:
         The event addressed to its root session and native actor.
 
     """
-    record = NativeRecord.model_validate_json(raw_event.payload)
+    try:
+        record = NativeRecord.model_validate_json(raw_event.payload)
+    except ValidationError:
+        return raw_event
     child = child_id(record)
     actor = child or record.session.id
     parent = record.session.id if child else record.session.parent_id

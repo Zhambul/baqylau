@@ -1,7 +1,9 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Provide global application preference write routes."""
 
-from fastapi import APIRouter
+from http import HTTPStatus
+
+from fastapi import APIRouter, HTTPException
 
 from api.application.models.preferences.global_notifications_request import GlobalNotificationsRequest
 from api.application.models.preferences.hidden_directories_response import HiddenDirectoriesResponse
@@ -41,8 +43,14 @@ def hide_directory(
     Returns:
         The hidden directory response.
 
+    Raises:
+        HTTPException: If the directory has an active session.
+
     """
-    hidden = application_preferences.hide_directory(hide_directory_request.working_directory)
+    try:
+        hidden = application_preferences.hide_directory(hide_directory_request.working_directory)
+    except ValueError as error:
+        raise HTTPException(HTTPStatus.CONFLICT, str(error)) from error
     return HiddenDirectoriesResponse(hidden=hidden)
 
 

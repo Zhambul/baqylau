@@ -36,8 +36,8 @@ def process_capabilities(selection: ProxySelection) -> ExtensionCapabilities:
             "projection_transformer", projection_transforms.RemoteProjectionTransformer,
         ),
         queries=selection.select("queries", queries.RemoteQueries),
-        commands=selection.select("commands", commands.RemoteCommands),
+        commands=selection.select_job("commands", commands.RemoteCommands),
         terminal=selection.select("terminal", presentation.RemoteTerminalPresenter),
         migrations=selection.select("migrations", migrations.RemoteMigrations),
-        observer=selection.select("observer", observers.RemoteObserver),
+        observer=selection.select_job("observer", observers.RemoteObserver),
     )

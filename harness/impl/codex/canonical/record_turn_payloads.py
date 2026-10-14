@@ -9,7 +9,7 @@ from harness.impl.codex.canonical.record_config import FOREIGN, OPEN_FOREIGN, Fo
 from harness.impl.codex.canonical.record_task_payloads import CollaborationMode
 from harness.impl.codex.canonical.record_usage_payloads import TokenUsageRecordPayload
 from harness.impl.codex.ids_conversation_types import CodexResponseId, CodexTurnId
-from harness.impl.codex.model import CodexEffort, CodexModel
+from harness.impl.codex.model import CodexEffort
 
 
 class TurnContextPayload(BaseModel):
@@ -26,7 +26,7 @@ class TurnContextPayload(BaseModel):
     """
 
     model_config = FOREIGN
-    model: CodexModel | None = None
+    model: str | None = None
     effort: CodexEffort | None = None
     collaboration_mode: CollaborationMode | None = None
     turn_id: CodexTurnId | None = None
@@ -34,7 +34,7 @@ class TurnContextPayload(BaseModel):
     cwd: str | None = None
     current_date: str | None = None
     timezone: str | None = None
-    approval_policy: str | None = None
+    approval_policy: str | ForeignMetadata | None = None
     sandbox_policy: ForeignMetadata | None = None
     personality: str | None = None
     summary: str | None = None
@@ -42,6 +42,7 @@ class TurnContextPayload(BaseModel):
     developer_instructions: str | None = None
     truncation_policy: ForeignMetadata | None = None
     permission_profile: ForeignMetadata | None = None
+    active_permission_profile: ForeignMetadata | None = None
     realtime_active: bool | None = None
     file_system_sandbox_policy: ForeignMetadata | None = None
     workspace_roots: list[str] | None = None

@@ -1,0 +1,7 @@
+{"file": "lead", "record": {"type": "user", "uuid": "u0", "promptId": "prompt-one", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Watch the log."}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "u1", "message": {"id": "m1", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "call-monitor", "name": "Monitor", "input": {"command": "tail -f /tmp/none.log", "description": "watch the log", "timeout_ms": 1800000}}], "stop_reason": "tool_use"}}}
+{"file": "lead", "record": {"type": "user", "uuid": "u2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call-monitor", "content": "Monitor started (task bmonitor)."}]}, "toolUseResult": {"taskId": "bmonitor", "timeoutMs": 1800000, "persistent": false}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "u3", "message": {"id": "m2", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "Watching."}], "stop_reason": "end_turn"}}}
+{"hook": {"hook_event_name": "SessionStart"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "Monitor", "tool_use_id": "call-monitor", "tool_input": {"command": "tail -f /tmp/none.log", "description": "watch the log", "timeout_ms": 1800000}, "prompt_id": "prompt-one", "tool_response": {"taskId": "bmonitor", "timeoutMs": 1800000, "persistent": false}}}
+{"hook": {"hook_event_name": "Stop", "prompt_id": "prompt-one"}}

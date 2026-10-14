@@ -13,6 +13,9 @@ from extensions.lifecycle_control_contract import ExtensionLifecycleControl
 if TYPE_CHECKING:
     from extensions.models.extension_health import ExtensionHealth
 
+REFUSED_DISABLE = "extension failure disable refused"
+ACCEPTED = frozenset(("accepted", "replayed"))
+
 
 @dataclass(frozen=True)
 class FailureDisable:
@@ -22,8 +25,15 @@ class FailureDisable:
     failures: CoalescingFailureRecorder
 
     def __call__(self, health: ExtensionHealth) -> None:
-        """Disable the failed extension and its required dependents."""
+        """Disable the failed extension and its required dependents.
+
+        The manager refuses a change while another change waits. The next
+        failure asks again.
+        """
         try:
-            self.control.disable_failed(health.extension_id, f"failure-{uuid4().hex}")
+            admission = self.control.disable_failed(health.extension_id, f"failure-{uuid4().hex}")
         except Exception:  # noqa: BLE001 -- A refused disable must not stop the engine; the audit keeps it.
             self.failures.record("extension failure disable", FailureContext(source=health.extension_id))
+            return
+        if admission.status not in ACCEPTED:
+            self.failures.record(REFUSED_DISABLE, FailureContext(source=health.extension_id))

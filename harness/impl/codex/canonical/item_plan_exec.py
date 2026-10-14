@@ -111,6 +111,11 @@ def _exec_cmd_from_js(javascript: str) -> str:
         # Runtime interpolation cannot be recovered faithfully. A native
         # CommandExecution item later supplies the resolved command.
         return ""
+    following = javascript[command_match.end() :].lstrip()
+    if following[:1] not in {"", ",", "}"}:
+        # The literal is only the first part of a command that the script
+        # builds at run time, for example with `+`. The native item gives it.
+        return ""
     return _decoded_javascript_command(raw)
 
 

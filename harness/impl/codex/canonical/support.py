@@ -13,11 +13,10 @@ from harness.models.raw_event_builders import CanonicalEventDraft as CanonicalEv
 
 if TYPE_CHECKING:
     from domain.event_base import CanonicalEvent, EventPayload
-    from harness.impl.codex.model import CodexModel
     from harness.models.raw_events import RawEvent
 
 
-def model_reference(codex_model: CodexModel) -> ModelReference:
+def model_reference(codex_model: str) -> ModelReference:
     """Return the model reference.
 
     Returns:

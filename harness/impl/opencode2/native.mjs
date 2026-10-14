@@ -10,6 +10,22 @@ import { registerUsage } from "./native_usage.mjs";
 import { registerTerminal } from "./native_terminal.mjs";
 import { registerAttachments } from "./native_attachments.mjs";
 
+// One server process loads one instance of this plugin for each location,
+// and all instances share this module. A session that moves to another
+// location goes on in the instance of that location, in the same turn, so the
+// state of each session is kept here and not in one instance.
+const turns = new Map();
+const owners = new Map();
+// The subagent call that assigned each child, and the children whose
+// assignment ended. A notice can wake such a child later, and that work belongs
+// to no turn until a new call assigns the child again.
+const assignedBy = new Map();
+const ended = new Set();
+const inbox = new Map();
+const messages = new Map();
+const results = new Map();
+const tools = new Map();
+
 export default {
   id: "baqylau",
   async setup(context) {
@@ -22,12 +38,6 @@ export default {
     const port = process.env.BAQYLAU_DASHBOARD_PORT ?? "8377";
     const notification = delivery(context.options.endpoint ?? `http://127.0.0.1:${port}/api/harnesses/opencode2/hooks`);
     const sessions = new Map();
-    const turns = new Map();
-    const owners = new Map();
-    const inbox = new Map();
-    const messages = new Map();
-    const results = new Map();
-    const tools = new Map();
     const shells = shellCapture();
     const stepContext = contextCapture(context);
     const save = (record) => appendFile(join(directory, `${record.root_id}.jsonl`), `${JSON.stringify({ ...record, server_process_id: process.pid })}\n`, { mode: 0o600 });
@@ -45,7 +55,9 @@ export default {
           // for its work. A background child outlives that turn, so the turn
           // running in the root cannot answer for it: by then the root already
           // runs the notification turn.
-          if (known.parentID) owners.set(sessionID, turns.get(known.parentID)?.id ?? owners.get(known.parentID) ?? null);
+          if (known.parentID && !ended.has(sessionID)) {
+            owners.set(sessionID, turns.get(known.parentID)?.id ?? owners.get(known.parentID) ?? null);
+          }
         }
         let root = sessions.get(sessionID);
         while (root.parentID) {
@@ -54,11 +66,23 @@ export default {
         }
         // A shared server loads one plugin instance for each location. Its
         // event stream includes other locations, which have their own writer.
-        if (root.location.directory !== context.location.directory) continue;
+        const writes = root.location.directory === context.location.directory;
+        // After a move, the instance of the new location writes the session.
+        if (event.type === "session.moved") {
+          const location = event.data.location ?? (await context.session.get({ sessionID })).location;
+          sessions.set(sessionID, { ...sessions.get(sessionID), location });
+        }
+        if (!writes) continue;
         if (event.type === "session.execution.started") turns.set(sessionID, { id: event.id, at: event.created });
         const toolKey = `${sessionID}:${event.data.id}`;
         if (event.type === "session.tool.input.started") tools.set(toolKey, { name: event.data.name });
         if (event.type === "session.tool.called" && tools.has(toolKey)) tools.get(toolKey).input = event.data.input;
+        const assigned = tools.get(toolKey)?.name === "subagent" ? event.data.metadata?.sessionID : undefined;
+        if (assigned && assignedBy.get(assigned) !== toolKey) {
+          assignedBy.set(assigned, toolKey);
+          // A new assignment of a child that ended belongs to the turn that asks for it.
+          if (ended.delete(assigned)) owners.set(assigned, turns.get(sessionID)?.id ?? owners.get(sessionID) ?? null);
+        }
         if (event.type === "session.inbox.enqueued") inbox.set(event.data.inboxID, {
           item: event.data.item,
           at: event.created,
@@ -68,7 +92,9 @@ export default {
           const previous = messages.get(event.data.assistantMessageID) ?? "";
           messages.set(event.data.assistantMessageID, previous + event.data.text);
         }
-        if (event.type === "session.step.ended") results.set(sessionID, messages.get(event.data.assistantMessageID) ?? null);
+        // An interrupt ends a step with `session.step.failed`. Its text already ended.
+        const stepEnded = ["session.step.ended", "session.step.failed"].includes(event.type);
+        if (stepEnded) results.set(sessionID, messages.get(event.data.assistantMessageID) ?? null);
         // A native notice wakes the root without a prompt. It is kept apart from
         // the text a person sends, and only a notice that a turn BEGAN FOR is
         // kept at all: a finished background child announces itself in a turn
@@ -81,11 +107,11 @@ export default {
           root_id: root.id,
           // The work of a child belongs to the turn that asked for it, so a
           // child keeps the turn of its parent and not a turn of its own.
-          turn_id: owners.get(sessionID) ?? turns.get(root.id)?.id ?? null,
+          turn_id: ended.has(sessionID) ? null : owners.get(sessionID) ?? turns.get(root.id)?.id ?? null,
           prompt: delivered?.item?.type === "user" ? delivered.prompt ?? null : null,
           attachment_names: (delivered?.item?.payload?.files ?? []).map((file) => file.name ?? "attachment"),
           notice: woke && delivered.item?.type !== "user" ? delivered.item?.payload?.text ?? null : null,
-          message: event.type === "session.step.ended" || event.type.startsWith("session.execution.") ? results.get(sessionID) ?? null : null,
+          message: stepEnded || event.type.startsWith("session.execution.") ? results.get(sessionID) ?? null : null,
           tool: tools.get(toolKey) ?? null,
           context: await stepContext(event),
         };
@@ -97,9 +123,10 @@ export default {
           terminal.send(record);
         }
         if (event.type === "session.inbox.delivered") inbox.delete(event.data.inboxID);
-        if (event.type === "session.step.ended") messages.delete(event.data.assistantMessageID);
+        if (stepEnded) messages.delete(event.data.assistantMessageID);
         if (["session.tool.success", "session.tool.failed"].includes(event.type)) tools.delete(toolKey);
         if (["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"].includes(event.type)) {
+          if (sessions.get(sessionID)?.parentID) ended.add(sessionID);
           sessions.delete(sessionID);
           turns.delete(sessionID);
           owners.delete(sessionID);

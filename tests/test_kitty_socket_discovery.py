@@ -7,11 +7,13 @@ from collections.abc import Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import psutil
 import pytest
 
 from terminal.impl.kitty import remote
 
 PARENT_KITTY_PROCESS_ID = 456
+STOPPED_KITTY_PROCESS_ID = 789
 
 
 @pytest.fixture
@@ -31,6 +33,7 @@ def folders(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Path, Path]]:
         monkeypatch.delenv("KITTY_LISTEN_ON", raising=False)
         monkeypatch.setattr(os, "getppid", lambda: 1)
         monkeypatch.setattr(remote, "_socket_directories", lambda: (process, shared))
+        monkeypatch.setattr(psutil, "pid_exists", lambda process_id: process_id != STOPPED_KITTY_PROCESS_ID)
         yield process, shared
 
 
@@ -49,6 +52,19 @@ def test_daemon_does_not_choose_between_instances(folders: tuple[Path, Path]) ->
         first.bind(str(folders[0] / "kitty-123"))
         second.bind(str(folders[1] / "kitty-456"))
         assert not remote.resolve_listen_on()
+
+
+def test_daemon_ignores_a_stopped_kitty(folders: tuple[Path, Path]) -> None:
+    """Find the live Kitty when a stopped Kitty left its socket file.
+
+    A Kitty that crashes or is force-quit keeps its socket file until the
+    computer starts again.
+    """
+    path = folders[1] / f"kitty-{PARENT_KITTY_PROCESS_ID}"
+    with socket.socket(socket.AF_UNIX) as stopped, socket.socket(socket.AF_UNIX) as live:
+        stopped.bind(str(folders[0] / f"kitty-{STOPPED_KITTY_PROCESS_ID}"))
+        live.bind(str(path))
+        assert remote.resolve_listen_on() == f"unix:{path}"
 
 
 @pytest.mark.usefixtures("folders")

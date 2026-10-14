@@ -13,8 +13,13 @@ from baqylau_extension_api.runtime.session_access import RemoteSessionDirectory
 from baqylau_extension_api.runtime.worker_models import WorkerLoadRequest
 
 
-def worker_services(request: WorkerLoadRequest, caller: RemoteCaller) -> ExtensionHostServices:
+def worker_services(
+    request: WorkerLoadRequest, caller: RemoteCaller, work_caller: RemoteCaller,
+) -> ExtensionHostServices:
     """Expose peer, secret, process, inference, and record access only when the package declares them.
+
+    Program and model calls use the work caller, which waits for the slowest
+    host work that the package declares.
 
     Returns:
         The host-selected identity and narrow callback proxies.
@@ -26,8 +31,8 @@ def worker_services(request: WorkerLoadRequest, caller: RemoteCaller) -> Extensi
     contributions = request.manifest.contributions
     return ExtensionHostServices(
         RemoteDirectory(caller), request.environment, access, credentials,
-        RemoteProcessService(caller) if contributions.processes else None,
-        RemoteInferenceService(caller) if contributions.uses_inference else None,
+        RemoteProcessService(work_caller) if contributions.processes else None,
+        RemoteInferenceService(work_caller) if contributions.uses_inference else None,
         RemoteRecordReader(caller) if contributions.collections else None,
         RemoteObservationSink(caller) if contributions.source_types else None,
         RemoteAuditService(caller),

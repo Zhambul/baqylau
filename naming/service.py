@@ -44,7 +44,7 @@ class AutomaticSessionNamer:
 
         """
         title = self.generator.generate(first_prompt, str(session.session_id))
-        key = f"initial:{session.session_id}"
+        key = f"{naming_domain.INITIAL_JOB_KEY_PREFIX}{session.session_id}"
         self.title_observations.record(session, key, title)
         return title
 

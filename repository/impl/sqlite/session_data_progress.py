@@ -7,6 +7,8 @@ from typing import Annotated
 
 from pydantic import Field, TypeAdapter
 
+from repository.impl.sqlite import interpretation_codec
+
 MAX_SQL_CURSOR = 9_223_372_036_854_775_807
 ProgressCursor = Annotated[int, Field(strict=True, gt=0, le=MAX_SQL_CURSOR)]
 CURSOR = TypeAdapter[ProgressCursor](ProgressCursor)
@@ -50,11 +52,13 @@ def advance_extensions(connection: sqlite3.Connection, canonical_cursor: int) ->
     previous = read_progress(connection)
     if cursor <= previous:
         return
-    pending_core = connection.execute(
-        "SELECT 1 FROM current_canonical_events WHERE cursor>? AND cursor<=? "
-        "AND session_id IS NOT NULL LIMIT 1", (previous, cursor),
-    ).fetchone()
-    if pending_core is not None:
+    gap_core = connection.execute(
+        "SELECT * FROM current_canonical_events WHERE cursor>? AND cursor<=? "
+        "AND session_id IS NOT NULL", (previous, cursor),
+    )
+    # A page leaves out a stored core fact that the public API refuses, so
+    # the read model never gets it, and it is not work that waits.
+    if any(interpretation_codec.visible_facts((row,)) for row in gap_core):
         message = "extension progress cannot skip unprocessed core facts"
         raise ValueError(message)
     write_progress(connection, cursor)

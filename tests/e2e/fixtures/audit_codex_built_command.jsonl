@@ -1,0 +1,7 @@
+{"type":"session_meta","payload":{"id":"session-one","cwd":"/tmp/codex-batch-test"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn-one"}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"batch-one","input":"const root = \"/tmp/codex-batch-test\";\ntext(await tools.exec_command({cmd:\"python3 -m venv \" + root + \"/venv\"}));\ntext(await tools.exec_command({cmd:\"ls\"}));\n","internal_chat_message_metadata_passthrough":{"turn_id":"turn-one"}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"native-venv","process_id":101,"command":["/bin/zsh","-lc","python3 -m venv /tmp/codex-batch-test/venv"],"status":"completed","aggregated_output":"","exit_code":0}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"native-ls","process_id":102,"command":["/bin/zsh","-lc","ls"],"status":"completed","aggregated_output":"venv","exit_code":0}}}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"batch-one","output":[{"type":"input_text","text":"Script completed\nWall time 2.0 seconds\nOutput:\n"},{"type":"input_text","text":"{\"exit_code\":0,\"output\":\"\"}\n{\"exit_code\":0,\"output\":\"venv\"}"}]}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-one","last_agent_message":"Done."}}

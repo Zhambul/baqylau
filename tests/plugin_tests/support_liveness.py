@@ -15,11 +15,13 @@ class QuietLiveness:
         session: Session,
         probe: ProcessProbe,
         terminal_windows: harness_contract.TerminalWindows = (),
+        running_sessions: tuple[Session, ...] = (),
     ) -> None:
         """Keep the session inputs and record read positions."""
         self.source_identity = f"test:liveness:{session.session_id}"
         self.probe = probe
         self.terminal_windows = terminal_windows
+        self.running_sessions = running_sessions
         self.read_positions: list[str | None] = []
 
     def read(self, after_position: str | None) -> tuple[raw_event_models.RawEvent, ...]:

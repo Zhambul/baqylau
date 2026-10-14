@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from baqylau_extension_api.errors import ExtensionContractError
 from baqylau_extension_api.models.canonical import CommittedFact
 from baqylau_extension_api.models.observer_jobs import ObservationJobBinding, ObservationJobRequest
 from baqylau_extension_api.models.scopes import ExtensionScope
@@ -61,6 +62,66 @@ def observation_request(package: ObserverPackage, target: ObservationTarget) -> 
         expected_state_revision=f"{target.history_revision}:{trigger.cursor}" if write else None,
     )
     return observer_requests.validate_observation_request(package.manifest, package.schemas, request)
+
+
+def current_request(
+    package: ObserverPackage, request: ObservationJobRequest, scope: ExtensionScope, job_id: str,
+) -> ObservationJobRequest | None:
+    """Rebuild a stored request from an older runtime or settings revision for the current ones.
+
+    A package update can stop the selection of the job's scope or fact type.
+
+    Returns:
+        The stored request when it is current, the rebuilt request, or None
+        when the current observer does not select the job.
+
+    """
+    if is_current(package, request):
+        return request
+    target = ObservationTarget(scope, request.binding.history_revision, job_id, request.event)
+    try:
+        return observation_request(package, target)
+    except ExtensionContractError:
+        return None
+
+
+def current_binding(package: ObserverPackage, binding: ObservationJobBinding) -> ObservationJobBinding:
+    """Bind a stored attempt to the runtime that the package runs in now, with no other change.
+
+    Cancel and reconcile name an earlier attempt, so they keep its call
+    identity, settings and trigger. Only the worker generation is new.
+
+    Returns:
+        The binding with the current runtime revision.
+
+    """
+    return ObservationJobBinding(
+        extension_id=binding.extension_id,
+        scope=binding.scope,
+        runtime_revision=package.runtime_revision,
+        history_revision=binding.history_revision,
+        job_id=binding.job_id,
+        call_id=binding.call_id,
+        event_id=binding.event_id,
+    )
+
+
+def current_attempt(package: ObserverPackage, request: ObservationJobRequest) -> ObservationJobRequest:
+    """Bind a stored request to the runtime that the package runs in now, with no other change.
+
+    Returns:
+        The request of the same attempt with the current runtime revision.
+
+    """
+    return ObservationJobRequest(
+        binding=current_binding(package, request.binding),
+        event=request.event,
+        deadline=request.deadline,
+        settings_revision=request.settings_revision,
+        settings=request.settings,
+        expected_state_revision=request.expected_state_revision,
+        mode=request.mode,
+    )
 
 
 def is_current(package: ObserverPackage, request: ObservationJobRequest) -> bool:

@@ -1,0 +1,5 @@
+{"hook": {"hook_event_name": "SubagentStart", "agent_type": "worker", "agent_id": "aworker"}}
+{"file": "aworker", "record": {"type": "user", "uuid": "w2", "isSidechain": true, "agentId": "aworker", "message": {"role": "user", "content": "<teammate-message teammate_id=\"team-lead\">\nDo more work.\n</teammate-message>"}}}
+{"file": "aworker", "record": {"type": "assistant", "uuid": "w3", "message": {"id": "mw3", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "call-more", "name": "Bash", "input": {"command": "sleep 60"}}], "stop_reason": "tool_use"}, "isSidechain": true, "agentId": "aworker"}}
+{"tick": true}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_use_id": "call-more", "tool_input": {"command": "sleep 60"}, "agent_id": "aworker"}}

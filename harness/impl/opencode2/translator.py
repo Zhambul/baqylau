@@ -3,13 +3,15 @@
 
 from dataclasses import replace
 
-from domain import event_actor, event_resource, event_session, ids, messaging, records
+from domain import event_actor, event_resource, event_session, ids, messaging, outcomes, records
 from domain.event_base import CanonicalEvent, EventPayload
 from harness.contract import HarnessTranslator
 from harness.impl.opencode2 import output, payloads as native_payloads
-from harness.impl.opencode2.records import NativeRecord
+from harness.impl.opencode2.records import TERMINAL_DETACHED, NativeRecord
 from harness.models import raw_event_builders as builders, translation_stages as stages
 from harness.models.raw_events import RawEvent, TranslationResult
+
+SESSION_MOVED = "session.moved"
 
 
 def _starts(raw_event: RawEvent, native_record: NativeRecord) -> tuple[CanonicalEvent[EventPayload], ...]:
@@ -25,7 +27,38 @@ def _starts(raw_event: RawEvent, native_record: NativeRecord) -> tuple[Canonical
             session.location.directory, raw_event.source_name, None, session.title, None, None, None,
         ),
         event_actor.ActorStarted("opencode2", messaging.ActorRole.LEAD),
+        native_run=_native_run(raw_event, native_record),
     )
+
+
+def _native_run(raw_event: RawEvent, native_record: NativeRecord) -> str | None:
+    """Name the run that a record starts.
+
+    One terminal can show another session and then this session again in the
+    same process, so the native plugin names each time that a terminal shows
+    the session. A move gives the session to the instance of its new location,
+    which starts a run there.
+
+    Returns:
+        The native run name, or None for the run of the process.
+
+    """
+    if raw_event.source_type == "hook":
+        return native_record.terminal_run
+    return native_record.event.id if native_record.event.type == SESSION_MOVED else None
+
+
+def _lifecycle(raw_event: RawEvent, native_record: NativeRecord) -> tuple[CanonicalEvent[EventPayload], ...]:
+    """Start the run of a record, or finish the run of a terminal that shows another session now.
+
+    Returns:
+        The start or the finish of the run.
+
+    """
+    if raw_event.source_type != "hook" or native_record.event.type != TERMINAL_DETACHED:
+        return _starts(raw_event, native_record)
+    finished = event_session.SessionFinished(outcomes.Outcome.UNKNOWN, "terminal_reassigned")
+    return (builders.session_run_finished_event(raw_event, finished, native_run=native_record.terminal_run),)
 
 
 def _session_matches(native_record: NativeRecord) -> bool:
@@ -69,7 +102,7 @@ class OpenCodeTranslator(HarnessTranslator):
             raise ValueError(message)
         if raw_event.source_type == "hook" or translation_stage == stages.TranslationStage.LIFECYCLE:
             return stages.select_result(TranslationResult(
-                _starts(raw_event, native_record), records.RecordedTranslationDecision.TRANSLATED,
+                _lifecycle(raw_event, native_record), records.RecordedTranslationDecision.TRANSLATED,
             ), translation_stage)
         events = tuple(
             builders.canonical_event(raw_event, builders.CanonicalEventDraft(

@@ -34,19 +34,19 @@ def control_service(
         The service with recording adapters and the supplied session.
 
     """
+    read_model = typing.cast("SessionDataRepository", automatic_naming_models_two.ControlReadModel())
     titles = naming_renamer.SessionRenamer(
         typing.cast(
             "terminal_adapter.TerminalAdapter", title_adapter or automatic_naming_models_two.RecordingTitleAdapter(),
         ),
+        read_model,
     )
     return control_services.HarnessControlService(
         control_services.ControlServiceDependencies(
             session_repository=typing.cast("SessionRepository", automatic_naming_models_one.Sessions(stored_session)),
             terminal_adapter=typing.cast("terminal_adapter.TerminalAdapter", automatic_naming_models_one.Adapter()),
             terminal_plugin=fake_terminal.FakeTerminal().plugin(),
-            session_data_repository=typing.cast(
-                "SessionDataRepository", automatic_naming_models_two.ControlReadModel(),
-            ),
+            session_data_repository=read_model,
             audit_recorder=typing.cast("AuditRecorder", automatic_naming_models_one.Audit()),
             interrupt_registry=interrupt_models.InterruptRegistry(),
             control_effect_recorder=typing.cast("control_contract.ControlEffects", effects),

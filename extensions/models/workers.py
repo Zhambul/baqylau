@@ -4,6 +4,7 @@
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
+from baqylau_extension_api.manifest.package import ExtensionManifest
 from baqylau_extension_api.models.base import WireModel
 from baqylau_extension_api.runtime.models import RequestTimeout
 from pydantic import Field
@@ -28,6 +29,20 @@ class WorkerPolicy(WireModel):
     def pure_seconds(self) -> float:
         """The deadline of one pure call: the transform deadline, and never more than the call deadline."""
         return min(self.transform_seconds, self.request_seconds)
+
+    def job_seconds(self, manifest: ExtensionManifest) -> float:
+        """Return the deadline of one command or observer call of a package.
+
+        Such a call can wait for the slowest host work that the package
+        declares, for example a program or a model call. So its deadline is
+        the call deadline plus that work, and a package that declares no such
+        work keeps the call deadline.
+
+        Returns:
+            The deadline in seconds.
+
+        """
+        return self.request_seconds + manifest.contributions.host_work_seconds
 
 
 @dataclass(frozen=True)

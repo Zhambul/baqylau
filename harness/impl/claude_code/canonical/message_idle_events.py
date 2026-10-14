@@ -9,6 +9,7 @@ from harness.impl.claude_code.canonical import (
     records,
     transcript,
 )
+from harness.impl.claude_code.canonical.message_launch import _assignment_finish_phase
 from harness.models import raw_events
 
 MISSING_TEAM_MESSAGE_SENDER = "Claude Code teammate message has no sender"
@@ -80,10 +81,11 @@ def _idle_actor_events(
             dependencies.raw_event_builders.CanonicalEventDraft(
                 "actor_assignment",
                 str(assignment_id),
-                "finished",
+                # Each run of a teammate ends with its own notification.
+                _assignment_finish_phase(notification.idle_reason or "", notification.result),
                 dependencies.event_actor.ActorAssignmentFinished(
                     assignment_id,
-                    _idle_outcome(notification.idle_reason),
+                    _idle_outcome(notification),
                     dependencies.support.content(notification.failure_reason) if notification.failure_reason else None,
                     None,
                 ),
@@ -93,7 +95,11 @@ def _idle_actor_events(
     ]
 
 
-def _idle_outcome(idle_reason: str | None) -> dependencies.outcomes.Outcome:
+def _idle_outcome(notification: records.TeammateIdleNotificationDocument) -> dependencies.outcomes.Outcome:
+    idle_reason = notification.idle_reason
+    if idle_reason is None and notification.result is not None and notification.failure_reason is None:
+        # A teammate that gives its result with no idle reason finished its work.
+        return dependencies.outcomes.Outcome.SUCCEEDED
     if idle_reason == "available":
         return dependencies.outcomes.Outcome.SUCCEEDED
     if idle_reason == "failed":

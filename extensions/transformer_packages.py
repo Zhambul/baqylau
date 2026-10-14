@@ -16,7 +16,7 @@ from baqylau_extension_api.models import (
 from baqylau_extension_api.projection_transform import results as transform_results
 from baqylau_extension_api.schemas import SchemaSet
 
-from extensions import processing_selection as selection, projection_models
+from extensions import pass_health, processing_selection as selection, projection_models
 from extensions.models import interpretations, scope_relations
 
 if TYPE_CHECKING:
@@ -79,11 +79,16 @@ def transform_changes(
 
 def apply_transforms(
     transformers: Sequence[ProjectionTransformerPackage],
+    health: pass_health.PassHealth,
     request: projections.ProjectionRequest,
     facts: tuple[interpretations.StoredCanonicalFact, ...],
     changes: tuple[change_models.ProjectionChange, ...],
 ) -> tuple[change_models.ProjectionChange, ...]:
     """Apply every enabled transform that selects this scope and one of these facts.
+
+    A failed transform counts for its own owner, and the changes before it
+    stay, as for the core rows. So one broken transform does not stop the
+    projection of another extension.
 
     Returns:
         The transformed changes.
@@ -95,8 +100,14 @@ def apply_transforms(
             transformer.manifest, selection.FactCapability.PROJECTION_TRANSFORMER, scope_kind,
         )
         selected = selection.selected_facts(transformer_selection, facts)
-        if selected:
+        if not selected:
+            continue
+        try:
             changes = _transform(transformer, request, selected, changes)
+        except Exception:  # noqa: BLE001 -- A rejected extension result never stops the projection.
+            health.failed(transformer.extension_id)
+        else:
+            health.succeeded(transformer.extension_id)
     return changes
 
 

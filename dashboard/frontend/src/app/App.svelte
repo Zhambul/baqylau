@@ -315,7 +315,11 @@
       {#if appState.inSession}
         {@const activeSession = appState.activeSession}
         {#if activeSession !== null}
-          <SessionActions view={activeSession} />
+          <!-- A new view starts the actions again, so an armed close or an
+               open rename form of one session does not go to the next. -->
+          {#key activeSession}
+            <SessionActions view={activeSession} />
+          {/key}
         {/if}
       {/if}
     </div>

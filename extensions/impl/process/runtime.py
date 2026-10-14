@@ -52,8 +52,9 @@ async def running_worker(
         process = await cleanup.enter_async_context(launch.launched_worker(
             environment, request.environment.runtime_revision, policy.stop_seconds,
         ))
+        # The channel bounds the longest call. Each bridge bounds its own class of call.
         rpc = await cleanup.enter_async_context(channel.worker_channel(
-            process.endpoint, services, policy.request_seconds,
+            process.endpoint, services, policy.job_seconds(request.manifest),
         ))
         logs = output.WorkerOutput(process.process.pid, policy.output_limit)
         monitor.WorkerMonitor(process.process, rpc, logs, revoke).start(cleanup)
@@ -69,12 +70,21 @@ async def running_worker(
 async def _load_plugin(
     rpc: rpc_channel.RpcChannel, request: worker_models.WorkerLoadRequest, policy: WorkerPolicy,
 ) -> plugin.ProcessExtensionPlugin:
-    ready = await rpc.call(methods.LOAD, request, TypeAdapter(worker_models.WorkerReady))
+    # The channel deadline is the longer job deadline, so the load has the call deadline of its own.
+    try:
+        async with asyncio.timeout(policy.request_seconds):
+            ready = await rpc.call(methods.LOAD, request, TypeAdapter(worker_models.WorkerReady))
+    except TimeoutError as error:
+        message = "worker load timed out"
+        raise models.ExtensionTransportError(message) from error
     _check_ready(request, ready)
     loop = asyncio.get_running_loop()
-    caller = bridge.RpcBridge(rpc, loop, policy.request_seconds)
-    pure_caller = bridge.RpcBridge(rpc, loop, policy.pure_seconds)
-    selected = capabilities.process_capabilities(selection.ProxySelection(ready.capabilities, caller, pure_caller))
+    selected = capabilities.process_capabilities(selection.ProxySelection(
+        names=ready.capabilities,
+        caller=bridge.RpcBridge(rpc, loop, policy.request_seconds),
+        pure_caller=bridge.RpcBridge(rpc, loop, policy.pure_seconds),
+        job_caller=bridge.RpcBridge(rpc, loop, policy.job_seconds(request.manifest)),
+    ))
     return plugin.ProcessExtensionPlugin(ready.extension_info, selected)
 
 

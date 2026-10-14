@@ -39,7 +39,8 @@ def asset_name(asset_reference: str | None, context: str) -> str:
         message = f"{context} must be a string"
         raise FrontendBuildError(message)
     path = PurePosixPath(asset_reference)
-    if path.is_absolute() or ".." in path.parts:
+    # `Path.resolve()` raises for a NUL byte, so such a name is not safe.
+    if path.is_absolute() or ".." in path.parts or "\x00" in asset_reference:
         message = f"{context} is not a safe build asset"
         raise FrontendBuildError(message)
     if not path.parts or path.parts[0] != "assets":

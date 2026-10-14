@@ -3,10 +3,15 @@
 
 from pathlib import Path
 
+import pytest
+
 from extensions.processing_batch import INTERPRETATION_BATCH_SIZE
 from tests.extension_host import process_fixture, source_daemon_fixture as fixture
 
 ORIGINAL_COUNT = INTERPRETATION_BATCH_SIZE + 1
+# One daemon start takes 10 to 16 seconds, which is too near the default limit in a parallel run.
+TEST_TIMEOUT_SECONDS = 90
+pytestmark = pytest.mark.timeout(TEST_TIMEOUT_SECONDS)
 
 
 def test_daemon_finishes_raw_page_continuation(tmp_path: Path, runtime_wheels: Path) -> None:

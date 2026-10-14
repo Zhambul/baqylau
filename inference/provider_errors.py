@@ -32,8 +32,12 @@ class ProviderOutputParseError(ProviderUnavailableError):
     """Report that terminal output had no usable result."""
 
     def __init__(self, error: ProviderUnavailableError, output: str) -> None:
-        """Create a parse failure and keep the terminal output."""
+        """Create a parse failure and keep the terminal output.
+
+        A provider that is available but gave no usable answer tries again at once.
+        """
         super().__init__(str(error), stage="parse output", output=output)
+        self.answer_missing = isinstance(error, ProviderAnswerMissingError)
 
 
 class ProviderAvailabilityError(ProviderUnavailableError):
@@ -44,17 +48,9 @@ class ProviderAvailabilityError(ProviderUnavailableError):
         super().__init__("provider reported an availability limit")
 
 
-class ProviderTitleShapeError(ProviderUnavailableError):
-    """Report a title that does not have the requested shape."""
+class ProviderAnswerMissingError(ProviderUnavailableError):
+    """Report output that has no answer of the requested form."""
 
     def __init__(self) -> None:
-        """Create a title-shape failure."""
-        super().__init__("model returned a title outside the requested shape")
-
-
-class ProviderTitleMissingError(ProviderUnavailableError):
-    """Report output that has no structured title."""
-
-    def __init__(self) -> None:
-        """Create a missing-title failure."""
-        super().__init__("model returned no structured title")
+        """Create a missing-answer failure."""
+        super().__init__("model returned no answer of the requested form")

@@ -17,7 +17,7 @@ from api.application.models.insights.application_insights_response import (
     ApplicationInsightsResponse,
 )
 from api.application.models.resume.resumable_session_response import ResumableSessionResponse
-from api.common.models.fields import HarnessNamePath
+from api.common.models.fields import HarnessNamePath, PathText
 from app import (
     provider_application_queries as application_queries,
     provider_control_support as control_support,
@@ -81,7 +81,7 @@ def catalog(
     registry: harness_registry.Registry,
     harnesses_catalog: control_support.Catalog,
     session_id: str | None = None,
-    working_directory: str | None = None,
+    working_directory: PathText | None = None,
 ) -> harness_catalog_response.HarnessCatalogResponse:
     """Return the catalog.
 
@@ -120,7 +120,7 @@ def insights(application_insights: application_queries.Insights) -> ApplicationI
 @router.get("/api/resumable-sessions")
 def resumable_sessions(
     resumable: application_queries.ResumableSessions,
-    working_directory: str = "",
+    working_directory: PathText = "",
     search: str | None = None,
 ) -> tuple[ResumableSessionResponse, ...]:
     """Return the resumable sessions.

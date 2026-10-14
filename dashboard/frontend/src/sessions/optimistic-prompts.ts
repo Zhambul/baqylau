@@ -28,20 +28,10 @@ export function restoredPromptIsQueued(
 export function mergeQueuedPrompts(
   persisted: readonly QueuedPrompt[],
   optimistic: readonly QueuedPrompt[],
-  delivered: readonly string[] = [],
 ): readonly QueuedPrompt[] {
   const persistedIds = new Set(persisted.map((item) => item.requestId));
-  const merged = [
+  return [
     ...persisted,
     ...optimistic.filter((item) => !persistedIds.has(item.requestId)),
   ];
-  const unmatched = [...delivered];
-  return merged.filter((item) => {
-    const match = unmatched.findIndex((prompt) =>
-      promptMatches(prompt, item.text),
-    );
-    if (match < 0) return true;
-    unmatched.splice(match, 1);
-    return false;
-  });
 }

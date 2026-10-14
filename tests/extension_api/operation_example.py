@@ -222,7 +222,12 @@ class OperationExample(
         Returns:
             A typed text document with counts and a state revision.
 
+        Raises:
+            KeyError: When the arguments ask for a failure in the query code.
+
         """
+        if query_request.arguments.json_text == '"crash"':
+            raise KeyError(query_request.arguments.json_text)
         if query_request.arguments.json_text == '"wait_for_active"':
             self.commands.state.started.wait(timeout=2)
         snapshot = self.commands.state.snapshot()

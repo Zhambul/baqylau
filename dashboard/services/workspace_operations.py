@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from dashboard.services import terminal_drafts, workspace_attention, workspace_models
 from domain import composer, dialogs, preferences
+from domain.errors import UnsupportedRequestError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,7 +58,7 @@ class SessionPreferenceOperations:
         """Set the session view mode.
 
         Raises:
-            ValueError: If the requested view mode is not supported.
+            UnsupportedRequestError: If the requested view mode is not supported.
 
         """
         repository = self.core.view_mode_repository
@@ -66,7 +67,7 @@ class SessionPreferenceOperations:
             return
         if view_mode not in {"verbose", "focus"}:
             msg = f"unknown view mode: {view_mode}"
-            raise ValueError(msg)
+            raise UnsupportedRequestError(msg)
         view_mode_value = cast("preferences.ViewMode", view_mode)
         repository.set_view_mode(session_id, view_mode_value)
 

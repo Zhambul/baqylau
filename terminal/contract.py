@@ -71,7 +71,8 @@ class TerminalTabs(Protocol):
     def open_tab(self, tab_open_request: TabOpenRequest) -> TabOpenResponse:
         """Open tab.
 
-        A new tab running the request's command.
+        A new tab running the request's command. The open fails when the
+                working directory is not a directory.
 
                 May select the new tab inside the terminal, but must NOT make the
                 terminal application take OS-level focus when it is backgrounded: the
@@ -157,6 +158,21 @@ class TerminalMetadata(Protocol):
 
         """
         return self.windows()
+
+    def with_descendants(self, windows: tuple[WindowInfo, ...]) -> tuple[WindowInfo, ...]:
+        """Return the windows, each also with the processes below its reported ones.
+
+        `windows` names only the processes that the terminal reports. The process
+        that speaks for a session can be a child of them, so a reader that asks
+        which process a window hosts calls this. The read can be slow, so a
+        reader of tags does not. This default returns the windows unchanged,
+        which is right for a terminal that reports every process of a window.
+
+        Returns:
+            The windows with every process that they host.
+
+        """
+        return windows
 
     def tag_window(self, window_tag_request: WindowTagRequest) -> WindowTagResponse:
         """Return the tag window.

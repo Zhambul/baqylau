@@ -7,9 +7,19 @@ from dataclasses import dataclass
 
 from extensions.control_policy import ExtensionControlPolicy
 from extensions.observer_packages import ObserverPackage
+from extensions.pass_health import PassHealth
 from extensions.registry_package import RegistryPackage
 from repository.contract.extension_jobs import ExtensionJobRepository
 from repository.contract.extension_observers import ExtensionObserverRepository
+
+
+@dataclass(frozen=True)
+class ResultOwner:
+    """Name the package runtime and the committing manager of one job result."""
+
+    extension_id: str
+    runtime_revision: str
+    manager_id: str | None
 
 
 @dataclass(frozen=True)
@@ -19,14 +29,20 @@ class ObserverRun:
     package: ObserverPackage
     manager_id: str
 
+    @property
+    def owner(self) -> ResultOwner:
+        """The package runtime and the manager that the job result belongs to."""
+        return ResultOwner(self.package.extension_id, self.package.runtime_revision, self.manager_id)
+
 
 @dataclass(frozen=True)
 class ObserverJobContext:
-    """Keep the borrowed packages, the checked manager, and the write policy for one run."""
+    """Keep the borrowed packages, the checked manager, the write policy, and the health report for one run."""
 
     packages: tuple[RegistryPackage, ...]
     manager_id: str
     policy: ExtensionControlPolicy
+    health: PassHealth
 
 
 @dataclass(frozen=True)
@@ -36,3 +52,16 @@ class ObserverStores:
     observers: ExtensionObserverRepository
     jobs: ExtensionJobRepository
     clock: Callable[[], float] = time.time
+
+
+@dataclass(frozen=True)
+class JobHost:
+    """Keep what the job executor gives a command run: the result stores, the committing manager, and health.
+
+    A command can run with no committed manager. Then a result with new
+    observations is rejected, because only that manager can store them.
+    """
+
+    stores: ObserverStores
+    manager_id: str | None
+    health: PassHealth

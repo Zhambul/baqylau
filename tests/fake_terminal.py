@@ -81,6 +81,7 @@ class _FakeTerminalState:
         self.screen_reads = []
         self.keys: list[tuple[values.WindowId, str]] = []
         self._next_window_id = 100
+        self.descendant_reads = 0
 
 
 class _FakeTerminalMetadata(_FakeTerminalState):
@@ -157,7 +158,21 @@ class _FakeTerminalMetadata(_FakeTerminalState):
             return
 
 
-class _FakeTerminalPanes(_FakeTerminalMetadata):
+class _FakeTerminalProcesses(_FakeTerminalMetadata):
+    """Provide the fake read of the processes below each window."""
+
+    def with_descendants(self, windows: tuple[values.WindowInfo, ...]) -> tuple[values.WindowInfo, ...]:
+        """Count a process read; the fake windows already name every process.
+
+        Returns:
+            The same windows.
+
+        """
+        self.descendant_reads += 1
+        return windows
+
+
+class _FakeTerminalPanes(_FakeTerminalProcesses):
     """Provide fake pane operations."""
 
     def open_pane(self, request: panes.PaneOpenRequest) -> pane_results.PaneOpenResponse:

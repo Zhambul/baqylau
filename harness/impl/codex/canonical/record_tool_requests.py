@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from harness.impl.codex.canonical.record_config import OPEN_FOREIGN
+from harness.impl.codex.canonical.record_config import FOREIGN, OPEN_FOREIGN
 
 
 class ToolRequest(BaseModel):
@@ -42,3 +42,18 @@ class CodexToolArguments(BaseModel):
     path: str | None = None
     file_path: str | None = None
     uri: str | None = None
+
+
+class AsyncAskQuestion(BaseModel):
+    """Represent one question that Codex asks while its turn continues."""
+
+    model_config = FOREIGN
+    title: str
+    options: list[str] | None = None
+
+
+class AsyncAskArguments(BaseModel):
+    """Represent the arguments of `request_user_input_async`."""
+
+    model_config = FOREIGN
+    questions: list[AsyncAskQuestion] | None = None

@@ -3,6 +3,7 @@
 
 from domain import event_base
 from harness.impl.claude_code.canonical import message_models, transcript
+from harness.impl.claude_code.canonical.message_answer_turns import answer_turn_events
 from harness.impl.claude_code.canonical.message_assistant_blocks import assistant_block_events
 from harness.impl.claude_code.canonical.message_assistant_metrics import (
     assistant_model_events,
@@ -27,7 +28,8 @@ def translate_conversation_record(
     """
     if isinstance(record, transcript.AssistantTranscriptRecord):
         response = assistant_response(record)
-        events = assistant_block_events(source, response, semantics.tool_calls)
+        events = answer_turn_events(source, response, semantics.turns)
+        events.extend(assistant_block_events(source, response, semantics.tool_calls))
         events.extend(assistant_model_events(source, response, semantics.selections))
         events.extend(assistant_usage_events(source, response))
         events.extend(assistant_turn_events(source, response, semantics))

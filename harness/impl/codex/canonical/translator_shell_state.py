@@ -17,6 +17,27 @@ _REPORTED_PROCESS_ID = re.compile(
     r"(?:session(?:_id)?\s*[:=]?\s*)?(\d+)",
     re.IGNORECASE,
 )
+_LABELED_PROCESS_ID = re.compile(r"session(?:_id)?\s*[:=]?\s*(\d+)", re.IGNORECASE)
+
+
+def reported_process_id(output: str) -> str | None:
+    """Find the process id that a code-mode script printed.
+
+    A script can print only the id. It can also print the output first and
+    then the id on a labeled line, for example `SESSION_ID=57150`.
+
+    Returns:
+        The process id, or None when the output reports no id.
+
+    """
+    whole = _REPORTED_PROCESS_ID.fullmatch(output.strip())
+    if whole is not None:
+        return whole.group(1)
+    for line in reversed(output.splitlines()):
+        labeled = _LABELED_PROCESS_ID.fullmatch(line.strip())
+        if labeled is not None:
+            return labeled.group(1)
+    return None
 
 
 def exec_outcome(
@@ -70,26 +91,21 @@ def shell_process(
         The exit code, process identifier, and identified yield state.
 
     """
-    reported = _REPORTED_PROCESS_ID.fullmatch(record.output.strip()) if call_record.reports_session_id else None
-    process_id = record.process_id or _reported_process_id(reported)
+    reported = reported_process_id(record.output) if call_record.reports_session_id else None
+    process_id = record.process_id or dependencies.translator_id_dependencies.ids_session_types.CodexShellId(
+        reported or "",
+    )
     yielded_with_identity = _yielded_with_identity(call_record, record, process_id, reported)
     return ShellProcess(
         dependencies.translator_codex_dependencies.support.exit_code(record.exit), process_id, yielded_with_identity,
     )
 
 
-def _reported_process_id(
-    reported: re.Match[str] | None,
-) -> dependencies.translator_id_dependencies.ids_session_types.CodexShellId:
-    process_id = "" if reported is None else reported.group(1)
-    return dependencies.translator_id_dependencies.ids_session_types.CodexShellId(process_id)
-
-
 def _yielded_with_identity(
     call_record: dependencies.record_canonical_namespaces.record_tool_records.ExecRecord,
     record: dependencies.record_canonical_namespaces.record_tool_records.ExecResultRecord,
     process_id: dependencies.translator_id_dependencies.ids_session_types.CodexShellId,
-    reported: re.Match[str] | None,
+    reported: str | None,
 ) -> bool:
     has_yield = call_record.yield_ms is not None and record.exit is None
     return has_yield and bool(process_id) and reported is not None

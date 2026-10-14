@@ -33,7 +33,6 @@ class TranscriptSemantics:
     turns: TurnSemantics
     selections: SelectionSemantics
     actor_started: bool
-    recovered_turn_id: domain_ids.TurnId | None
 
 
 @dataclass(frozen=True)
@@ -70,3 +69,4 @@ class AssistantResponse:
     ends_turn: bool
     last_text_index: int
     model: AssistantModel
+    failed: bool = False

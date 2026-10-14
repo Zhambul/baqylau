@@ -18,6 +18,13 @@ if TYPE_CHECKING:
 
 PROVIDER_ATTEMPT_TIMEOUT_SECONDS = 30.0
 POLL_SECONDS = 0.05
+OUTPUT_FILE_NAME = "output"
+SCHEMA_FILE_NAME = "answer-schema.json"
+# The terminal wraps a long line at its width, and a screen row loses the
+# space at its end. So the provider writes its standard output to a file, and
+# its error output stays on the screen.
+SHELL = "/bin/sh"
+OUTPUT_TO_FILE_SCRIPT = 'exec "$@" > "$0"'
 
 
 class ModelRunner:
@@ -37,7 +44,7 @@ class ModelRunner:
         candidate: commands.ProviderCandidate,
         request: contract.ModelPromptRequest,
     ) -> contract.ModelPromptResponse:
-        """Run one provider attempt and return its title.
+        """Run one provider attempt and return its answer.
 
         Returns:
             The model prompt response.
@@ -47,25 +54,26 @@ class ModelRunner:
             directory = cleanup.enter_context(
                 tempfile.TemporaryDirectory(prefix="baqylau-model-"),
             )
-            schema_path = Path(directory) / "title-schema.json"
-            schema_path.write_text(commands.TITLE_SCHEMA_JSON, encoding="utf-8")
-            window_id = self._open(candidate, request, directory, schema_path)
+            schema = _answer_schema(request.answer_format, Path(directory))
+            output_path = Path(directory) / OUTPUT_FILE_NAME
+            window_id = self._open(candidate, request, output_path, schema)
             cleanup.callback(self._close, window_id)
-            return self._read_response(window_id)
+            return self._read_response(window_id, output_path, request.answer_format)
 
     def _open(
         self,
         candidate: commands.ProviderCandidate,
         request: contract.ModelPromptRequest,
-        directory: str,
-        schema_path: Path,
+        output_path: Path,
+        schema: commands.AnswerSchema | None,
     ) -> WindowId:
-        command = candidate.command(request.prompt, str(schema_path))
+        command = candidate.command(request.prompt, schema)
+        provider_command = (candidate.executable, *command[1:])
         runtime_config = self.runtime_configs.for_harness(candidate.harness)
         opened = self.terminal.tabs.open_tab(
             tab_models.TabOpenRequest(
-                working_directory=directory,
-                command=(candidate.executable, *command[1:]),
+                working_directory=str(output_path.parent),
+                command=(SHELL, "-c", OUTPUT_TO_FILE_SCRIPT, str(output_path), *provider_command),
                 title="Baqylau internal model",
                 environment=commands.model_environment(candidate.harness, runtime_config),
             ),
@@ -74,7 +82,12 @@ class ModelRunner:
             raise provider_errors.ProviderStartError(opened.reason)
         return opened.window_id
 
-    def _read_response(self, window_id: WindowId) -> contract.ModelPromptResponse:
+    def _read_response(
+        self,
+        window_id: WindowId,
+        output_path: Path,
+        answer_format: contract.AnswerFormat | None,
+    ) -> contract.ModelPromptResponse:
         self._wait_for_exit(window_id)
         time.sleep(POLL_SECONDS)
         screen = self.terminal.viewport.read_screen(
@@ -82,11 +95,13 @@ class ModelRunner:
         )
         if not screen.succeeded or screen.text is None:
             raise provider_errors.ProviderOutputReadError(screen.reason)
+        output_texts = (_file_text(output_path), screen.text)
+        provider_output = "\n".join(text for text in output_texts if text)
         try:
-            title = output.title_from_output(screen.text)
+            answer = output.answer_from_output(provider_output, answer_format)
         except errors.ProviderUnavailableError as error:
-            raise provider_errors.ProviderOutputParseError(error, screen.text) from error
-        return contract.ModelPromptResponse(title)
+            raise provider_errors.ProviderOutputParseError(error, provider_output) from error
+        return contract.ModelPromptResponse(answer)
 
     def _wait_for_exit(self, window_id: WindowId) -> None:
         deadline = time.monotonic() + min(
@@ -103,3 +118,20 @@ class ModelRunner:
 
     def _close(self, window_id: WindowId) -> None:
         self.terminal.tabs.close_tab(tab_models.TabCloseRequest(window_id))
+
+
+def _answer_schema(answer_format: contract.AnswerFormat | None, directory: Path) -> commands.AnswerSchema | None:
+    if answer_format is None:
+        return None
+    # The Codex CLI reads the schema from a file.
+    schema_path = directory / SCHEMA_FILE_NAME
+    schema_path.write_text(answer_format.schema_json, encoding="utf-8")
+    return commands.AnswerSchema(answer_format.schema_json, str(schema_path))
+
+
+def _file_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        # The shell did not start the provider.
+        return ""

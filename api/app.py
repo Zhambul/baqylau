@@ -30,6 +30,18 @@ if TYPE_CHECKING:
 
 @asynccontextmanager
 async def _lifespan(web: FastAPI) -> AsyncIterator[None]:
+    try:
+        async with _application_runtime(web):
+            yield
+    except Exception as error:
+        # Uvicorn logs a failed start or stop, but it gives the error to no
+        # caller. The server runner reads it here and audits it as a crash.
+        web.state.lifespan_failure = error
+        raise
+
+
+@asynccontextmanager
+async def _application_runtime(web: FastAPI) -> AsyncIterator[None]:
     # Sync route handlers share the anyio worker-thread pool; SSE is async and
     # costs no thread, so this cap only has to absorb request bursts.
     policy = resolve(web.state.instances, dependencies.policy)
@@ -85,6 +97,7 @@ def build_web_application(
     # per application otherwise, so nothing outlives the app that owns it.
     web.state.instances = registry() if instances is None else instances
     web.state.run_background_workers = run_background_workers
+    web.state.lifespan_failure = None
     # The read surface: the global stream also carries application state.
     # The streams go FIRST, deliberately: `/sessionData/stream` and
     # `/sessionData/{session_id}` both match the same path, and the first router

@@ -1,10 +1,12 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Keep core decoding, post-commit reactions, and cleanup under the existing engine contract."""
 
+import sqlite3
 from dataclasses import replace
 from pathlib import Path
 
 from domain import event_session, outcomes, records, work_state
+from engine.interpret import translation
 from extensions.models import interpretations, observations, processing_input
 from harness.models.raw_events import TranslationResult
 from repository.impl.sqlite.raw_events import SqliteRawEventRepository
@@ -76,3 +78,40 @@ def _commit(
         decision=required.decision, facts=(*required.facts, *step.facts),
         steps=(required, step),
     ))
+
+
+def test_core_reaction_retries_a_locked_write() -> None:
+    """Run an input reaction again when its write finds the database locked.
+
+    The fact is committed before its reactions run, and no later pass runs
+    them again. A lost session upsert or output following is never repaired.
+    """
+    case = fixture.phase()
+    raw = native.a_raw_event()
+    attempts = [sqlite3.OperationalError("database is locked"), None]
+    case.reaction.react.side_effect = attempts
+    step = case.phase.translate_lifecycle(raw)
+    case.phase.accept_interpretation(observations.StoredObservation(1, raw), interpretations.InterpretationOutcome(
+        accepted=(interpretations.StoredCanonicalFact(
+            history_revision="default", fact=step.facts[0], cursor=1, accepted_at=1000,
+        ),),
+    ))
+
+    assert case.reaction.react.call_count == len(attempts)
+    case.failures.assert_not_called()
+
+
+def test_core_reaction_failure_is_recorded_once() -> None:
+    """Record one failure when each attempt of an input reaction fails."""
+    case = fixture.phase()
+    raw = native.a_raw_event()
+    case.reaction.react.side_effect = sqlite3.OperationalError("database is locked")
+    step = case.phase.translate_lifecycle(raw)
+    case.phase.accept_interpretation(observations.StoredObservation(1, raw), interpretations.InterpretationOutcome(
+        accepted=(interpretations.StoredCanonicalFact(
+            history_revision="default", fact=step.facts[0], cursor=1, accepted_at=1000,
+        ),),
+    ))
+
+    assert case.reaction.react.call_count == translation.REACTION_ATTEMPTS
+    case.failures.assert_called_once()

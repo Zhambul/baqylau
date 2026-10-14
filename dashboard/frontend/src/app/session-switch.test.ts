@@ -1,0 +1,213 @@
+import { render, screen, waitFor } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { FakeEventSource } from '../api/fake-event-source.test-helper';
+import { readSession, readSessionList } from '../api/session-data';
+import { readEntryPage } from '../api/entries';
+import { readSessionApplication } from '../api/session-application';
+import { readHarnessCatalog, readHarnesses } from '../api/harnesses';
+import { closeSession, renameSession } from '../api/controls';
+import { decodeSessionApplicationFrame } from '../api/stream-decoder';
+import { requestId } from './domain-ids';
+import { translateSessionSnapshot } from '../api/translators/session-data';
+import type { HarnessDescription } from '../harnesses/model';
+import { wireActor, wireSession, wireSnapshot } from '../test/session-fixture';
+import App from './App.svelte';
+
+vi.mock('../api/session-data', () => ({
+  readSessionList: vi.fn(),
+  readSession: vi.fn(),
+  readSessionDirectories: vi.fn(),
+}));
+vi.mock('../api/entries', () => ({ readEntryPage: vi.fn() }));
+vi.mock('../api/session-application', () => ({
+  readSessionApplication: vi.fn(),
+}));
+vi.mock('../api/harnesses', () => ({
+  readHarnesses: vi.fn(),
+  readHarnessCatalog: vi.fn(),
+}));
+vi.mock('../api/controls', async () => {
+  const actual =
+    await vi.importActual<typeof import('../api/controls')>('../api/controls');
+  return {
+    ...actual,
+    closeSession: vi.fn(),
+    renameSession: vi.fn(),
+  };
+});
+
+const sources: FakeEventSource[] = [];
+class Source extends FakeEventSource {
+  constructor(url: string) {
+    super(url);
+    sources.push(this);
+  }
+}
+
+function snapshot(id: string, title: string) {
+  return translateSessionSnapshot({
+    ...wireSnapshot(id),
+    session: { ...wireSession(id), title },
+    actors: [{ ...wireActor(id), status: 'awaiting_response' }],
+  });
+}
+
+const HARNESS: HarnessDescription = {
+  name: 'claude-code',
+  displayName: 'Claude Code',
+  launchable: true,
+  defaultForLaunch: true,
+  supportsAttachments: true,
+  supportsAccounts: false,
+  supportsTerminalInput: true,
+  supportsReadableCompactionContext: false,
+  requiresInitialMessage: false,
+  capabilities: {
+    send: true,
+    interrupt: true,
+    background: true,
+    close: true,
+    rename: true,
+    autoname: true,
+    rewind: true,
+    compact: true,
+    model: true,
+    effort: true,
+    answer: true,
+    plan: true,
+  },
+};
+
+function application() {
+  return decodeSessionApplicationFrame(
+    JSON.stringify({
+      preferences: {
+        view_mode: 'default',
+        notifications_muted: false,
+        tasks_hidden: false,
+        goal_hidden: false,
+      },
+      composer: { draft: null, queue: null },
+      dialog: { draft: null },
+      terminal: { window_id: '1', input_state: null },
+      errors: [],
+    }),
+  );
+}
+
+async function openSession(id: string, title: string): Promise<void> {
+  window.location.hash = `#/s/${id}`;
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  await waitFor(() => {
+    expect(document.querySelector('.shead .proj')?.textContent).toBe(title);
+  });
+}
+
+describe('header actions after a session switch', () => {
+  beforeEach(() => {
+    sources.length = 0;
+    vi.stubGlobal('EventSource', Source);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    const sessions = [
+      snapshot('session-a', 'Session A'),
+      snapshot('session-b', 'Session B'),
+    ];
+    vi.mocked(readSessionList).mockResolvedValue({ cursor: 42, sessions });
+    vi.mocked(readSession).mockImplementation((id) => {
+      const found = sessions.find((s) => s.session.sessionId === id);
+      return found === undefined
+        ? Promise.reject(new Error(`unknown session ${id}`))
+        : Promise.resolve(found);
+    });
+    vi.mocked(readEntryPage).mockResolvedValue({
+      items: [],
+      oldestCursor: 0,
+      hasMore: false,
+    });
+    vi.mocked(readSessionApplication).mockImplementation(() =>
+      Promise.resolve(application()),
+    );
+    vi.mocked(readHarnesses).mockResolvedValue([HARNESS]);
+    vi.mocked(readHarnessCatalog).mockRejectedValue(new Error('no catalog'));
+    vi.mocked(closeSession).mockResolvedValue({
+      kind: 'basic',
+      requestId: requestId('request-one'),
+      status: 'acknowledged',
+      reason: null,
+    });
+    vi.mocked(renameSession).mockResolvedValue({
+      kind: 'basic',
+      requestId: requestId('request-one'),
+      status: 'acknowledged',
+      reason: null,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetAllMocks();
+  });
+
+  async function connectedApp(): Promise<void> {
+    window.location.hash = '#/s/session-a';
+    render(App);
+    await waitFor(() => {
+      expect(sources.some((s) => s.url.startsWith('/sessionData/stream'))).toBe(
+        true,
+      );
+    });
+    for (const source of sources) source.onopen?.();
+    await waitFor(() => {
+      expect(document.querySelector('.shead .proj')?.textContent).toBe(
+        'Session A',
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '✕ close' })).toBeEnabled();
+    });
+  }
+
+  it('does not carry an armed close from session A to session B', async () => {
+    const user = userEvent.setup();
+    await connectedApp();
+
+    // Arm the close on session A (first click of the two-click confirm).
+    await user.click(screen.getByRole('button', { name: '✕ close' }));
+    expect(
+      screen.getByRole('button', { name: 'close session?' }),
+    ).toBeVisible();
+
+    // Switch to session B (for example with Ctrl+Shift+Right).
+    await openSession('session-b', 'Session B');
+    for (const source of sources) source.onopen?.();
+
+    // Session B must start unarmed: one click must not close it.
+    const button = await screen.findByRole('button', {
+      name: /close/,
+    });
+    await user.click(button);
+    expect(closeSession).not.toHaveBeenCalled();
+  });
+
+  it('closes the rename form of session A on session B', async () => {
+    const user = userEvent.setup();
+    await connectedApp();
+
+    await user.click(screen.getByRole('button', { name: '✎ rename' }));
+    expect(screen.getByRole('textbox', { name: 'session name' })).toHaveValue(
+      'Session A',
+    );
+
+    await openSession('session-b', 'Session B');
+
+    expect(
+      screen.queryByRole('textbox', { name: 'session name' }),
+    ).not.toBeInTheDocument();
+    expect(renameSession).not.toHaveBeenCalled();
+  });
+});

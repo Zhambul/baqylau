@@ -405,4 +405,6 @@ def _delta_cursor(
     if session_row is not None:
         revisions.append(int(session_row[REVISION_COLUMN]))
     revisions.extend(int(row["commit_cursor"]) for row in entry_read.rows)
-    return max(revisions) if revisions else cursor
+    # A projection can write a late entry at an old canonical cursor. The
+    # reader must not move back, or it gets each later entry again.
+    return max([cursor, *revisions])

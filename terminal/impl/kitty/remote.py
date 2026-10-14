@@ -98,9 +98,17 @@ def resolve_listen_on() -> str:
         path
         for folder in directories
         for path in folder.glob("kitty-*")
-        if _is_socket(str(path))
+        if _live_socket(path)
     ]
     return f"unix:{sockets[0]}" if len(sockets) == 1 else ""
+
+
+def _live_socket(socket_path: Path) -> bool:
+    # Kitty adds "-<its process ID>" to the socket name. A Kitty that crashed
+    # keeps its socket file until the computer starts again.
+    _prefix, _separator, process_id = socket_path.name.rpartition("-")
+    owner_runs = not process_id.isdigit() or psutil.pid_exists(int(process_id))
+    return owner_runs and _is_socket(str(socket_path))
 
 
 def current_window_id() -> str:

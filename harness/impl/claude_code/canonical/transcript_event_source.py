@@ -12,12 +12,15 @@ from pydantic import ValidationError
 
 from domain import ids as domain_ids
 from harness import contract as harness_contract, file_tail
-from harness.impl.claude_code import ids as claude_ids
-from harness.impl.claude_code.canonical import transcript, transcript_sources
+from harness.impl.claude_code import ids as claude_ids, model
+from harness.impl.claude_code.canonical import fork_history, transcript, transcript_sources
 from harness.models import raw_events as raw_event_models
 
 HARNESS = domain_ids.HarnessName("claude_code")
 TEXT_ENCODING = "utf-8"
+LEAD_TRANSCRIPT_SOURCE = "transcript"
+# A line of a fork transcript that copies the parent's history.
+FORK_COPY_SOURCE = "child_replay"
 TRANSCRIPT_SUFFIX = ".jsonl"
 
 
@@ -30,12 +33,20 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
         self,
         raw_event_source_context: raw_event_models.RawEventSourceContext,
         actor_role: str | None = None,
+        spawn_call_id: claude_ids.ClaudeCodeCallId | None = None,
     ) -> None:
-        """Initialize the transcript source."""
+        """Initialize the transcript source.
+
+        A fork names the call that spawned it, so that the copy of its
+        parent's history is read as a copy.
+        """
         self.context = raw_event_source_context
         self.actor_role = actor_role
         self.source_path = os.path.realpath(raw_event_source_context.source_reference)
         self.tail = file_tail.CompleteLineTail(self.source_path)
+        self.fork_history = (
+            None if spawn_call_id is None else fork_history.ForkHistory(self.source_path, spawn_call_id)
+        )
         source_hash = hashlib.sha256(self.source_path.encode(TEXT_ENCODING)).hexdigest()
         self.source_identity = f"claude_code:transcript:{source_hash}"
 
@@ -75,7 +86,7 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
                 f"{self.source_identity}:{line.position}{identity_suffix}",
             ),
             harness=HARNESS,
-            source_type=(f"{self.actor_role}_transcript" if self.actor_role else "transcript"),
+            source_type=_source_type(self.actor_role, self.fork_history, line.position),
             source_name=self.source_path,
             source_position=str(line.position),
             session_id=self.context.session_id,
@@ -134,15 +145,46 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
         )
 
     def _child_tool_owner(self, call_id: claude_ids.ClaudeCodeCallId) -> domain_ids.ActorId | None:
+        """Return the only child that made a tool call.
+
+        A line with several owners stays with the lead, and its translation
+        gives the verdict for that one line. An error here would stop the
+        whole lead transcript, because the source reads the same line again
+        on each pass.
+
+        Returns:
+            The child actor ID, if exactly one child made the call.
+
+        """
         if not call_id or self.context.parent_actor_id is not None:
             return None
         transcript_base = self.source_path.removesuffix(TRANSCRIPT_SUFFIX)
         child_directory = Path(transcript_base) / transcript.AGENT_SUBDIR
         owners: list[domain_ids.ActorId] = []
         for child_path in sorted(child_directory.glob("agent-*.jsonl")):
-            if not transcript_sources.transcript_has_tool_call(child_path, call_id):
-                continue
             actor_id = transcript_sources.child_actor_id(child_path)
-            if actor_id is not None:
+            if actor_id is not None and _made_tool_call(self.context.source_reference, child_path, actor_id, call_id):
                 owners.append(actor_id)
-        return transcript_sources.unique_child_owner(owners, call_id)
+        return owners[0] if len(owners) == 1 else None
+
+
+def _made_tool_call(
+    source_reference: str,
+    child_path: Path,
+    actor_id: domain_ids.ActorId,
+    call_id: claude_ids.ClaudeCodeCallId,
+) -> bool:
+    # A fork's copy of its parent's history has the parent's calls too.
+    position = transcript_sources.tool_call_position(child_path, call_id)
+    if position is None:
+        return False
+    spawn_call_id = fork_history.spawn_call_id(model.agent_meta(source_reference, actor_id))
+    if spawn_call_id is None:
+        return True
+    return not fork_history.ForkHistory(str(child_path), spawn_call_id).copied(position)
+
+
+def _source_type(actor_role: str | None, history: fork_history.ForkHistory | None, line_position: int) -> str:
+    if history is not None and history.copied(line_position):
+        return FORK_COPY_SOURCE
+    return f"{actor_role}_transcript" if actor_role else LEAD_TRANSCRIPT_SOURCE

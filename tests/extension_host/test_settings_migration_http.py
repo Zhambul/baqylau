@@ -3,6 +3,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from sdk.client import BaqylauClient
 from tests import terminal_pty_waits
 from tests.extension_host import (
@@ -14,6 +16,9 @@ from tests.extension_host import (
 
 OLD = '{"label":"Private choice"}'
 NEW = '{"title":"Private choice"}'
+# One daemon start takes 10 to 16 seconds, which is too near the default limit in a parallel run.
+TEST_TIMEOUT_SECONDS = 90
+pytestmark = pytest.mark.timeout(TEST_TIMEOUT_SECONDS)
 
 
 def test_http_migration_and_source_free_restart(tmp_path: Path, runtime_wheels: Path) -> None:

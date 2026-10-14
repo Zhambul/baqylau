@@ -33,6 +33,9 @@ class ActorUsage:
 
     tokens: TokenUsage = field(default_factory=TokenUsage)
     cost_in_usd: Decimal | None = None
+    # The tokens of the earlier runs, when a resumed run reports its own
+    # running total from zero.
+    cumulative_base_internal: TokenUsage = field(default_factory=TokenUsage)
 
 
 @dataclass(frozen=True)

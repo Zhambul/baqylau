@@ -3,6 +3,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from extensions.models import interpretation_steps as steps
 from tests.extension_host import (
     ordered_processing_fixture as fixture,
@@ -15,6 +17,9 @@ RAW_OPERATIONS = 2
 CANONICAL_OPERATIONS = 4
 APPLIED = "applied"
 FAILED = "failed"
+# One daemon start takes 10 to 16 seconds, which is too near the default limit in a parallel run.
+TEST_TIMEOUT_SECONDS = 90
+pytestmark = pytest.mark.timeout(TEST_TIMEOUT_SECONDS)
 
 
 def test_bad_raw_reply_preserves_entire_input(tmp_path: Path, runtime_wheels: Path) -> None:

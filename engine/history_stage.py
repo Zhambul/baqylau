@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from baqylau_extension_api.models import canonical, documents
 
 from core.work_queue import WorkKind
-from engine.interpret.replay import ReplayInterpretation
+from engine import history_pages
 from engine.react import fold
 from repository.contract.history_reprocessing import (
     HistoryComparison,
@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from extensions.processing_contract import ExtensionProcessingBatch
     from repository.contract.folded_session import FoldedSession
 
-REPLAY_PAGE = 100
 DEFAULT_HISTORY = "default"
 CONTINUATION_SECONDS = 0.01
 CONTINUATION_KEY = "history replay continuation"
@@ -71,22 +70,23 @@ class HistoryReplay:
         self.sessions = history_stores.sessions
 
     def build_pending(self) -> int:
-        """Replay one page of each building candidate, or settle a complete one.
+        """Replay one bounded page of each building candidate, or settle a complete one.
 
         Returns:
             The number of replayed inputs, so the caller can continue the work.
 
         """
         replayed = 0
-        core = ReplayInterpretation(self.engine_worker.interpreter.translation)
+        translation = self.engine_worker.interpreter.translation
         for candidate in self.histories.in_state(ReprocessingState.BUILDING):
-            originals = self.sessions.session_observations(candidate.session_id, candidate.replay_cursor, REPLAY_PAGE)
+            originals = self.sessions.session_observations(
+                candidate.session_id, candidate.replay_cursor, history_pages.REPLAY_PAGE,
+            )
             if not originals:
                 self._settle(candidate)
                 continue
             try:
-                for original in originals:
-                    self.sources.interpret_history(original, core, candidate.history_revision)
+                done = history_pages.replay_page(self.sources, translation, originals, candidate.history_revision)
             except Exception:  # noqa: BLE001 -- One failed replay fails its candidate, never the live history.
                 self._release(candidate.session_id)
                 self.histories.settle(
@@ -94,8 +94,8 @@ class HistoryReplay:
                     diagnostic=_diagnostic(REPLAY_FAILED_CODE, REPLAY_FAILED_MESSAGE),
                 )
                 continue
-            self.histories.advance(candidate.history_revision, originals[-1].cursor)
-            replayed += len(originals)
+            self.histories.advance(candidate.history_revision, done[-1].cursor)
+            replayed += len(done)
         return replayed
 
     def switch(self, history_reprocessing: HistoryReprocessing) -> None:

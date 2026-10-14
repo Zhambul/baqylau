@@ -6,6 +6,7 @@ from baqylau_extension_api.core.base import CoreModel
 from baqylau_extension_api.core.derived_states import LifecycleState
 from baqylau_extension_api.core.session_state import CoreSessionFacts
 from baqylau_extension_api.core.states import ActorRole
+from baqylau_extension_api.core.usage import TokenUsage
 from baqylau_extension_api.errors import ExtensionContractError
 from baqylau_extension_api.models.base import OpaqueId
 
@@ -35,6 +36,10 @@ class _StatisticsExecution(CoreModel):
     file_paths_internal: tuple[str, ...]
 
 
+class _UsageExecution(CoreModel):
+    cumulative_base_internal: TokenUsage
+
+
 class _ActorExecution(CoreModel):
     session_id: OpaqueId
     actor_id: OpaqueId
@@ -44,6 +49,7 @@ class _ActorExecution(CoreModel):
     started_at: float | None
     finished_at: float | None
     background: ActorBackground
+    usage: _UsageExecution
     context: _ContextExecution
     statistics: _StatisticsExecution
     pending_attention_internal: tuple[OpaqueId, ...]

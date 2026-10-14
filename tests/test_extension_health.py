@@ -80,8 +80,12 @@ class CountingStore:
         self.store.record_success(owner, at)
 
 
-def test_tracker_reports_limit_once(main: SqliteDatabase) -> None:
-    """The failed callback runs once at the limit; a healthy owner's success writes nothing."""
+def test_tracker_reports_each_failure_from_limit(main: SqliteDatabase) -> None:
+    """The failed callback runs at the limit and after it; a healthy owner's success writes nothing.
+
+    A disable can be refused, and an enabled extension keeps its count, so a
+    later failure asks for the disable again.
+    """
     store = CountingStore(SqliteExtensionHealth(main))
     reached: list[ExtensionHealth] = []
     policy = HealthPolicy(LIMIT)
@@ -94,7 +98,7 @@ def test_tracker_reports_limit_once(main: SqliteDatabase) -> None:
     stage.succeeded(OWNER)
     stage.succeeded(OWNER)
 
-    assert [health.extension_id for health in reached] == [OWNER]
+    assert [health.consecutive_failures for health in reached] == [LIMIT, LIMIT + 1]
     assert store.successes == [OWNER]
 
 

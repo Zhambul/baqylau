@@ -23,7 +23,7 @@ def test_thread_settings_accepts_thread_identity() -> None:
     })
 
     assert isinstance(record, SettingsRecord)
-    assert record.model is CodexModel.GPT_FIVE_SIX_LUNA
+    assert record.model == CodexModel.GPT_FIVE_SIX_LUNA
     assert record.effort is CodexEffort.LOW
 
 

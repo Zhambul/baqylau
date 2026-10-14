@@ -79,13 +79,27 @@ class _TurnState:
             tuple[SessionId, ActorId, ClaudeCodeMessageId],
             TurnId,
         ] = {}
-        self._started: set[OpenTurn] = set()
+        # Each turn name that an opened turn used. A later turn of the same
+        # prompt gets another name, so its facts are not copies.
+        self._named: set[OpenTurn] = set()
 
     def _has_open_turn(self, session_id: SessionId, actor_id: ActorId) -> bool:
         return any(
             opened.session_id == session_id and opened.actor_id == actor_id
             for opened in self._open
         )
+
+    def _forget_queued_interrupts(self, session_id: SessionId, actor_id: ActorId) -> None:
+        """Forget the replaced turns of an actor whose turn ended normally.
+
+        Claude Code can give a queued prompt to the running turn, and then no
+        interrupt marker follows. A later marker interrupts a later turn.
+        """
+        self._queued_interrupts = [
+            replaced
+            for replaced in self._queued_interrupts
+            if replaced.session_id != session_id or replaced.actor_id != actor_id
+        ]
 
 
 class _OpenTurnLifecycle(_TurnState):
@@ -103,7 +117,7 @@ class _OpenTurnLifecycle(_TurnState):
             return False
         opened = OpenTurn(session_id, actor_id, turn_id)
         self._open.append(opened)
-        self._started.add(opened)
+        self._named.add(opened)
         return True
 
     def prompt_turn(
@@ -112,19 +126,30 @@ class _OpenTurnLifecycle(_TurnState):
         """Name the turn that a transcript prompt record opens.
 
         A record without a prompt id keeps its record name. A second turn with
-        the same prompt id, for example a subagent that its lead resumes in
-        the same prompt, uses its record name too.
+        the same prompt id uses its record name too. Examples are a subagent
+        that its lead resumes in the same prompt, and the Stop hook feedback
+        after the answer to a monitor event: that event opens no turn, so its
+        answer opened the turn of the prompt.
 
         Returns:
             The turn identifier.
 
         """
-        record_turn = turn_id_from_claude_code(ClaudeCodeTurnId(record_identity))
-        if prompt_id is None:
-            return record_turn
-        turn_id = prompt_turn_id(raw_event, prompt_id)
-        if OpenTurn(raw_event.session_id, raw_event.actor_id, turn_id) in self._started:
-            return record_turn
+        return self.unused_turn(
+            raw_event, None if prompt_id is None else prompt_turn_id(raw_event, prompt_id), record_identity,
+        )
+
+    def unused_turn(self, raw_event: RawEvent, turn_id: TurnId | None, record_identity: str) -> TurnId:
+        """Return a turn name that no turn of the actor used, or the name of the record.
+
+        Returns:
+            The turn identifier.
+
+        """
+        if turn_id is None:
+            return turn_id_from_claude_code(ClaudeCodeTurnId(record_identity))
+        if OpenTurn(raw_event.session_id, raw_event.actor_id, turn_id) in self._named:
+            return turn_id_from_claude_code(ClaudeCodeTurnId(record_identity))
         return turn_id
 
     def current(self, raw_event: RawEvent) -> TurnId | None:
@@ -166,11 +191,28 @@ class _OpenTurnLifecycle(_TurnState):
 class _TurnCompletion(_OpenTurnLifecycle):
     """Join transcript and hook turn completions."""
 
+    def waits_for_answer(self, raw_event: RawEvent, claude_code_message_id: ClaudeCodeMessageId) -> bool:
+        """Tell whether an answer has no turn yet.
+
+        A Stop hook can close the turn before the transcript has its answer.
+        That answer, and a later copy of a finished answer, have a turn.
+
+        Returns:
+            True when no turn is open, no Stop hook waits for the answer, and the answer is new.
+
+        """
+        session_id, actor_id = raw_event.session_id, raw_event.actor_id
+        hook_closed = any(
+            finished.session_id == session_id and finished.actor_id == actor_id
+            for finished in self._hook_finished
+        )
+        known = (session_id, actor_id, claude_code_message_id) in self._response_turns
+        return not (hook_closed or known or self._has_open_turn(session_id, actor_id))
+
     def finished_by_transcript(
         self,
         raw_event: RawEvent,
         claude_code_message_id: ClaudeCodeMessageId,
-        recovered_turn_id: TurnId | None,
     ) -> TurnId | None:
         """Correlate all copies of one response with one turn.
 
@@ -191,13 +233,12 @@ class _TurnCompletion(_OpenTurnLifecycle):
         session_id, actor_id = _event_actor_key(raw_event)
         resolved_turn_id = _pop_finished_turn(self._hook_finished, session_id, actor_id)
         if resolved_turn_id is None:
-            resolved_turn_id = self.close(raw_event) or recovered_turn_id
+            resolved_turn_id = self.close(raw_event)
             if resolved_turn_id is not None:
-                self._transcript_finished.append(
-                    OpenTurn(session_id, actor_id, resolved_turn_id),
-                )
+                self._transcript_finished.append(OpenTurn(session_id, actor_id, resolved_turn_id))
         if resolved_turn_id is not None:
             self._response_turns[response_key] = resolved_turn_id
+            self._forget_queued_interrupts(session_id, actor_id)
         return resolved_turn_id
 
     def finished_by_hook(self, raw_event: RawEvent) -> TurnId | None:
@@ -216,6 +257,7 @@ class _TurnCompletion(_OpenTurnLifecycle):
             self._hook_finished.append(
                 OpenTurn(session_id, actor_id, turn_id),
             )
+            self._forget_queued_interrupts(session_id, actor_id)
         return turn_id
 
 
@@ -264,7 +306,7 @@ class TurnSemantics(_TurnCompletion):
             finished for finished in self._transcript_finished if finished.session_id != session_id
         ]
         self._hook_finished = [finished for finished in self._hook_finished if finished.session_id != session_id]
-        self._started = {started for started in self._started if started.session_id != session_id}
+        self._named = {named for named in self._named if named.session_id != session_id}
         for key in tuple(self._response_turns):
             if key[0] == session_id:
                 self._response_turns.pop(key)

@@ -196,12 +196,18 @@ def test_dead_run_finishes_before_its_rollout(
 def test_each_native_run_gets_its_own_process(
     ignored_plugin: foundation_dependencies.engine.harness_contract.HarnessPlugin,
 ) -> None:
-    """A resumed session is one lineage but each terminal window is one run."""
+    """A resumed session is one lineage, and each CLI process in a terminal window is one run.
+
+    A session can run again in the same window, so a new process in the same
+    window is a new run.
+    """
     plugin = ignored_plugin
     first = foundation_test_reactions.finished_liveness_event(plugin, WINDOW_ID_TEXT, STALE_PROCESS_ID)
-    same_run = foundation_test_reactions.finished_liveness_event(plugin, WINDOW_ID_TEXT, SAME_WINDOW_PROCESS_ID)
+    same_run = foundation_test_reactions.finished_liveness_event(plugin, WINDOW_ID_TEXT, STALE_PROCESS_ID)
+    same_window = foundation_test_reactions.finished_liveness_event(plugin, WINDOW_ID_TEXT, SAME_WINDOW_PROCESS_ID)
     resumed = foundation_test_reactions.finished_liveness_event(plugin, "window-two", RESUMED_WINDOW_PROCESS_ID)
     assert first.event_id == same_run.event_id
+    assert same_window.event_id != first.event_id
     assert resumed.event_id != first.event_id
     assert first.terminal_window_id == foundation_dependencies.domain.domain_ids.WindowId(WINDOW_ID_TEXT)
     assert resumed.terminal_window_id == foundation_dependencies.domain.domain_ids.WindowId("window-two")

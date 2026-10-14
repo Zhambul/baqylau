@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from inference import default as inference_default, options as inference_options
+from inference import default as inference_default, options as inference_options, runner
 from terminal.models import tab_results, tabs, values, viewport
 from tests.fake_terminal import FakeTerminal, window
 
@@ -13,6 +14,10 @@ if TYPE_CHECKING:
     from audit.documents import AuditContent
     from audit.recorder import AuditRecorder
     from harness.models.usage import UsageRow
+
+
+# The runner starts `/bin/sh -c <script> <output path> <provider command>`.
+OUTPUT_PATH_POSITION = 3
 
 
 class Usage:
@@ -44,6 +49,17 @@ class Audit:
         self.errors.append((session_or_log, func, context))
 
 
+def provider_command(launch: tabs.TabOpenRequest) -> tuple[str, ...]:
+    """Return the provider command that the output shell of a launch starts.
+
+    Returns:
+        The provider executable and its arguments.
+
+    """
+    assert launch.command[:OUTPUT_PATH_POSITION] == (runner.SHELL, "-c", runner.OUTPUT_TO_FILE_SCRIPT)
+    return launch.command[OUTPUT_PATH_POSITION + 1 :]
+
+
 class InferenceTerminal(FakeTerminal):
     """Represent an inference terminal with scripted output."""
 
@@ -56,7 +72,7 @@ class InferenceTerminal(FakeTerminal):
         self.next_id = 0
 
     def open_tab(self, request: tabs.TabOpenRequest) -> tab_results.TabOpenResponse:
-        """Record a tab request and assign the next scripted output.
+        """Record a tab request and write the next scripted output to its output file.
 
         Returns:
             A successful response with a new test window identifier.
@@ -65,7 +81,10 @@ class InferenceTerminal(FakeTerminal):
         self.opened_tabs.append(request)
         self.next_id += 1
         window_id = f"model-{self.next_id}"
-        self.output_by_window[window_id] = self.outputs.pop(0)
+        output_path = Path(request.command[OUTPUT_PATH_POSITION])
+        output_path.write_text(self.outputs.pop(0), encoding="utf-8")
+        # The provider writes its error output to the screen, and the scripts have none.
+        self.output_by_window[window_id] = ""
         return tab_results.TabOpenResponse(succeeded=True, window_id=values.WindowId(window_id))
 
     def windows(self) -> tuple[values.WindowInfo, ...]:

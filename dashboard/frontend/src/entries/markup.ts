@@ -10,7 +10,8 @@ refractor.register(tsx);
 const HEADING = /^(#{1,4})\s+(.*?)\s*#*\s*$/;
 const HORIZONTAL_RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const UNORDERED_ITEM = /^ {0,3}[-*+]\s+(.*)$/;
-const ORDERED_ITEM = /^ {0,3}\d+[.)]\s+(.*)$/;
+const ORDERED_ITEM = /^ {0,3}(\d+)[.)]\s+(.*)$/;
+const LIST_BODY_LINE = /^(?: {2,}|\t)/;
 const QUOTE = /^ {0,3}>\s?(.*)$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w.+-]*)\s*$/;
 const TABLE_SEPARATOR = /^ {0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
@@ -19,13 +20,14 @@ const LINK = /\[([^\]\n]*)\]\(([^)\s]+)\)/g;
 const BOLD = /\*\*(\S.*?\S|\S)\*\*|__(\S.*?\S|\S)__/g;
 const ITALIC =
   /(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])|(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g;
-const BARE_URL = /https?:\/\/(?:(?!&lt;|&gt;)[^\s\u0000\u0001])+/g;
+// A '<' in escaped text is the start of a tag that BOLD or ITALIC added.
+const BARE_URL = /https?:\/\/(?:(?!&lt;|&gt;)[^\s<\u0000\u0001])+/g;
 const PLACEHOLDER = /\u0000(\d+)\u0001/g;
 const URL_TRAIL = ['&amp;', '.', ',', ';', ':', '!', '?', '*', "'", '"'];
 const ANSI_SGR = /\u001b\[([0-9;]*)m/g;
 const ANSI_NOISE =
   /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[[?][0-9;]*[A-Za-z]|\u001b[()][0-9A-Za-z]|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
-const DIFF_HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const DIFF_HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
   bash: 'bash',
@@ -161,15 +163,16 @@ function trimUrl(value: string): readonly [string, string] {
   }
 }
 
-function inlineMarkup(value: string): string {
-  const stash: string[] = [];
+// A link label uses the stash of its text, because the code spans of the label
+// are already placeholders in that stash.
+function inlineMarkup(value: string, stash: string[] = []): string {
   let output = value.replace(CODE, (_whole, code: string) => {
     stash.push(`<code>${escapeText(code)}</code>`);
     return `\u0000${String(stash.length - 1)}\u0001`;
   });
   output = output.replace(LINK, (_whole, label: string, target: string) => {
     const href = safeUrl(target);
-    const body = inlineMarkup(label) || escapeText(target);
+    const body = inlineMarkup(label, stash) || escapeText(target);
     stash.push(
       href.length > 0
         ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${body}</a>`
@@ -211,6 +214,57 @@ function tableCells(line: string): readonly string[] {
 
 function isTableSeparator(line: string): boolean {
   return line.includes('|') && TABLE_SEPARATOR.test(line);
+}
+
+function dedent(lines: readonly string[]): string {
+  const indent = Math.min(
+    ...lines
+      .filter((line) => line.trim().length > 0)
+      .map((line) => line.length - line.trimStart().length),
+  );
+  return lines.map((line) => line.slice(indent)).join('\n');
+}
+
+// An item goes on in indented lines, also after a blank line, and a blank
+// line between two items does not end the list.
+function listBlock(
+  lines: readonly string[],
+  start: number,
+  unordered: boolean,
+): { readonly html: string; readonly next: number } {
+  const pattern = unordered ? UNORDERED_ITEM : ORDERED_ITEM;
+  const items: string[] = [];
+  let first: number | null = null;
+  let index = start;
+  while (index < lines.length) {
+    const item = pattern.exec(lines[index] ?? '');
+    if (item === null) break;
+    if (!unordered) first ??= Number(item[1]);
+    index += 1;
+    const body: string[] = [];
+    let next = index;
+    while (next < lines.length) {
+      const candidate = lines[next] ?? '';
+      if (candidate.trim().length > 0) {
+        if (!LIST_BODY_LINE.test(candidate) || pattern.test(candidate)) break;
+        body.push(...lines.slice(index, next + 1));
+        index = next + 1;
+      }
+      next += 1;
+    }
+    const text = (unordered ? item[1] : item[2]) ?? '';
+    const blocks = body.length === 0 ? '' : markdownBlocks(dedent(body));
+    items.push(`<li>${inlineMarkup(text)}${blocks}</li>`);
+    if (next >= lines.length || !pattern.test(lines[next] ?? '')) break;
+    index = next;
+  }
+  const tag = unordered ? 'ul' : 'ol';
+  const startAttribute =
+    first === null || first === 1 ? '' : ` start="${String(first)}"`;
+  return {
+    html: `<${tag}${startAttribute}>${items.join('')}</${tag}>`,
+    next: index,
+  };
 }
 
 function markdownBlocks(source: string): string {
@@ -256,17 +310,9 @@ function markdownBlocks(source: string): string {
     }
     const unordered = UNORDERED_ITEM.test(line);
     if (unordered || ORDERED_ITEM.test(line)) {
-      const items: string[] = [];
-      while (index < lines.length) {
-        const item = unordered
-          ? UNORDERED_ITEM.exec(lines[index] ?? '')
-          : ORDERED_ITEM.exec(lines[index] ?? '');
-        if (item === null) break;
-        items.push(`<li>${inlineMarkup(item[1] ?? '')}</li>`);
-        index += 1;
-      }
-      const tag = unordered ? 'ul' : 'ol';
-      output.push(`<${tag}>${items.join('')}</${tag}>`);
+      const list = listBlock(lines, index, unordered);
+      output.push(list.html);
+      index = list.next;
       continue;
     }
     if (QUOTE.test(line)) {
@@ -386,19 +432,25 @@ function diffRows(value: string): DiffRow[] {
   const rows: DiffRow[] = [];
   let oldNumber: number | null = null;
   let newNumber: number | null = null;
+  // The old and new lines of the hunk that are not read yet. Inside a hunk, a
+  // line that starts with `--- ` is a removed line, for example a SQL comment.
+  let oldLeft = 0;
+  let newLeft = 0;
   for (const line of value.replace(/\r\n?/g, '\n').split('\n')) {
     const hunk = DIFF_HUNK.exec(line);
     if (hunk !== null) {
       if (oldNumber !== null) rows.push({ kind: 'separator' });
       oldNumber = Number(hunk[1] ?? '0');
-      newNumber = Number(hunk[2] ?? '0');
+      newNumber = Number(hunk[3] ?? '0');
+      oldLeft = Number(hunk[2] ?? '1');
+      newLeft = Number(hunk[4] ?? '1');
       continue;
     }
+    const inHunk = oldLeft > 0 || newLeft > 0;
     if (
       oldNumber === null ||
       newNumber === null ||
-      line.startsWith('--- ') ||
-      line.startsWith('+++ ') ||
+      (!inHunk && (line.startsWith('--- ') || line.startsWith('+++ '))) ||
       line === '\\ No newline at end of file'
     )
       continue;
@@ -410,6 +462,7 @@ function diffRows(value: string): DiffRow[] {
         changed: null,
       });
       oldNumber += 1;
+      oldLeft -= 1;
     } else if (line.startsWith('+')) {
       rows.push({
         kind: 'added',
@@ -418,6 +471,7 @@ function diffRows(value: string): DiffRow[] {
         changed: null,
       });
       newNumber += 1;
+      newLeft -= 1;
     } else if (line.startsWith(' ')) {
       rows.push({
         kind: 'context',
@@ -427,6 +481,8 @@ function diffRows(value: string): DiffRow[] {
       });
       oldNumber += 1;
       newNumber += 1;
+      oldLeft -= 1;
+      newLeft -= 1;
     }
   }
   markChangedRows(rows);

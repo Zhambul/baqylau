@@ -84,38 +84,24 @@ def child_actor_id(child_path: Path) -> domain_ids.ActorId | None:
     return claude_ids.actor_id_from_claude_code(claude_ids.ClaudeCodeActorId(actor_name))
 
 
-def unique_child_owner(
-    owners: list[domain_ids.ActorId],
-    call_id: claude_ids.ClaudeCodeCallId,
-) -> domain_ids.ActorId | None:
-    """Return the only child owner of a tool call.
+def tool_call_position(path: Path, call_id: claude_ids.ClaudeCodeCallId) -> int | None:
+    """Return the byte position of the transcript line that makes one native tool call.
 
     Returns:
-        The child actor ID, if the call has one owner.
-
-    Raises:
-        ValueError: If several child transcripts contain the call.
-
-    """
-    if len(owners) > 1:
-        message = f"Claude Code tool call {call_id!r} belongs to multiple child transcripts"
-        raise ValueError(message)
-    return owners[0] if owners else None
-
-
-def transcript_has_tool_call(path: Path, call_id: claude_ids.ClaudeCodeCallId) -> bool:
-    """Return whether a transcript has one native tool call.
-
-    Returns:
-        True if the transcript has the call.
+        The position where the line starts, or None if the transcript has no such call.
 
     """
     try:
         source = path.open("rb")
     except OSError:
-        return False
+        return None
+    position = 0
     with source:
-        return any(line_has_tool_call(line, call_id) for line in source)
+        for line in source:
+            if line_has_tool_call(line, call_id):
+                return position
+            position += len(line)
+    return None
 
 
 def line_has_tool_call(line: bytes, call_id: claude_ids.ClaudeCodeCallId) -> bool:

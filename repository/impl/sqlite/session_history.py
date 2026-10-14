@@ -13,13 +13,33 @@ if TYPE_CHECKING:
     from extensions.models.observations import StoredObservation
     from repository.impl.sqlite import connection
 
+
+def session_rows_sql(table: str, key: str) -> str:
+    """Return a subquery that selects the keys of one session's rows in a table.
+
+    A row names its session in `session_id`. An extension row without a
+    `session_id` names it in its scope. One OR of the two conditions makes
+    SQLite read the full table, which takes minutes in a large database. So
+    each condition is a separate part that uses the session index. The
+    subquery takes the session id two times.
+
+    Returns:
+        The subquery text.
+
+    """
+    return (
+        f"SELECT {key} FROM {table} WHERE session_id=? "  # noqa: S608 -- Fixed table and column names.
+        f"UNION ALL SELECT {key} FROM {table} WHERE session_id IS NULL AND json_extract(scope, '$.session_id')=?"
+    )
+
+
 _SESSION_RAW_SQL = (
-    "SELECT * FROM raw_events WHERE (session_id=? OR json_extract(scope, '$.session_id')=?) "
+    f"SELECT * FROM raw_events WHERE id IN ({session_rows_sql('raw_events', 'id')}) "  # noqa: S608 -- Fixed SQL.
     "AND id>? ORDER BY id LIMIT ?"
 )
 _SESSION_FACTS_SQL = (
-    "SELECT * FROM canonical_events WHERE history_revision=? "
-    "AND (session_id=? OR json_extract(scope, '$.session_id')=?) ORDER BY cursor"
+    "SELECT * FROM canonical_events WHERE history_revision=? "  # noqa: S608 -- Fixed SQL.
+    f"AND cursor IN ({session_rows_sql('canonical_events', 'cursor')}) ORDER BY cursor"
 )
 
 

@@ -42,27 +42,23 @@ def _marker(status: os.stat_result) -> FileMarker:
     return FileMarker(status.st_ino, status.st_mtime_ns, status.st_size)
 
 
-def _file_marker(descriptor: int) -> FileMarker:
-    return _marker(os.fstat(descriptor))
-
-
 def _complete_lines(
     source: BinaryIO,
     after_position: str | None,
     limit: int,
-) -> tuple[list[CompleteLine], FileMarker]:
+) -> list[CompleteLine]:
     if after_position is not None:
         source.seek(int(after_position))
         skipped = source.readline()
         if not skipped.endswith(b"\n"):
-            return [], _file_marker(source.fileno())
+            return []
     lines: list[CompleteLine] = []
     for _ in range(limit):
         complete_line = _next_line(source)
         if complete_line is None:
             break
         lines.append(complete_line)
-    return lines, _file_marker(source.fileno())
+    return lines
 
 
 class CompleteLineTail:
@@ -97,6 +93,8 @@ class CompleteLineTail:
         if limit <= 0:
             message = "line limit must be positive"
             raise ValueError(message)
+        # The marker comes from before the read. A write during the read
+        # changes the file after this marker, so the next read sees it.
         marker = self._path_marker()
         if self._idle_known and after_position == self._idle_position and marker == self._idle_marker:
             return ()
@@ -107,7 +105,7 @@ class CompleteLineTail:
             except FileNotFoundError:
                 self._remember_idle(after_position, None)
                 return ()
-            lines, marker = _complete_lines(source, after_position, limit)
+            lines = _complete_lines(source, after_position, limit)
         if lines:
             self._idle_known = False
         else:

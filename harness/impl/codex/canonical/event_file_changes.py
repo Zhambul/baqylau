@@ -2,9 +2,12 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Convert completed Codex file changes."""
 
+import re
 from dataclasses import dataclass
 
 from harness.impl.codex.canonical import record_context_records, record_file_items
+
+_HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
 
 
 @dataclass(frozen=True)
@@ -16,6 +19,41 @@ class FileDestination:
     previous_path: str | None
 
 
+@dataclass
+class _DiffCount:
+    """Count the changed lines of a unified diff, one line at a time.
+
+    Inside a hunk, a line that starts with `--- ` or `+++ ` is a changed line,
+    for example a removed SQL comment. Only the line counts of the hunk tell it
+    from a file header.
+    """
+
+    added: int = 0
+    removed: int = 0
+    old_left: int = 0
+    new_left: int = 0
+
+    def read(self, diff_line: str) -> None:
+        hunk = _HUNK.match(diff_line)
+        if hunk:
+            # A hunk header without a count has one line.
+            self.old_left = int(hunk.group(1) or 1)
+            self.new_left = int(hunk.group(2) or 1)
+        elif self.old_left or self.new_left or not diff_line.startswith(("--- ", "+++ ")):
+            self._count(diff_line[:1])
+
+    def _count(self, marker: str) -> None:
+        if marker == "+":
+            self.added += 1
+            self.new_left -= 1
+        elif marker == "-":
+            self.removed += 1
+            self.old_left -= 1
+        elif marker == " ":
+            self.old_left -= 1
+            self.new_left -= 1
+
+
 def diff_delta(unified_diff: str) -> tuple[int, int]:
     """Count added and removed lines in a unified diff.
 
@@ -23,14 +61,10 @@ def diff_delta(unified_diff: str) -> tuple[int, int]:
         The added and removed line counts.
 
     """
-    added = 0
-    removed = 0
+    count = _DiffCount()
     for diff_line in unified_diff.splitlines():
-        if diff_line.startswith("+") and not diff_line.startswith("+++"):
-            added += 1
-        elif diff_line.startswith("-") and not diff_line.startswith("---"):
-            removed += 1
-    return added, removed
+        count.read(diff_line)
+    return count.added, count.removed
 
 
 def patch_delta(change: record_file_items.FileChangeEntry) -> tuple[int, int]:

@@ -122,6 +122,12 @@
   });
 
   $effect(() => {
+    // A resume keeps the session id, so this composer can stay open. The
+    // view that becomes live ends the resume.
+    if (view.live === true) sending = false;
+  });
+
+  $effect(() => {
     const override = view.composerOverride;
     if (override === null) return;
     edited = true;
@@ -325,6 +331,9 @@
         dispatchDraft(text);
         appState.showToast('ask', 'resume timed out', failure);
       });
+      edited = false;
+      pendingRemote = null;
+      draft = '';
       attachmentTray.clear();
       appState.showToast(
         'done',

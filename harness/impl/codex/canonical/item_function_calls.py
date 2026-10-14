@@ -13,6 +13,7 @@ from harness.impl.codex.canonical import (
     record_terminal_records,
     record_tool_records,
 )
+from harness.impl.codex.canonical.item_async_questions import async_question_record
 from harness.impl.codex.canonical.item_execution_calls import (
     _call_exec,
     _javascript_tool_batch,
@@ -117,6 +118,8 @@ def _other_function_call(
         # Deferred custom-tool orchestration. The originating tool owns the
         # semantic fact; waiting for its cell only schedules transport work.
         return empty_record()
+    if name == "request_user_input_async":
+        return async_question_record(arguments)
     if name == "run":
         # The pre-code-mode web connector exposed the same request grammar as a
         # direct function named `run`; current Codex calls `tools.web__run`.

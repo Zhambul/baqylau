@@ -95,8 +95,12 @@ class SessionLivenessSource(HarnessRawEventSource):
         session: Session,
         process_probe: ProcessProbe,
         terminal_windows: TerminalWindows = (),
+        running_sessions: tuple[Session, ...] = (),
     ) -> None:
         """Initialize the object.
+
+        `running_sessions` are the sessions without a finish, newest first. They
+        tell which session of a window keeps it.
 
         Raises:
             ValueError: If an input value is not valid.
@@ -119,6 +123,7 @@ class SessionLivenessSource(HarnessRawEventSource):
         self.session = session
         self.process_probe = process_probe
         self.terminal_windows = terminal_windows
+        self._running_sessions = running_sessions
         # Held narrowed: the checks above are what make these safe, and
         # re-reading them off `self.session` below would discard that.
         self.plugin = session.plugin
@@ -155,19 +160,54 @@ class SessionLivenessSource(HarnessRawEventSource):
         return (self._finish_event(ProcessExitState.EXITED),)
 
     def _terminal_owner(self) -> str | None:
-        window_id = self.session.terminal_window_id
-        if window_id is None:
+        tagged = self._tagged_window()
+        if tagged is None:
             return None
+        owner, process_ids = tagged
+        if owner == str(self.session.session_id) or self.harness_process_id not in process_ids:
+            return None
+        return None if self._keeps_window(owner, process_ids) else owner
+
+    def _tagged_window(self) -> tuple[str, frozenset[int | None]] | None:
+        """Read the session tag and the processes of this session's window.
+
+        Returns:
+            The tag and the process ids, or None when the window has no tag.
+
+        """
+        if self.session.terminal_window_id is None:
+            return None
+        window_id = str(self.session.terminal_window_id)
         for window in self.terminal_windows:
-            if str(window.window_id) != str(window_id):
-                continue
             owner = terminal_window_session(window)
-            if not owner or owner == str(self.session.session_id):
-                return None
-            if any(process.process_id == self.harness_process_id for process in window.processes):
-                return owner
-            return None
+            if owner and str(window.window_id) == window_id:
+                return owner, frozenset(process.process_id for process in window.processes)
         return None
+
+    def _keeps_window(self, owner: str, process_ids: frozenset[int | None]) -> bool:
+        """Tell if this session keeps a window that the tag gives to another running session.
+
+        The pane thread writes the tag of a new session later, so the result
+        must not depend on the tag. When one CLI changed its session, for
+        example with `/clear`, the newer session keeps the window. A CLI that the
+        owner runs from one of its tools is a descendant in the owner's window,
+        so the owner does not displace it.
+
+        Returns:
+            True when this session keeps the window.
+
+        """
+        # The running sessions are newest first.
+        order = [str(session.session_id) for session in self._running_sessions]
+        if owner not in order:
+            return False
+        owner_process_id = self._running_sessions[order.index(owner)].harness_process_id
+        if owner_process_id is None:
+            return False
+        if owner_process_id != self.harness_process_id:
+            return owner_process_id in process_ids
+        mine = str(self.session.session_id)
+        return mine in order and order.index(mine) < order.index(owner)
 
     def _finish_event(self, process_exit_state: ProcessExitState) -> RawEvent:
         return RawEvent(

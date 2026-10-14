@@ -212,7 +212,13 @@ class _TerminalSessionWindows(_TerminalAdapterState, SessionTerminalState):
         )
         if window is None:
             return False
-        return window_hosts_process(window, process_id, process_name)
+        # The process table is read only when the terminal's own report does not
+        # name the process: the process can be a child of the window's program.
+        return window_hosts_process(window, process_id, process_name) or window_hosts_process(
+            self._plugin.metadata.with_descendants((window,))[0],
+            process_id,
+            process_name,
+        )
 
     def live_sessions(self, session_ids: Iterable[SessionId]) -> frozenset[SessionId]:
         """Return the live sessions.
@@ -241,11 +247,15 @@ class _TerminalSessionWindows(_TerminalAdapterState, SessionTerminalState):
     def windows(self) -> tuple[terminal_values.WindowInfo, ...]:
         """Return the terminal windows for harness session discovery.
 
+        Discovery asks which window hosts a harness process, so each window also
+        lists the processes below the ones that the terminal reports.
+
         Returns:
             Terminal windows for harness session discovery.
 
         """
-        return self._plugin.metadata.windows()
+        metadata = self._plugin.metadata
+        return metadata.with_descendants(metadata.windows())
 
     def session_for_window(self, window_id: WindowId | None) -> SessionId | None:
         """Return the session for window.
@@ -519,7 +529,17 @@ class _TerminalPaneControls(_TerminalPaneOpening):
 
 
 class _TerminalTabs(_TerminalSessionWindows):
-    """Rename and style session tabs."""
+    """Read the focus of session tabs, and rename and style them."""
+
+    def session_tab_focused(self, session_id: SessionId) -> bool:
+        """Tell whether the session's tab was in front of the user at the last terminal read.
+
+        Returns:
+            True when the tab of the session's window has the keyboard focus.
+
+        """
+        focused = tuple(window for window in self._plugin.metadata.last_windows() if window.tab_is_focused)
+        return self._live_window(session_id, focused) is not None
 
     def rename_session_tab(
         self,

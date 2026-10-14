@@ -12,6 +12,9 @@ from tests.fake_terminal import FakeSessions, FakeTerminal, window
 from tests.plugin_tests import vocabulary as fixture
 from tests.plugin_tests.terminal_plugin_values import PRIMARY_SESSION
 
+# One ownership question that the report does not answer, and one discovery read.
+OWNERSHIP_READS = 2
+
 
 def test_terminal_adapter_reads_session_window() -> None:
     """Verify terminal adapter reads the session window from evidence and checks it lives."""
@@ -153,3 +156,31 @@ def test_terminal_adapter_measures_activity_pane() -> None:
 
     adapter.set_activity_pane_width(SessionId(fixture.SESSION_ONE_ID), fixture.TARGET_PANE_WIDTH_PERCENT)
     assert terminal.resized == [(fixture.WINDOW_TWO_ID, "horizontal", 15)]
+
+
+def test_adapter_reads_processes_for_ownership() -> None:
+    """Read the processes below a window only for a question about a process.
+
+    A tag read happens several times each second, from the notifier, the
+    workspace snapshot, and the tab renamer. Each read of the process table took
+    349 ms on a busy machine, and the daemon used about 40% of one core.
+    """
+    terminal = FakeTerminal(
+        windows=[
+            replace(
+                window(fixture.WINDOW_ONE_ID, tags={SESSION_WINDOW_TAG: fixture.SESSION_ONE_ID}),
+                processes=(WindowProcess(fixture.WINDOW_PROCESS_ID, ("/opt/codex", "resume")),),
+            ),
+        ],
+    )
+    adapter = TerminalAdapter(terminal.plugin(), FakeSessions({fixture.SESSION_ONE_ID: fixture.WINDOW_ONE_ID}))
+
+    assert adapter.window_for_session(PRIMARY_SESSION) == fixture.WINDOW_ONE_ID
+    assert adapter.live_sessions((PRIMARY_SESSION,)) == frozenset((PRIMARY_SESSION,))
+    window_id = WindowId(fixture.WINDOW_ONE_ID)
+    assert adapter.window_hosts_process(window_id, fixture.WINDOW_PROCESS_ID, fixture.CODEX_HARNESS)
+    assert terminal.descendant_reads == 0
+
+    adapter.window_hosts_process(window_id, fixture.DIFFERENT_WINDOW_PROCESS_ID, fixture.CLAUDE)
+    adapter.windows()
+    assert terminal.descendant_reads == OWNERSHIP_READS

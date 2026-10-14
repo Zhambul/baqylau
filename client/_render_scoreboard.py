@@ -28,6 +28,7 @@ from _render_styles import (
     Span,
     _ScorePart,
 )
+from _render_width import text_width
 from _render_wrap import screen
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ def _row(marker: str, parts: list[_ScorePart], width: int) -> list[str]:
 
     """
     prefix = f" {marker} "
-    available = max(0, width - len(prefix))
+    available = max(0, width - text_width(prefix))
     visible = _visible_score_parts(parts, available)
     content = _score_spans(visible)
     return rows(
@@ -71,8 +72,9 @@ def _visible_score_parts(
 
 
 def _score_width(parts: list[_ScorePart]) -> int:
-    text_width = sum(len(part.text) for part in parts)
-    return text_width + len(SEPARATOR) * (len(parts) - 1)
+    # A part can hold wide characters, for example an account name.
+    parts_width = sum(text_width(part.text) for part in parts)
+    return parts_width + text_width(SEPARATOR) * (len(parts) - 1)
 
 
 def _score_spans(visible: list[_ScorePart]) -> list[Span]:

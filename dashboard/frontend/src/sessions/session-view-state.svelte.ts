@@ -475,19 +475,16 @@ export class SessionViewState {
     ];
   }
 
+  /**
+   * The server removes a delivered prompt from its queue, and a live delivery
+   * removes an optimistic prompt. An older prompt of the feed must not hide a
+   * queued prompt with the same end.
+   */
   get queuedPromptTexts(): readonly string[] {
     const persisted = this.application?.composer.queue?.items ?? [];
-    const delivered = [...this.entries]
-      .sort((left, right) => left.cursor - right.cursor)
-      .flatMap((entry) => {
-        const text = deliveredPrompt(entry);
-        return text === null ? [] : [text];
-      });
-    return mergeQueuedPrompts(
-      persisted,
-      this.pendingQueuedPrompts,
-      delivered,
-    ).map((item) => item.text);
+    return mergeQueuedPrompts(persisted, this.pendingQueuedPrompts).map(
+      (item) => item.text,
+    );
   }
 
   recordBrowserEvent(name: string, details: TelemetryFields = {}): void {
@@ -618,6 +615,7 @@ export class SessionViewState {
                   composer: {
                     ...current.composer,
                     draft: application.composer.draft,
+                    queue: application.composer.queue,
                   },
                   terminal: application.terminal,
                   errors: application.errors,
@@ -660,7 +658,13 @@ export class SessionViewState {
   }
 
   private applyDelta(frame: SessionStreamDelta, cursor: number): void {
-    if (frame.session !== null) this.session = frame.session;
+    if (frame.session !== null) {
+      // A session that stops is not live. A session that starts again is
+      // live: a resume keeps the session id and opens a new window.
+      if (frame.session.state !== 'running') this.live = false;
+      else if (this.session?.state !== 'running') this.live = true;
+      this.session = frame.session;
+    }
     this.actors = mergeActors(this.actors, frame.actors);
     this.cursor = cursor;
     const actorId = this.scopedActorId;
@@ -670,7 +674,13 @@ export class SessionViewState {
         : entriesForActor(frame.entries, actorId);
     this.reconcilePrompts(entries);
     this.reconcilePendingActions(entries);
+    const oldest = this.entries.at(-1);
     this.entries = prependLiveEntries(this.entries, entries);
+    if (oldest !== undefined && !this.entries.includes(oldest))
+      // Live rows pushed the oldest rows out, so the next older page reads them again.
+      this.oldestCursor = Math.min(
+        ...this.entries.map((entry) => entry.cursor),
+      );
   }
 
   private reconcilePrompts(entries: readonly Entry[]): void {

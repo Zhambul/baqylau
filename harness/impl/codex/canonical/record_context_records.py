@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from harness.impl.codex.canonical.record_usage_payloads import TokenUsageBlock
-from harness.impl.codex.model import CodexEffort, CodexModel
+from harness.impl.codex.model import CodexEffort
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -46,7 +46,7 @@ class TurnContextRecord:
     """Represent turn context record."""
 
     kind: Literal["turn_context"] = "turn_context"
-    model: CodexModel | None
+    model: str | None
     effort: CodexEffort | None
 
 

@@ -20,6 +20,8 @@ INVALID_RGB_COMPONENT = 256
 EXPECTED_RED = 0xC6
 EXPECTED_GREEN = 0x78
 EXPECTED_BLUE = 0xDD
+# kitty opens a tab only in a directory that exists.
+WORK_DIRECTORY = tempfile.gettempdir()
 
 
 @pytest.mark.parametrize("hexadecimal", ["c678dd", "#c678dd", "C678DD"])
@@ -39,7 +41,7 @@ def test_tab_launch_focus() -> None:
     """Verify a tab launch keeps the current focus only while kitty is frontmost."""
     for focused, expected in ((True, True), (False, False)):
         remote = FakeRemote(tree=[{"is_focused": focused}], printed="7")
-        kitty_plugin(remote).tabs.open_tab(TabOpenRequest("/work", ("claude",), ""))
+        kitty_plugin(remote).tabs.open_tab(TabOpenRequest(WORK_DIRECTORY, ("claude",), ""))
 
         launch = next(call for call in remote.calls if call[0] == "launch")
         assert ("--keep-focus" in launch) is expected
@@ -48,7 +50,7 @@ def test_tab_launch_focus() -> None:
 def test_tab_without_focus_answer_keeps_no_focus() -> None:
     """Verify an unreadable focus state degrades to not stealing focus."""
     remote = FakeRemote(tree=None, printed="7")
-    kitty_plugin(remote).tabs.open_tab(TabOpenRequest("/work", ("claude",), ""))
+    kitty_plugin(remote).tabs.open_tab(TabOpenRequest(WORK_DIRECTORY, ("claude",), ""))
 
     launch = next(call for call in remote.calls if call[0] == "launch")
     assert "--keep-focus" not in launch

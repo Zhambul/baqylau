@@ -150,17 +150,27 @@ def context_used(usage: records.MessageUsage) -> int:
         when usage is absent/malformed. The ONE owner of this arithmetic
         (styleguide table) — the substream's ctx tag/footer and
         transcript.context_probe (the dashboard's saturation chips) both call it.
+        A reply that called the model more than once reports the sum of all
+        calls, and lists each call as an iteration. The context is what the
+        last model call saw. An advisor call is a different model, so it does
+        not count.
 
     Returns:
         Context used.
 
     """
+    calls = [
+        iteration
+        for iteration in usage.iterations or ()
+        if iteration.type != records.UsageIterationType.ADVISOR_MESSAGE
+    ]
+    counts = calls[-1] if calls else usage
     return sum(
         int(token_count or 0)
         for token_count in (
-            usage.input_tokens,
-            usage.cache_creation_input_tokens,
-            usage.cache_read_input_tokens,
+            counts.input_tokens,
+            counts.cache_creation_input_tokens,
+            counts.cache_read_input_tokens,
         )
     )
 

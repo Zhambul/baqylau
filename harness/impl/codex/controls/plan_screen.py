@@ -2,6 +2,7 @@
 """Read the Codex plan-decision picker."""
 
 from harness.impl.codex.controls.dialog import OptionRow, rows
+from harness.impl.codex.controls.screen_lines import below_last_prompt
 
 # codex-cli 0.144 wrote "Press enter to confirm"; 0.156 writes "enter select · esc back".
 FOOTS = ("enter to confirm", "enter select")
@@ -11,12 +12,16 @@ HEAD = "Implement this plan?"
 def picker_open(screen: str) -> bool:
     """Return true when the plan picker header and footer are visible.
 
+    The footer counts only below the last prompt marker, where it follows the
+    selected row.
+
     Returns:
         True when the plan picker is open.
 
     """
     visible_screen = screen or ""
-    return HEAD in visible_screen and any(foot in visible_screen for foot in FOOTS)
+    footer = below_last_prompt(visible_screen)
+    return HEAD in visible_screen and any(foot in footer for foot in FOOTS)
 
 
 def _picker_region(screen: str) -> str:

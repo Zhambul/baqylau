@@ -42,7 +42,8 @@ class AgentMetaFile(BaseModel):
         carried, though `description`/`taskKind` are the only two read.
 
         `requestShape`, `requestNonInteractive` and `spawnedWithWorktree`
-        arrived with Claude Code 2.1.269 (observed 2026-09-12). They are listed
+        arrived with Claude Code 2.1.269 (observed 2026-09-12), and a teammate's
+        `spawnedAgentType` was observed 2026-10-13. They are listed
         because this model FORBIDS an unknown field, and a sidecar it refuses
         takes down every source of its session: the lead transcript stops being
         read too, and the subagent never becomes an actor.
@@ -62,6 +63,7 @@ class AgentMetaFile(BaseModel):
     request_non_interactive: Annotated[bool | None, Field(alias="requestNonInteractive")] = None
     request_shape: Annotated[str | None, Field(alias="requestShape")] = None
     spawn_depth: Annotated[int | None, Field(alias="spawnDepth")] = None
+    spawned_agent_type: Annotated[str | None, Field(alias="spawnedAgentType")] = None
     spawned_with_worktree: Annotated[bool | None, Field(alias="spawnedWithWorktree")] = None
     stopped_by_user: Annotated[bool | None, Field(alias="stoppedByUser")] = None
     task_kind: Annotated[str | None, Field(alias="taskKind")] = None

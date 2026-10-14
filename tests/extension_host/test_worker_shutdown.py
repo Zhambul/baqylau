@@ -10,6 +10,7 @@ import pytest
 
 from api.worker_plans import WorkerPlan
 from extensions.manager_contract import ExtensionManager
+from harness.hooks.recorder import OrderedHookRecorder
 from tests.extension_host import worker_shutdown_fixture as fixture
 
 
@@ -28,6 +29,23 @@ def test_engine_join_failure_retains_manager() -> None:
         released.set()
         group.close()
         manager.close.assert_called_once()
+
+
+def test_stuck_engine_still_closes_hook_recorder() -> None:
+    """A stuck engine does not stop the hook recorder from writing its last deliveries.
+
+    The daemon replied to these hooks, and a hook has no file to read again.
+    """
+    released = Event()
+    recorder = Mock(spec=OrderedHookRecorder)
+    worker = fixture.held_worker(released)
+    group = fixture.worker_group(Mock(spec=ExtensionManager), (worker,), recorder)
+    with ExitStack() as cleanup:
+        cleanup.callback(worker.thread.join, 5)
+        cleanup.callback(released.set)
+        with patch.object(worker.thread, "join"), pytest.raises(RuntimeError, match="held-engine"):
+            group.close()
+        recorder.close.assert_called_once()
 
 
 def test_partial_worker_start_is_cleaned() -> None:

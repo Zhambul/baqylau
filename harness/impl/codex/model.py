@@ -1,11 +1,14 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""The closed model vocabulary reported by Codex."""
+"""The Codex models that the launch picker offers, and the closed Codex vocabularies."""
 
 from enum import StrEnum
 
 
 class CodexModel(StrEnum):
-    """Represent codex model."""
+    """Represent a model that the launch picker offers.
+
+    A rollout can name another model, so a record keeps its model as text.
+    """
 
     GPT_SIX_ASTRA = "gpt-6-astra"
     GPT_FIVE_SIX_SOL = "gpt-5.6-sol"

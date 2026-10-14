@@ -172,11 +172,21 @@ class _CodexToolResultTranslator(_CodexToolCallTranslator):
         context: finish_dependencies.translator_state_models.CommandCompletion,
     ) -> finish_dependencies.translator_state_models.ResolvedCompletedShell | None:
         shell_id = self._process_shell(context.source.raw_event, context.record.process_id, recover=False)
+        if shell_id is not None and finish_dependencies.translator_identity.SourceShellKey(
+            context.source_key, shell_id,
+        ) in self._finished_shells:
+            # The operating system gives a process id again to a later command.
+            # A link to a finished shell is then from an earlier command, and an
+            # open command with the same text owns this completion.
+            shell_id = self._open_shell_for_command(context.source_key, context.record.command) or shell_id
         if shell_id is None:
             shell_id = self._pending_exec_shell_for_command(context.source.raw_event, context.record.command)
         if shell_id is None:
             shell_id = self._process_shell(context.source.raw_event, context.record.process_id)
-        if shell_id is None:
+        if shell_id is None and not context.record.command:
+            # Only a completion with no command needs the order of the calls.
+            # A command that matches no open command is another command, for
+            # example one that a script builds at run time.
             shell_id = self._only_pending_exec_shell(context.source_key)
         if shell_id is None:
             return typing.cast("_CodexShellResultTranslator", self)._synthetic_completed_shell(context)  # noqa: SLF001 -- The cast still refers to self.
@@ -407,9 +417,7 @@ class _CodexCompletionTranslator(_CodexShellResultTranslator):
         changed = self._selections.model(
             source.raw_event.session_id,
             source.raw_event.actor_id,
-            dependencies.translator_codex_dependencies.support.model_reference(
-                dependencies.translator_codex_dependencies.CodexModel(record.model),
-            ),
+            dependencies.translator_codex_dependencies.support.model_reference(record.model),
             dependencies.translator_domain_values.work_state.ModelChangeReason.REPORTED_BY_HARNESS,
             record.model,
         )

@@ -41,19 +41,29 @@ class ActorFinished(EventPayload):
 
 @dataclass(frozen=True)
 class ActorAssignmentStarted(EventPayload):
-    """Record the start of a child-agent assignment."""
+    """Record the start of a child-agent assignment.
+
+    The fact is on the actor that does the work, and the parent of that actor
+    gave the work. When `by_assigner` is true, the actor that gave the work
+    reports the fact, and the fact is on that actor.
+    """
 
     assignment_id: AssignmentId
     brief: Content
     actor_name: str | None = None
     prompt: Content | None = None
+    by_assigner: bool = False
 
 
 @dataclass(frozen=True)
 class ActorAssignmentFinished(EventPayload):
-    """Record the final outcome of a child-agent assignment."""
+    """Record the final outcome of a child-agent assignment.
+
+    `by_assigner` has the same meaning as in `ActorAssignmentStarted`.
+    """
 
     assignment_id: AssignmentId
     outcome: Outcome
     result: Content | None
     reason: str | None
+    by_assigner: bool = False

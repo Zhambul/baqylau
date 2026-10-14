@@ -4,7 +4,8 @@
 from domain import event_actor, event_conversation, event_session, ids, messaging, outcomes, references, work_state
 from domain.content import TextContent
 from domain.event_base import EventPayload
-from harness.impl.opencode2.records import NativeModel, NativeRecord
+from harness.impl.opencode2 import turn_failure
+from harness.impl.opencode2.records import STEP_END_TYPES, NativeModel, NativeRecord
 
 
 def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
@@ -22,7 +23,7 @@ def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
     )
     if event_type == "session.inbox.delivered":
         return _delivered(native_record)
-    if event_type == "session.step.ended" and native_record.message is not None:
+    if event_type in STEP_END_TYPES and native_record.message is not None:
         return (_message(native_record),)
     if event_type in {"session.step.started", "baqylau.terminal.attached"} and model is not None:
         return _selection(model)
@@ -95,7 +96,7 @@ def _session_events(native_record: NativeRecord) -> tuple[EventPayload, ...]:
     if event_type == "session.execution.succeeded":
         return (event_conversation.TurnFinished(None, outcomes.Outcome.SUCCEEDED),)
     if event_type == "session.execution.failed":
-        return (event_conversation.TurnFinished(None, outcomes.Outcome.FAILED),)
+        return (*turn_failure.payloads(native_record), event_conversation.TurnFinished(None, outcomes.Outcome.FAILED))
     if event_type == "session.execution.interrupted":
         return (event_conversation.TurnAborted("OpenCode2 execution interrupted"),)
     if event_type == "session.renamed" and native_record.event.details.title:

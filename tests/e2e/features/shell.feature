@@ -25,6 +25,27 @@ Feature: shell work reaches the session feed
       | claude_code | haiku                           | low    | subagent |
       | opencode2   | opencode-go/deepseek-v4.1-flash | low    | subagent |
 
+  Scenario Outline: a command after an advisor call becomes a shell block
+    # Harness limit: claude_code only. Only Claude Code has the advisor tool, and haiku cannot use it.
+    # The advisor call and the command are in one model reply, so a refused advisor record loses the command too.
+    Given session configuration "primary" uses <harness> with model <model> and low effort
+    When I launch session "primary" and assign work "advised command" to the lead with prompt
+      """
+      Call the advisor tool once before you do anything else. Then use the
+      shell execution tool exactly once. Run the exact command `echo advised`.
+      Wait for the tool result. Then reply with exactly this text and no
+      other text: ADVISED_DONE
+      """
+    Then work "advised command" completes
+    When I name the only shell command in work "advised command" containing 'echo advised' "advised command"
+    Then command "advised command" has state succeeded
+    And work "advised command" has final answer 'ADVISED_DONE'
+    And the lead of session "primary" has the token usage of its Claude Code transcript
+
+    Examples:
+      | harness     | model  |
+      | claude_code | sonnet |
+
   Scenario Outline: input continues the same interactive command
     # Harness limit: codex only. Only Codex exposes native input for a yielded command.
     Given session configuration "primary" uses <harness> with model <model> and low effort

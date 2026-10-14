@@ -27,6 +27,7 @@ from tests import (
 )
 
 if typing.TYPE_CHECKING:
+    from repository.contract.session_data_protocols import SessionDataAggregateRead
     from repository.contract.sessions import SessionRepository
 
 
@@ -101,7 +102,7 @@ def test_terminal_rename_failure_makes_control() -> None:
 def test_each_canon_title_change_uses_same() -> None:
     """Verify each canonical title change uses the same session renamer."""
     adapter = automatic_naming_models_two.RecordingTitleAdapter()
-    renamer = SessionRenamer(typing.cast("terminal_adapter.TerminalAdapter", adapter))
+    renamer = SessionRenamer(typing.cast("terminal_adapter.TerminalAdapter", adapter), _empty_read_model())
     title_event = replace(
         automatic_naming_prompt_helper.prompt_event(),
         payload=event_session.SessionTitleChanged(
@@ -135,6 +136,7 @@ def test_session_renamer_resolves_and_renames() -> None:
             terminal.plugin(),
             typing.cast("SessionRepository", automatic_naming_models_one.Sessions(live_session)),
         ),
+        _empty_read_model(),
     )
 
     renamer.react(
@@ -148,3 +150,7 @@ def test_session_renamer_resolves_and_renames() -> None:
     )
 
     assert terminal.renamed_tabs == [("window-one", "Live terminal title")]
+
+
+def _empty_read_model() -> "SessionDataAggregateRead":
+    return typing.cast("SessionDataAggregateRead", automatic_naming_models_two.ControlReadModel())

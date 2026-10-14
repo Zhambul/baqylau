@@ -31,7 +31,7 @@
     "model": {"name":"model-1","display_name":"Model One"},
     "effort": "high",
     "status": "awaiting_background",
-    "usage": {"tokens":{"input_tokens":11,"output_tokens":12,"cache_read_tokens":13,"cache_write_tokens":14,"one_hour_cache_write_tokens":15},"cost_in_usd":"0.12345678901234567890123456789"},
+    "usage": {"tokens":{"input_tokens":11,"output_tokens":12,"cache_read_tokens":13,"cache_write_tokens":14,"one_hour_cache_write_tokens":15},"cost_in_usd":"0.12345678901234567890123456789","cumulative_base_internal":{"input_tokens":6,"output_tokens":7,"cache_read_tokens":8,"cache_write_tokens":9,"one_hour_cache_write_tokens":10}},
     "context": {"used_tokens":1200,"window_tokens":32000,"compacting":true},
     "background": {"running_shell_ids":["shell/1"],"monitor_count":2,"background_job_count":3},
     "statistics": {

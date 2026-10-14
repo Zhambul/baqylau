@@ -2,7 +2,6 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
   import { applyRewind } from '../../api/controls';
-  import type { ActorId } from '../../app/domain-ids';
   import type { ViewMode } from '../../application/session-model';
   import type { SessionScope } from '@baqylau/extension-api';
 
@@ -10,11 +9,7 @@
   import { feedReplacement } from '../../extensions/views/feed-replacement';
   import { webViewCatalog } from '../../extensions/views/web-view-catalog.svelte';
   import FeedItem from '../../entries/FeedItem.svelte';
-  import {
-    buildFeedItems,
-    planDensity,
-    type DensityUnit,
-  } from '../../entries/feed-model';
+  import { planDensity, type DensityUnit } from '../../entries/feed-model';
   import RunSummary from '../../entries/RunSummary.svelte';
   import type { Entry } from '../../entries/model';
   import { newRequestId } from '../../shared/browser/identity';
@@ -34,19 +29,12 @@
 
   const catalog = webViewCatalog();
 
-  const actorNames = $derived.by(() => {
-    const names = new SvelteMap<ActorId, string>();
-    for (const actor of view.actors) names.set(actor.actorId, actor.name);
-    return names;
-  });
   const entryByKey = $derived.by(() => {
     const entries = new SvelteMap<string, Entry>();
     for (const entry of view.entries) entries.set(entry.entryId, entry);
     return entries;
   });
-  const items = $derived(
-    buildFeedItems(view.entries, actorNames, view.shellFolds),
-  );
+  const items = $derived(view.feedItems);
   const mode = $derived(view.application?.preferences.viewMode ?? 'default');
   const busy = $derived(BUSY.has(view.scopedActor?.status ?? ''));
   const openRuns = new SvelteSet<string>();

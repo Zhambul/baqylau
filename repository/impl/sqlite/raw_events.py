@@ -3,17 +3,17 @@
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import astuple
 from typing import TYPE_CHECKING
 
 from core.work_queue import WorkKind
 from repository.contract.facts import RawEventRepository
-from repository.errors import EventIdentityConflictError
+from repository.errors import EventIdentityConflictError, StoreBusyError
 from repository.impl.sqlite import connection as sqlite_connection, rows
 from repository.mapper import facts as mapper
 
 if TYPE_CHECKING:
-    import sqlite3
     from collections.abc import Mapping, Sequence
 
     from domain.ids import RawEventId
@@ -27,6 +27,8 @@ _INSERT_COLUMNS = (
     "observed_at, encoding, payload, payload_codec, terminal_window_id, "
     "harness_process_id, account_id, account_display_name"
 )
+# The SQLite results of a write that waited for another writer for too long.
+_BUSY_RESULT_CODES = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 
 
 def _record_one(connection: sqlite3.Connection, raw_event: RawEvent) -> None:
@@ -61,12 +63,23 @@ class SqliteRawEventRepository(RawEventRepository):
         self.sqlite_database = sqlite_database
 
     def record(self, raw_events: Sequence[RawEvent]) -> None:
-        """Record raw events."""
+        """Record raw events.
+
+        Raises:
+            StoreBusyError: If another writer held the store for longer than the wait limit.
+            OperationalError: If the store fails for another reason.
+
+        """
         if not raw_events:
             return
-        with self.sqlite_database.write(WorkKind.RAW, notify_readers=False) as connection:
-            for raw_event in raw_events:
-                _record_one(connection, raw_event)
+        try:
+            with self.sqlite_database.write(WorkKind.RAW, notify_readers=False) as connection:
+                for raw_event in raw_events:
+                    _record_one(connection, raw_event)
+        except sqlite3.OperationalError as error:
+            if error.sqlite_errorcode not in _BUSY_RESULT_CODES:
+                raise
+            raise StoreBusyError(str(error)) from error
 
     def find(self, raw_event_id: RawEventId) -> RawEvent | None:
         """Return find.

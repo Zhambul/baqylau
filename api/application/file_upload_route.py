@@ -6,7 +6,7 @@ from fastapi import APIRouter
 from api.application.file_input import claimed_session_id
 from api.application.file_upload_content import decoded_upload
 from api.application.file_upload_names import safe_attachment_name
-from api.application.file_upload_storage import stored_upload, upload_path, write_upload
+from api.application.file_upload_storage import record_upload, stored_upload, upload_path, write_upload
 from api.application.models.files.upload_request import UploadRequest
 from api.application.models.files.upload_response import UploadResponse
 from api.dependencies import Policy
@@ -36,7 +36,7 @@ def upload(upload_request: UploadRequest, uploads: Uploads, policy: Policy, audi
     file_bytes = decoded_upload(upload_request.encoded_content, safe_name, audit)
     path = upload_path(session_id, safe_name)
     write_upload(path, file_bytes, session_id, safe_name, audit)
-    uploads.record(stored_upload(path, session_id, safe_name, upload_request.mime, len(file_bytes)))
+    record_upload(uploads, stored_upload(path, session_id, safe_name, upload_request.mime, len(file_bytes)))
     return UploadResponse(
         path=path,
         name=safe_name,

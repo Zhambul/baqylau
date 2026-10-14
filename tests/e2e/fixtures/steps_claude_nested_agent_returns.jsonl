@@ -1,0 +1,10 @@
+{"meta": "asearch", "document": {"agentType": "Explore", "toolUseId": "call-search", "parentAgentId": "areview"}}
+{"file": "asearch", "record": {"type": "user", "uuid": "s0", "isSidechain": true, "agentId": "asearch", "message": {"role": "user", "content": "Find the files."}}}
+{"file": "asearch", "record": {"type": "assistant", "uuid": "s1", "message": {"id": "ms1", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "Found two files."}], "stop_reason": "end_turn"}, "isSidechain": true, "agentId": "asearch"}}
+{"tick": true}
+{"hook": {"hook_event_name": "SubagentStop", "agent_type": "Explore", "agent_id": "asearch"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_use_id": "call-search", "tool_input": {"description": "Find files", "subagent_type": "Explore", "prompt": "Find the files."}, "tool_response": {"status": "completed", "agentId": "asearch", "agentType": "Explore", "content": [{"type": "text", "text": "Found two files."}]}, "agent_id": "areview"}}
+{"file": "areview", "record": {"type": "user", "uuid": "r2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call-search", "content": "Found two files."}]}, "toolUseResult": {"status": "completed", "agentId": "asearch", "agentType": "Explore", "content": [{"type": "text", "text": "Found two files."}]}, "isSidechain": true, "agentId": "areview"}}
+{"file": "areview", "record": {"type": "assistant", "uuid": "r3", "message": {"id": "mr2", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "call-work", "name": "Bash", "input": {"command": "sleep 60"}}], "stop_reason": "tool_use"}, "isSidechain": true, "agentId": "areview"}}
+{"tick": true}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_use_id": "call-work", "tool_input": {"command": "sleep 60"}, "agent_id": "areview"}}

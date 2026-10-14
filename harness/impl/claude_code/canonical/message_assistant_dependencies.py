@@ -6,6 +6,7 @@ from domain import (
     event_conversation as event_conversation,
     event_telemetry as event_telemetry,
     outcomes as outcomes,
+    references as references,
     usage as usage,
     work_state as work_state,
 )

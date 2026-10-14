@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 
-from harness.impl.codex.controls import composer_state
+from harness.impl.codex.controls.screen_lines import last_prompt_marker
 
 ESCAPE_HINT = "esc again to edit previous message"
 TRANSCRIPT_HEADER = "/ T R A N S C R I P T /"
@@ -89,7 +89,7 @@ def restored_draft(screen: str | None, target: str) -> bool:
     if transcript_open(text):
         return False
     lines = text.splitlines()
-    marker = composer_state.last_prompt_marker(lines)
+    marker = last_prompt_marker(lines)
     if marker is None:
         return False
     composer_text = _normalized("\n".join(lines[marker:]))

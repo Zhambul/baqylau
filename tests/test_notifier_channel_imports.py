@@ -22,11 +22,12 @@ sender = Mock(return_value=None)
 telegram.send_alert = sender
 config.NOTIFY_TELEGRAM = True
 dependencies = Mock()
-dependencies.presence.web_viewing.return_value = False
+dependencies.presence.viewed_at = {}
+dependencies.terminal_adapter.session_tab_focused.return_value = False
 service = notifier.Notifier(dependencies)
 pending = notifier.PendingNotification(
     SessionId('test-session'), ActorStatus.AWAITING_RESPONSE,
-    'done', 'test', 'finished', 0, pushed=True,
+    'done', 'test', 'finished', 0, pushed_at=0,
 )
 service.pending[pending.session_id] = pending
 service.escalate(pending)

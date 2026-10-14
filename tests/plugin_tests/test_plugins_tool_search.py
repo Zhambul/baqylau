@@ -14,6 +14,7 @@ from tests.harness_names import CLAUDE_CODE_HARNESS
 from tests.plugin_tests import vocabulary as fixture
 from tests.plugin_tests.support_events import payloads, raw_event
 from tests.plugin_tests.support_values import JsonValue, text_of
+from tests.plugin_tests.translation_stage_fixture import claude_prompt
 
 if TYPE_CHECKING:
     from harness.models.raw_events import (
@@ -59,6 +60,7 @@ def test_claude_search_is_one_fact_holding_both() -> None:
         (here a `tool_reference`, which is how ToolSearch answers).
     """
     translator = ClaudeCanonicalTranslator()
+    translator.translate(claude_prompt("Find the web search tool"))
     call = translator.translate(
         raw_event(
             {

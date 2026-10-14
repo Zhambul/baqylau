@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from domain.extension_jobs import JobState
+from extensions.job_settlement import REJECTED_CODE
 from extensions.models.observations import ExtensionObservation
 from extensions.observer_execution import CHAIN_LIMIT_CODE, OBSERVER_CHAIN_LIMIT
-from extensions.observer_settlement import REJECTED_CODE
 from tests import observer_pass_fixture, observer_storage_doubles as storage_doubles
 from tests.extension_api import observer_samples
 

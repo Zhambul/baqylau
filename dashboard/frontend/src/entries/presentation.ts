@@ -224,6 +224,16 @@ function message(
       body: contentBody(body.content),
       questions: [],
     };
+  // A teammate message names no recipient. Its actor is the sender.
+  if (body.role === 'peer')
+    return {
+      ...metadata(entry, 'messages', 'message', 'actor_message'),
+      kind: 'message',
+      className: 'message peer',
+      label: name,
+      body: contentBody(body.content),
+      questions: [],
+    };
   if (body.role === 'user' && body.phase === 'synthetic')
     return {
       ...metadata(entry, 'messages', 'message', 'system'),

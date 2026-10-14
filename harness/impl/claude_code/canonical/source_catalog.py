@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 from domain import ids as domain_ids
 from harness import contract as harness_contract
 from harness.impl.claude_code import model
-from harness.impl.claude_code.canonical import task_sources, transcript, transcript_paths, transcript_sources
+from harness.impl.claude_code.canonical import (
+    fork_history,
+    task_sources,
+    transcript,
+    transcript_paths,
+    transcript_sources,
+)
 from harness.impl.claude_code.canonical.idle_event_source import ClaudeTeammateIdleRawEventSource
 from harness.impl.claude_code.canonical.transcript_event_source import ClaudeTranscriptRawEventSource
 from harness.models import raw_events as raw_event_models
@@ -19,6 +25,7 @@ if TYPE_CHECKING:
     from harness.models import session as session_models
 
 TRANSCRIPT_SUFFIX = ".jsonl"
+META_SUFFIX = ".meta.json"
 
 
 @dataclass(frozen=True)
@@ -124,13 +131,14 @@ def _child_source(
     child_path: Path,
 ) -> harness_contract.HarnessRawEventSource | None:
     actor_id = transcript_sources.child_actor_id(child_path)
-    if actor_id is None:
+    # Only the meta file tells that a child is a fork, and a fork starts with
+    # a copy of its parent's history. Claude Code writes the meta file first.
+    # A new file in the folder builds the sources again, so the child is read
+    # when its meta file is there.
+    if actor_id is None or not child_path.with_suffix(META_SUFFIX).exists():
         return None
-    role = (
-        "teammate"
-        if model.agent_meta(session.source_reference, actor_id).task_kind == "in_process_teammate"
-        else "child"
-    )
+    meta = model.agent_meta(session.source_reference, actor_id)
+    role = "teammate" if meta.task_kind == "in_process_teammate" else "child"
     context = raw_event_models.RawEventSourceContext(
         session_id=session.session_id,
         lead_actor_id=session.lead_actor_id,
@@ -138,4 +146,4 @@ def _child_source(
         parent_actor_id=session.lead_actor_id,
         source_reference=str(child_path),
     )
-    return ClaudeTranscriptRawEventSource(context, role)
+    return ClaudeTranscriptRawEventSource(context, role, fork_history.spawn_call_id(meta))

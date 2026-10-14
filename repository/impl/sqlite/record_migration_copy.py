@@ -45,12 +45,6 @@ _REPLACE_SQL = (
     "UPDATE extension_candidate_records SET schema_ref=?, document=?, summary=? WHERE generation=? AND owner=? "
     "AND collection=? AND scope=? AND record_key=? AND state='stored' AND revision=?"
 )
-_DISCARD_SQL = (
-    "DELETE FROM extension_candidate_records WHERE generation=?",
-    "DELETE FROM extension_candidate_entries WHERE generation=?",
-    "DELETE FROM extension_projection_cursors WHERE generation=?",
-    "DELETE FROM extension_consumer_floors WHERE generation=?",
-)
 
 
 def copy_live(connection_handle: sqlite3.Connection, owner: str, generation: str) -> None:
@@ -114,8 +108,7 @@ def discard(connection_handle: sqlite3.Connection, generation: str) -> None:
         (GenerationState.FAILED, time.time(), generation, GenerationState.MIGRATING),
     ).rowcount
     if changed:
-        for statement in _DISCARD_SQL:
-            connection_handle.execute(statement, (generation,))
+        generation_mirrors.delete_rows(connection_handle, generation)
 
 
 def promote(connection_handle: sqlite3.Connection, record_generation: RecordGeneration) -> None:

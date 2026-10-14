@@ -8,9 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from domain.ids import AttentionId, MessageId, SessionId, TurnId
 from harness.impl.opencode2.shell_records import NativeShell
 from harness.impl.opencode2.tokens import NativeTokens
-from harness.impl.opencode2.tool_records import NativeContent, NativeInput, NativeMetadata, NativeTool, NativeToolError
+from harness.impl.opencode2.tool_records import NativeContent, NativeMetadata, NativeTool, NativeToolError
 
 NATIVE_FIELDS = ConfigDict(extra="ignore")
+# A model step ends normally, or an interrupt ends it. Both records have the
+# usage of the step, and its text already ended.
+STEP_END_TYPES = ("session.step.ended", "session.step.failed")
+# The native plugin writes this record when a terminal stops to show a session.
+TERMINAL_DETACHED = "baqylau.terminal.detached"
 
 
 class NativeModel(BaseModel):
@@ -67,7 +72,6 @@ class NativeData(BaseModel):
     resources: tuple[str, ...] = ()
     save: tuple[str, ...] = ()
     reply: str | None = None
-    input: NativeInput | None = None
     content: tuple[NativeContent, ...] = ()
     metadata: NativeMetadata | None = None
     error: NativeToolError | None = None
@@ -100,3 +104,6 @@ class NativeRecord(BaseModel):
     root_id: SessionId | None = None
     shell: NativeShell | None = None
     context: NativeContext | None = None
+    # One time that a terminal shows the root session. A hook names it, so that
+    # a terminal that shows the session again starts a new run.
+    terminal_run: str | None = None

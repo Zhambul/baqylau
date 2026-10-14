@@ -65,14 +65,15 @@ def assert_queued_attachment_turns(
     stopped: TranslationResult,
     answer: TranslationResult,
 ) -> None:
-    """Verify the queued attachment turn sequence."""
-    queued_turn = turn_id_of(queued, event_conversation.TurnStarted)
+    """Verify that a queued attachment joins the running turn.
+
+    Claude Code 2.1.293 delivers a queued prompt as an attachment inside the
+    running turn ("absorbed_mid_turn"), and that turn goes on.
+    """
     first_turn = payloads(first, event_conversation.TurnStarted)[0].turn_id
-    assert_queued_turn_start(first_turn, queued_turn, queued)
-    assert payloads(stopped, event_conversation.TurnFinished)[0].turn_id == queued_turn
-    assert (
-        payloads(answer, event_conversation.MessageCreated)[0].turn_id == queued_turn
-    )
-    assert (
-        payloads(answer, event_conversation.TurnFinished)[0].turn_id == queued_turn
-    )
+    turn_changes = payloads(queued, event_conversation.TurnStarted) + payloads(queued, event_conversation.TurnAborted)
+    assert turn_changes == []
+    assert turn_id_of(queued, event_conversation.MessageCreated) == first_turn
+    assert payloads(stopped, event_conversation.TurnFinished)[0].turn_id == first_turn
+    assert payloads(answer, event_conversation.MessageCreated)[0].turn_id == first_turn
+    assert payloads(answer, event_conversation.TurnFinished)[0].turn_id == first_turn

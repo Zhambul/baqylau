@@ -6,6 +6,7 @@ import os
 import select
 import selectors
 import socket
+import stat
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -88,26 +89,40 @@ class KernelEvents:
                 self._changed()
 
     def _watch_file(self, path: Path) -> bool:
-        added = False
-        if sys.platform == "darwin":
-            inode = path.stat().st_ino
-            previous = self._files.get(path)
-            if previous is not None and previous[1] == inode:
-                return False
-            if previous is not None:
-                os.close(self._files.pop(path)[0])
-            descriptor = os.open(path, os.O_RDONLY)
-            event = select.kevent(
-                descriptor,
-                filter=select.KQ_FILTER_VNODE,
-                flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR,
-                fflags=select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND | select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME,
-            )
-            try:
-                self._queue.control([event], 0)
-            except OSError:
-                os.close(descriptor)
-                raise
-            self._files[path] = (descriptor, os.fstat(descriptor).st_ino)
-            added = True
-        return added
+        if sys.platform != "darwin":
+            return False
+        inode = _watchable_inode(path)
+        previous = self._files.get(path)
+        if inode is None or (previous is not None and previous[1] == inode):
+            return False
+        if previous is not None:
+            os.close(self._files.pop(path)[0])
+        descriptor = os.open(path, os.O_RDONLY)
+        event = select.kevent(
+            descriptor,
+            filter=select.KQ_FILTER_VNODE,
+            flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR,
+            fflags=select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND | select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME,
+        )
+        try:
+            self._queue.control([event], 0)
+        except OSError:
+            os.close(descriptor)
+            raise
+        self._files[path] = (descriptor, os.fstat(descriptor).st_ino)
+        return True
+
+
+def _watchable_inode(path: Path) -> int | None:
+    """Return the inode of a regular file or a directory, or None for another file type.
+
+    An open of a named pipe waits for a writer, and an agent can send a
+    command output to one.
+
+    Returns:
+        The inode, or None.
+
+    """
+    status = path.stat()
+    watchable = stat.S_ISREG(status.st_mode) or stat.S_ISDIR(status.st_mode)
+    return status.st_ino if watchable else None

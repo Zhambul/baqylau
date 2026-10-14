@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Provide kitty tab operations."""
 
+from pathlib import Path
+
 from terminal.contract import TerminalTabs
 from terminal.impl.kitty import match, remote as kitty_remote_api
 from terminal.models.tab_results import (
@@ -51,6 +53,11 @@ class KittyTabs(TerminalTabs):
             The launch result with its reported window identifier, or a failure reason.
 
         """
+        if not Path(tab_open_request.working_directory).is_dir():
+            # kitty does not refuse a bad --cwd: the program starts in the
+            # working directory of kitty.
+            reason = f"the working directory does not exist: {tab_open_request.working_directory}"
+            return TabOpenResponse(succeeded=False, window_id=None, reason=reason)
         arguments = ["launch", "--type=tab", "--cwd", tab_open_request.working_directory]
         if self.kitty_remote.app_focused():
             # Only while kitty is frontmost. On a background kitty the flag's
@@ -81,10 +88,12 @@ class KittyTabs(TerminalTabs):
             The title update result with a reason on failure.
 
         """
+        # "--" ends the options, so a title that starts with "-" is not read as an option.
         succeeded = not self.kitty_remote.run(
             "set-tab-title",
             MATCH_OPTION,
             match.tab_of(tab_rename_request.window_id),
+            "--",
             tab_rename_request.title,
         )
         return TabRenameResponse(succeeded, None if succeeded else "terminal title failed")

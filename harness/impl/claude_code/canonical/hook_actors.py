@@ -30,9 +30,11 @@ def actor_hook_events(
 
     """
     hook_name = hook.hook_event_name or ""
+    # One hook delivery is one run of a subagent. A teammate or a resumed
+    # agent runs again with the same hook bytes, so each run needs its own name.
     native_identity = str(hook.hook_event_id or hook.uuid or raw_event.source_position)
     if hook_name == "SubagentStart":
-        return _subagent_start_events(raw_event, hook)
+        return _subagent_start_events(raw_event, hook, native_identity)
     if hook_name == "SubagentStop":
         return [
             event(
@@ -40,7 +42,7 @@ def actor_hook_events(
                 CanonicalEventDraft(
                     "actor",
                     str(raw_event.actor_id),
-                    "finished",
+                    f"finished:{native_identity}",
                     event_actor.ActorFinished(None),
                 ),
             ),
@@ -78,6 +80,7 @@ def _compaction_hook_events(
 def _subagent_start_events(
     raw_event: RawEvent,
     hook: records.HookPayload,
+    native_identity: str,
 ) -> list[CanonicalEvent[EventPayload]]:
     actor_id = raw_event.actor_id
     role = ActorRole.TEAMMATE if raw_event.source_type == "teammate_hook" else ActorRole.CHILD
@@ -87,7 +90,7 @@ def _subagent_start_events(
             CanonicalEventDraft(
                 "actor",
                 str(actor_id),
-                "started",
+                f"started:{native_identity}",
                 event_actor.ActorStarted(str(actor_id), role),
             ),
         ),

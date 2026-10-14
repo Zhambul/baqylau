@@ -81,10 +81,13 @@ def task_complete(payload: record_task_payloads.TaskCompletePayload) -> record_t
         The task completion record.
 
     """
+    error = payload.error
+    error_text = None if error is None else error.message or error.codex_error_info or ""
     return record_task_records.TaskCompleteRecord(
         at=payload.completed_at,
         turn=payload.turn_id or "",
         last=(payload.last_agent_message or "").strip(),
+        error=error_text,
     )
 
 

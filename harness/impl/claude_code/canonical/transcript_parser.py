@@ -80,7 +80,7 @@ def _verified_record(parsed_record: TranscriptRecord | None) -> TranscriptRecord
 def _parse_other_line(line: str, record_type: str | None) -> TranscriptRecord | None:
     if record_type == TranscriptKind.ASSISTANT.value:
         assistant = records.AssistantRecord.model_validate_json(line)
-        return AssistantTranscriptRecord(assistant.message)
+        return AssistantTranscriptRecord(assistant.message, api_error=bool(assistant.is_api_error_message))
     if record_type == "attachment":
         return _parse_attachment_record(line)
     if record_type == "queue-operation":

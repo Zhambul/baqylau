@@ -87,14 +87,14 @@ def type_command(
     )
     if not ready:
         return False, False
-    clip = clipboard_image.clear_image()
-    if not _paste_and_submit(command_screen_driver, win, text):
-        return False, clip
-    marker = _submission_marker(text)
-    time.sleep(SUBMIT_SETTLE_S)
-    if ensure_submit and not _send_submit_retries(command_screen_driver, win):
-        return False, clip
-    return _verified_submission(command_screen_driver, win, marker), clip
+    with clipboard_image.image_set_aside() as clip:
+        if not _paste_and_submit(command_screen_driver, win, text):
+            return False, clip
+        marker = _submission_marker(text)
+        time.sleep(SUBMIT_SETTLE_S)
+        if ensure_submit and not _send_submit_retries(command_screen_driver, win):
+            return False, clip
+        return _verified_submission(command_screen_driver, win, marker), clip
 
 
 def _paste_and_submit(command_screen_driver: CommandScreenDriver, window_id: WindowId, text: str) -> bool:

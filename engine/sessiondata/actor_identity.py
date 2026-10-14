@@ -13,7 +13,7 @@ from domain import (
     lifecycle,
     messaging,
 )
-from engine.sessiondata import contract, naming
+from engine.sessiondata import actor_end, contract, naming
 
 if TYPE_CHECKING:
     from domain import event_base
@@ -83,6 +83,25 @@ class ActorWriter(contract.SessionDataWriter):
         return aggregate_state.with_actor(replace(actor, model=named_model))
 
 
+def ends_actor(payload: event_base.EventPayload, role: messaging.ActorRole) -> bool:
+    """Return whether a fact ends its actor.
+
+    A child or teammate also ends with its assignment. The lead ends only with
+    its own finish, because its assignments are the work it gives out. An
+    assignment finish that the actor which gave the work reports ends no
+    actor: a child that calls an agent of its own works on.
+
+    Returns:
+        Whether the fact ends its actor.
+
+    """
+    return isinstance(payload, event_actor.ActorFinished) or (
+        isinstance(payload, event_actor.ActorAssignmentFinished)
+        and not payload.by_assigner
+        and role != messaging.ActorRole.LEAD
+    )
+
+
 def _actor_identity_change(
     actor: actor_state.ActorFacts,
     event: event_base.CanonicalEvent[event_base.EventPayload],
@@ -92,9 +111,7 @@ def _actor_identity_change(
         return replace(actor, name=payload.name)
     if isinstance(payload, event_actor.ActorDescriptionChanged):
         return replace(actor, description=payload.description)
-    if isinstance(payload, event_actor.ActorFinished) or (
-        isinstance(payload, event_actor.ActorAssignmentFinished) and actor.role != messaging.ActorRole.LEAD
-    ):
+    if ends_actor(payload, actor.role):
         return replace(actor, state=lifecycle.LifecycleState.FINISHED, finished_at=event.happened_at)
     if isinstance(payload, event_actor.ActorAssignmentStarted):
         return replace(actor, state=lifecycle.LifecycleState.RUNNING, finished_at=None)
@@ -103,14 +120,10 @@ def _actor_identity_change(
 
 def _finish_all_actors(
     aggregate_state: contract.AggregateState,
-    finished_at: float | None,
+    finished_at: float,
 ) -> contract.AggregateState:
     finished_actors = {
-        actor_id: replace(
-            actor,
-            state=lifecycle.LifecycleState.FINISHED,
-            finished_at=finished_at,
-        )
+        actor_id: actor_end.ended_with_session(actor, finished_at)
         for actor_id, actor in aggregate_state.actors.items()
     }
     return aggregate_state.with_actors(finished_actors)

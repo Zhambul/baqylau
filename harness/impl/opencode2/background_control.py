@@ -6,6 +6,7 @@ from functools import partial
 from harness.contract import ControlHandler
 from harness.impl.opencode2 import native_api, native_records
 from harness.impl.opencode2.records import NativeRecord
+from harness.impl.opencode2.tool_records import SHELL_TOOL
 from harness.models import controls
 
 CONFIRM_SECONDS = 5
@@ -81,7 +82,7 @@ def _foreground(native_record: NativeRecord) -> bool:
         return False
     return (
         native_record.event.type == "session.tool.called"
-        and tool.name == "shell" and not tool.input.background
+        and tool.name == SHELL_TOOL and not tool.input.background
     )
 
 

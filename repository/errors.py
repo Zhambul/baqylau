@@ -19,3 +19,10 @@ class EventIdentityConflictError(RepositoryError):
     their last record on resume). This is the other case: corruption, not
     convergence.
     """
+
+
+class StoreBusyError(RepositoryError):
+    """Another writer held the store for longer than the wait limit.
+
+    The write did not occur. A later try of the same write can succeed.
+    """

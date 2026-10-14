@@ -31,10 +31,10 @@ class _NotifierOperations(typing.Protocol):
     def deliver_due(self, current_states: dict[SessionId, ActorStatus | None], now: float) -> None:
         """Deliver every notification that is due."""
 
-    def resolve(
+    def retract_stale(
         self, session_id: SessionId, current_actor_status: ActorStatus | None, now: float, badge: int = 0,
     ) -> None:
-        """Resolve notifications that no longer apply."""
+        """Retract delivered notifications that no longer apply."""
 
     def schedule(
         self, alertable: notifier_models.Alertable, actor_status: ActorStatus, kind: str, now: float,
@@ -44,7 +44,7 @@ class _NotifierOperations(typing.Protocol):
     def escalate(self, notification: notifier_models.PendingNotification) -> None:
         """Escalate one pushed notification."""
 
-    def suppress(self, notification: notifier_models.PendingNotification) -> None:
+    def suppress(self, notification: notifier_models.PendingNotification, reason: str) -> None:
         """Suppress one notification."""
 
     def route_notification(
@@ -173,7 +173,8 @@ class _NotifierScan(_NotifierState):
         notifier = self._operations()
         if (self.previous_states or {}).get(session_id) == actor_status:
             return
-        notifier.resolve(session_id, actor_status, now, badge)
+        self.pending.pop(session_id, None)
+        notifier.retract_stale(session_id, actor_status, now, badge)
         if actor_status is None:
             return
         notification_kind = notifier_models.NOTIFICATION_KINDS.get(actor_status)
@@ -192,7 +193,9 @@ class _NotifierScan(_NotifierState):
             if any(
                 delivered_notification.state != current_states.get(session_id) for delivered_notification in delivered
             ):
-                notifier.resolve(
+                # A retraction can wait for a retry, and the session can have a
+                # new alert pending in that time.
+                notifier.retract_stale(
                     session_id,
                     current_states.get(session_id),
                     now,
@@ -206,13 +209,10 @@ class _NotifierScheduling(_NotifierScan):
     def schedule(
         self, alertable: notifier_models.Alertable, actor_status: ActorStatus, kind: str, now: float,
     ) -> None:
-        """Publish a notification and set its delivery deadline."""
+        """Set the delivery deadline of a notification."""
         session_id = alertable.session_id
-        if not self._notification_settings.alerting_enabled() or session_id in self._muted:
+        if self._alerts_stopped(session_id):
             return
-        project = alertable.project
-        title = alertable.title
-        self._notification_state.publish_notification(session_id, kind, project, title)
         delay = config.NOTIFICATION_DELAY_SECONDS
         if kind == "done":
             delay = max(delay, config.NOTIFICATION_SETTLE_SECONDS)
@@ -220,8 +220,8 @@ class _NotifierScheduling(_NotifierScan):
             session_id,
             actor_status,
             kind,
-            project,
-            title,
+            alertable.project,
+            alertable.title,
             now + delay,
         )
 
@@ -262,30 +262,62 @@ class _NotifierScheduling(_NotifierScan):
         now: float,
     ) -> None:
         notifier = self._operations()
-        if notification.pushed:
+        if self._alerts_stopped(notification.session_id):
+            # The user muted the session or turned alerts off after the alert
+            # was scheduled.
+            self.pending.pop(notification.session_id, None)
+        elif notification.pushed_at is None:
+            self._announce(notification, current_states, now)
+        else:
             notifier.escalate(notification)
-        elif self._presence.web_viewing(notification.session_id) or self._presence.device_active():
-            notifier.suppress(notification)
+
+    def _announce(
+        self,
+        notification: notifier_models.PendingNotification,
+        current_states: dict[SessionId, ActorStatus | None],
+        now: float,
+    ) -> None:
+        # The page shows the notice only when it is in front of the user when
+        # the notice comes. So the notice comes at the due time, after the
+        # settle wait, and the external alert reads the presence at that time.
+        notifier = self._operations()
+        self._notification_state.publish_notification(
+            notification.session_id, notification.kind, notification.project, notification.title,
+        )
+        if self._presence.web_viewing(notification.session_id) or self._presence.device_active():
+            notifier.suppress(notification, "browser-present")
+        elif self._terminal.session_tab_focused(notification.session_id):
+            notifier.suppress(notification, "tab-focused")
         else:
             notifier.route_notification(notification, current_states, now)
+
+    def _alerts_stopped(self, session_id: SessionId) -> bool:
+        return not self._notification_settings.alerting_enabled() or session_id in self._muted
 
 
 class _NotifierDelivery(_NotifierScheduling):
     """Route notifications to the available delivery channel."""
 
     def escalate(self, notification: notifier_models.PendingNotification) -> None:
-        """Send a second alert through Telegram if the session is not viewed."""
+        """Send a second alert through Telegram if the user did not look at the session."""
         # Stage 2: the routed browser push has had its chance. If the session
         # still needs attention, Telegram is the nudge on another channel.
         notifier = self._operations()
-        self.pending.pop(notification.session_id, None)
-        if not self._presence.web_viewing(notification.session_id) and config.NOTIFY_TELEGRAM:
+        session_id = notification.session_id
+        # A look in the wait counts, also when the user went away after it.
+        last_view = self._presence.viewed_at.get(session_id)
+        viewed = last_view is not None and last_view >= (notification.pushed_at or 0)
+        if viewed or self._terminal.session_tab_focused(session_id):
+            notifier.suppress(notification, "viewed")
+            return
+        self.pending.pop(session_id, None)
+        if config.NOTIFY_TELEGRAM:
             notifier.track(
                 notification,
                 telegram.send_alert(notification.payload(), "escalation"),
             )
 
-    def suppress(self, notification: notifier_models.PendingNotification) -> None:
+    def suppress(self, notification: notifier_models.PendingNotification, reason: str) -> None:
         """Remove a pending notification and record its suppression."""
         self.pending.pop(notification.session_id, None)
         self._audit.state_file(
@@ -295,7 +327,7 @@ class _NotifierDelivery(_NotifierScheduling):
             notification_audit.NotificationSuppressedAudit(
                 session_id=notification.session_id,
                 kind=notification.kind,
-                reason="browser-present",
+                reason=reason,
             ),
         )
 
@@ -371,7 +403,7 @@ class _NotifierDelivery(_NotifierScheduling):
             if config.NOTIFY_TELEGRAM:
                 notifier.track(notification, telegram.send_alert(payload, "always"))
         elif config.NOTIFY_TELEGRAM:
-            notification.pushed = True
+            notification.pushed_at = now
             notification.due_at = now + config.ESCALATION_DELAY_SECONDS
         else:
             self.pending.pop(notification.session_id, None)
@@ -417,15 +449,18 @@ class _NotifierRetraction(_NotifierDelivery):
         )
         self._enforce_sent_cap()
 
-    def resolve(
+    def retract_stale(
         self,
         session_id: SessionId,
         current_actor_status: ActorStatus | None,
         now: float,
         badge: int = 0,
     ) -> None:
-        """Cancel pending delivery and retract alerts for an old actor state."""
-        self.pending.pop(session_id, None)
+        """Retract alerts for an old actor state, and keep a pending delivery.
+
+        A retraction can wait for a retry, and the session can have a new
+        alert pending in that time.
+        """
         delivered = self.delivered.get(session_id) or []
         remaining = [
             notification

@@ -248,3 +248,168 @@ test("each location records only its own root sessions", async (context) => {
   await assert.rejects(readFile(join(directory, "ses_other.jsonl")), { code: "ENOENT" });
   await close();
 });
+
+async function capture(directory, location, events, get) {
+  const consumed = Promise.withResolvers();
+  const close = await plugin.setup({
+    location: { directory: location },
+    rpc: { register: async () => ({ dispose: async () => {} }) },
+    options: { logDirectory: directory, endpoint: "http://127.0.0.1:1/test" },
+    session: { hook: async () => ({ dispose: async () => {} }), get },
+    catalog: { model: { list: async () => ({ data: [] }) } },
+    event: {
+      async *subscribe() {
+        for (const event of events) yield event;
+        consumed.resolve();
+      },
+    },
+  });
+  await consumed.promise;
+  return close;
+}
+
+test("a moved session is written once, in its turn, at its new location", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "baqylau-native-moved-"));
+  context.after(() => rm(directory, { recursive: true }));
+  context.mock.method(globalThis, "fetch", async () => new Response(""));
+  const main = "/projects/moved";
+  const worktree = "/projects/moved/.claude/worktrees/one";
+  const session = { id: "ses_moved", location: { directory: main } };
+  const before = [
+    { id: "evt_moved_turn", type: "session.execution.started", data: { sessionID: "ses_moved" } },
+    { id: "evt_moved_move", type: "session.moved", data: { sessionID: "ses_moved", location: { directory: worktree } } },
+  ];
+  const after = [
+    { id: "evt_moved_input", type: "session.tool.input.started", data: { sessionID: "ses_moved", id: "call_edit", name: "edit" } },
+    { id: "evt_moved_edit", type: "session.tool.called", data: { sessionID: "ses_moved", id: "call_edit", input: { path: "a.py" } } },
+    { id: "evt_moved_end", type: "session.execution.succeeded", data: { sessionID: "ses_moved" } },
+  ];
+  // The server loads the instance of the new location after the move.
+  const closeMain = await capture(directory, main, [...before, ...after], async () => structuredClone(session));
+  session.location = { directory: worktree };
+  const closeWorktree = await capture(directory, worktree, after, async () => structuredClone(session));
+  const saved = (await readFile(join(directory, "ses_moved.jsonl"), "utf8"))
+    .trim().split("\n").map(JSON.parse);
+  assert.deepEqual(saved.map((record) => [record.event.id, record.session.location.directory, record.turn_id]), [
+    ["evt_moved_turn", main, "evt_moved_turn"],
+    ["evt_moved_move", worktree, "evt_moved_turn"],
+    ["evt_moved_input", worktree, "evt_moved_turn"],
+    ["evt_moved_edit", worktree, "evt_moved_turn"],
+    ["evt_moved_end", worktree, "evt_moved_turn"],
+  ]);
+  await closeMain();
+  await closeWorktree();
+});
+
+test("a child that a shell notice wakes after its assignment has no turn", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "baqylau-native-rewake-"));
+  context.after(() => rm(directory, { recursive: true }));
+  context.mock.method(globalThis, "fetch", async () => new Response(""));
+  const sessions = {
+    ses_rewake: { id: "ses_rewake", location: { directory: "/projects/rewake" } },
+    ses_rewakeChild: { id: "ses_rewakeChild", parentID: "ses_rewake", location: { directory: "/projects/rewake" } },
+  };
+  const child = (id, type) => ({ id, type, data: { sessionID: "ses_rewakeChild" } });
+  const root = (id, type) => ({ id, type, data: { sessionID: "ses_rewake" } });
+  const assign = (id, type) => ({ id, type, data: { sessionID: "ses_rewake", id: "call_assign", metadata: { sessionID: "ses_rewakeChild" } } });
+  const close = await capture(directory, "/projects/rewake", [
+    root("evt_rewake_first", "session.execution.started"),
+    { id: "evt_rewake_input", type: "session.tool.input.started", data: { sessionID: "ses_rewake", id: "call_assign", name: "subagent" } },
+    child("evt_rewake_child", "session.execution.started"),
+    assign("evt_rewake_assign", "session.tool.progress"),
+    child("evt_rewake_child_end", "session.execution.succeeded"),
+    assign("evt_rewake_assigned", "session.tool.success"),
+    root("evt_rewake_first_end", "session.execution.succeeded"),
+    // The notice of the child starts a new root turn. In that turn, the
+    // background shell of the child ends and wakes the child.
+    root("evt_rewake_second", "session.execution.started"),
+    child("evt_rewake_woken", "session.execution.started"),
+    child("evt_rewake_woken_end", "session.execution.succeeded"),
+    root("evt_rewake_second_end", "session.execution.succeeded"),
+  ], async ({ sessionID }) => structuredClone(sessions[sessionID]));
+  const saved = (await readFile(join(directory, "ses_rewake.jsonl"), "utf8"))
+    .trim().split("\n").map(JSON.parse);
+  const turns = Object.fromEntries(saved.map((record) => [record.event.id, record.turn_id]));
+  assert.equal(turns.evt_rewake_child_end, "evt_rewake_first");
+  assert.equal(turns.evt_rewake_woken, null);
+  assert.equal(turns.evt_rewake_woken_end, null);
+  assert.equal(turns.evt_rewake_second_end, "evt_rewake_second");
+  await close();
+});
+
+test("an interrupted step keeps its text and its context", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "baqylau-native-failed-step-"));
+  context.after(() => rm(directory, { recursive: true }));
+  context.mock.method(globalThis, "fetch", async () => new Response(""));
+  const session = { id: "ses_failedStep", location: { directory: "/projects/one" } };
+  const step = { sessionID: "ses_failedStep", assistantMessageID: "msg_step" };
+  const close = await capture(directory, "/projects/one", [
+    { id: "evt_turn", type: "session.execution.started", data: { sessionID: "ses_failedStep" } },
+    { id: "evt_step", type: "session.step.started", data: { ...step, model: { id: "small", providerID: "local" } } },
+    { id: "evt_text", type: "session.text.ended", data: { ...step, text: "Fixes are applied." } },
+    { id: "evt_failed", type: "session.step.failed", data: { ...step, error: { type: "aborted", message: "Step interrupted" } } },
+  ], async () => structuredClone(session));
+  const saved = (await readFile(join(directory, "ses_failedStep.jsonl"), "utf8"))
+    .trim().split("\n").map(JSON.parse);
+  const failed = saved.find((record) => record.event.id === "evt_failed");
+  assert.equal(failed.message, "Fixes are applied.");
+  assert.equal(failed.context.model.id, "small");
+  await close();
+});
+
+async function terminalPlugin(context) {
+  const directory = await mkdtemp(join(tmpdir(), "baqylau-native-runs-"));
+  context.after(() => rm(directory, { recursive: true }));
+  context.mock.method(globalThis, "fetch", async () => new Response(""));
+  const location = { directory: "/projects/one" };
+  let terminal;
+  const close = await plugin.setup({
+    location,
+    rpc: {
+      register: async (contract, handlers) => {
+        if (contract.id === "baqylau.terminal") terminal = handlers;
+        return { dispose: async () => {} };
+      },
+    },
+    options: { logDirectory: directory, endpoint: "http://127.0.0.1:1/test" },
+    session: { hook: async () => ({ dispose: async () => {} }), get: async ({ sessionID }) => ({ id: sessionID, location }) },
+    catalog: { model: { list: async () => ({ data: [] }) } },
+    event: { async *subscribe() {} },
+  });
+  return {
+    close,
+    show: (sessionID, windowID) => terminal.attach({ sessionID, windowID, processID: 732 }),
+    hooks: () => globalThis.fetch.mock.calls.map((call) => JSON.parse(call.arguments[1].body))
+      .map((record) => [record.root_id, record.event.type.replace("baqylau.terminal.", ""), record.terminal_run]),
+  };
+}
+
+test("a terminal that shows a session again starts a new run of it", async (context) => {
+  const terminal = await terminalPlugin(context);
+  await terminal.show("ses_one", "731");
+  await terminal.show("ses_one", "731");
+  await terminal.show("ses_two", "731");
+  await terminal.show("ses_one", "731");
+  const hooks = terminal.hooks();
+  const [first, again, left, other, otherLeft, back] = hooks;
+  assert.equal(hooks.length, 6);
+  assert.deepEqual(again, first);
+  assert.deepEqual(left, ["ses_one", "detached", first[2]]);
+  assert.deepEqual(otherLeft, ["ses_two", "detached", other[2]]);
+  assert.deepEqual(back.slice(0, 2), ["ses_one", "attached"]);
+  assert.notEqual(back[2], first[2]);
+  await terminal.close();
+});
+
+test("a session that one terminal leaves starts a new run in another terminal", async (context) => {
+  const terminal = await terminalPlugin(context);
+  await terminal.show("ses_one", "731");
+  await terminal.show("ses_one", "831");
+  await terminal.show("ses_two", "831");
+  await terminal.show("ses_one", "731");
+  const [first, , left, , back] = terminal.hooks();
+  assert.equal(left[1], "detached");
+  assert.deepEqual(back.slice(0, 2), ["ses_one", "attached"]);
+  assert.notEqual(back[2], first[2]);
+  await terminal.close();
+});

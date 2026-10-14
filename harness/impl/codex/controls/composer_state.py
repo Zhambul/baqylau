@@ -2,6 +2,7 @@
 """Parse the visible Codex prompt composer state."""
 
 from harness.impl.codex.controls import dialog_screen_state, plan_screen
+from harness.impl.codex.controls.screen_lines import last_prompt_marker
 
 EMPTY_PROMPT = "Ask Codex to do anything"
 
@@ -55,16 +56,3 @@ def composer_hidden(screen: str) -> bool:
 
     """
     return plan_screen.picker_open(screen) or dialog_screen_state.dialog_open(screen)
-
-
-def last_prompt_marker(lines: list[str]) -> int | None:
-    """Return the last visible prompt marker line index.
-
-    Returns:
-        The last visible prompt marker line index.
-
-    """
-    for index in range(len(lines) - 1, -1, -1):
-        if lines[index].lstrip().startswith(("\u203a", "\u276f")):
-            return index
-    return None

@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+
+import pytest
 
 from domain.ids import AccountId, HarnessName
 from harness.models import controls, launch
@@ -14,10 +15,6 @@ from tests.fake_terminal import FakeTerminal, window
 from tests.plugin_tests import vocabulary as fixture
 from tests.plugin_tests.native_launch_support import _native_launch_results
 from tests.plugin_tests.support_launch import _StartupTerminal, _test_launcher
-
-if TYPE_CHECKING:
-    import pytest
-
 
 CODEX_HARNESS = HarnessName("codex")
 CLAUDE_CODE_HARNESS = HarnessName("claude_code")
@@ -143,3 +140,28 @@ def test_launch_checks_native_draft_submission() -> None:
     assert EnvironmentVariable(
         "OPENCODE_CONFIG", "/work/opencode2-settings.json",
     ) in terminal.opened_tabs[0].environment
+
+
+@pytest.mark.parametrize("harness", [CLAUDE_CODE_HARNESS, CODEX_HARNESS])
+def test_dash_first_message_is_the_prompt(harness: HarnessName) -> None:
+    """Give a first message that starts with "-" to the CLI as its prompt.
+
+    A first message can be a Markdown list. Without "--" the CLI reads it as an
+    unknown option and stops, and the new tab closes.
+    """
+    terminal = FakeTerminal(
+        windows=[window(fixture.WINDOW_TWO_ID, tags={SESSION_WINDOW_TAG: fixture.SESSION_ONE_ID})],
+    )
+    first_message = "- fix the failing test\n- update the docs"
+    _test_launcher(harness, terminal).launch(
+        launch.LaunchRequest(
+            working_directory=fixture.WORK_PATH,
+            initial_text=first_message,
+            model=None,
+            effort=None,
+            account_id=None,
+            resume_session_id=None,
+        ),
+    )
+
+    assert terminal.opened_tabs[0].command[-2:] == ("--", first_message)

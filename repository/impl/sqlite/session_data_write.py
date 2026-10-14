@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain.entries import ENTRY_TYPES
-from repository.impl.sqlite import extension_records, goal_dismissals, session_data_progress
+from repository.impl.sqlite import extension_records, goal_dismissals, read_model_views, session_data_progress
 from repository.mapper.documents import encode_document
 
 if TYPE_CHECKING:
@@ -101,9 +101,14 @@ def insert_entry(
 
 
 def clear_read_model(connection: sqlite3.Connection) -> None:
-    """Clear derived session data and its progress mark."""
-    connection.execute("DELETE FROM session_entries")
+    """Clear the core session data and its progress mark, and reset each open view.
+
+    The replay writes core facts only. A projector's cursor says that its feed
+    rows exist, so its rows stay. The replayed rows get new row cursors, so
+    each open view must read again.
+    """
+    connection.execute("DELETE FROM session_entries WHERE entry_type!='extension'")
     connection.execute("DELETE FROM session_data_actors")
     connection.execute("DELETE FROM session_data")
     connection.execute("DELETE FROM reaction_progress")
-    connection.execute("DELETE FROM sqlite_sequence WHERE name='session_entries'")
+    read_model_views.bump(connection)

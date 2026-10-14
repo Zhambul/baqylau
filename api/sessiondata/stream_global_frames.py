@@ -21,8 +21,13 @@ APPLICATION_EVENT = "application"
 RESET_EVENT = "reset"
 
 
-async def global_frames(sources: global_models.GlobalFrameSources, cursor: int) -> AsyncGenerator[str]:
+async def global_frames(
+    sources: global_models.GlobalFrameSources, cursor: int, view_revision: int | None = None,
+) -> AsyncGenerator[str]:
     """Yield frames for the global session stream.
+
+    A client that knows its view revision sends it, so a switch during a
+    disconnect also resets it.
 
     Yields:
         Encoded readiness, data, heartbeat, or error frames.
@@ -36,6 +41,7 @@ async def global_frames(sources: global_models.GlobalFrameSources, cursor: int) 
                 cursor,
                 sources.application_preferences,
                 sources.application_updates,
+                view_revision=view_revision,
             ),
         ) as frames:
             async for frame in frames:
@@ -50,6 +56,8 @@ async def global_frame_loop(
     cursor: int,
     application_preferences: global_models.ApplicationSnapshotReader,
     application_updates: global_models.RevisionReader,
+    *,
+    view_revision: int | None = None,
 ) -> AsyncGenerator[str]:
     """Read changed data after a notice, with idle connection heartbeats; end with a reset after a view switch.
 
@@ -61,6 +69,7 @@ async def global_frame_loop(
     """
     with application_updates.changes.subscribe() as changed:
         state = await initial_global_state(cursor, application_preferences, application_updates)
+        state.view_revision = view_revision
         yield sse.sse_frame(APPLICATION_EVENT, application_mapper.global_application(state.application))  # noqa: ASYNC119 -- The caller closes this stream generator.
         while True:
             changed.clear()

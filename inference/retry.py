@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from inference.commands import ProviderCandidate
+from inference.provider_errors import ProviderOutputParseError
 
 if TYPE_CHECKING:
     from inference.errors import ProviderUnavailableError
@@ -70,4 +71,4 @@ class ProviderAttemptQueue:
 
 
 def _needs_immediate_retry(error: ProviderUnavailableError) -> bool:
-    return error.stage == "parse output" and "title" in str(error)
+    return isinstance(error, ProviderOutputParseError) and error.answer_missing

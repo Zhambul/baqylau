@@ -29,8 +29,6 @@ from harness.impl.claude_code.canonical import (
 )
 from harness.impl.claude_code.ids import (
     ClaudeCodeCompactionId,
-    ClaudeCodeTurnId,
-    turn_id_from_claude_code,
 )
 from harness.models import (
     directives,
@@ -42,30 +40,6 @@ from harness.models import (
 from repository.mapper.documents import StoredDocumentError, decode_document
 
 MALFORMED_TRANSCRIPT_RECORD = "malformed Claude Code transcript record"
-
-
-def _recovered_turn_id(
-    raw_event: raw_events.RawEvent,
-    transcript_document: records.TranscriptDocument,
-    record: transcript.TranscriptRecord,
-) -> domain_ids.TurnId | None:
-    if not (
-        isinstance(record, transcript.AssistantTranscriptRecord)
-        and record.message is not None
-        and record.message.stop_reason == "end_turn"
-        and raw_event.parent_actor_id is None
-    ):
-        return None
-    prompt = transcript.prompt_turn_before(
-        raw_event.source_name,
-        raw_event.source_position,
-        transcript_document.parent_uuid,
-    )
-    if prompt is None:
-        return None
-    if prompt.prompt_id is None:
-        return turn_id_from_claude_code(ClaudeCodeTurnId(prompt.identity))
-    return prompt_turns.prompt_turn_id(raw_event, prompt.prompt_id)
 
 
 def _nonsemantic_record_reason(record: transcript.TranscriptRecord) -> str:
@@ -230,6 +204,7 @@ class _ClaudeSourceTranslation(_ClaudeTranslatorState):
             "task_list": source_translators.translate_task_list_source,
             "hook": self._translate_hook_source,
             "teammate_hook": self._translate_hook_source,
+            "child_replay": source_translators.translate_fork_copy,
         }
         translator = translator_by_source.get(raw_event.source_type, self._translate_transcript_source)
         return translator(raw_event)
@@ -280,7 +255,6 @@ class _ClaudeSourceTranslation(_ClaudeTranslatorState):
                 MALFORMED_TRANSCRIPT_RECORD, context=raw_event.source_position,
             )
         record = self._compaction_record(raw_event, transcript_document, record)
-        recovered_turn_id = _recovered_turn_id(raw_event, transcript_document, record)
         events = [
             *transcript_events.session_events,
             *transcript_events.metadata_events,
@@ -293,7 +267,6 @@ class _ClaudeSourceTranslation(_ClaudeTranslatorState):
                     self._turns,
                     self._selections,
                     transcript_events.starts_child_actor,
-                    recovered_turn_id,
                 ),
             ),
         ]

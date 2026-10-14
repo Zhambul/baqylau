@@ -41,7 +41,9 @@ class RawEventRepository(Protocol):
 
         Append observations. Re-recording an identical one is a no-op;
                 reusing an id for DIFFERENT bytes raises `EventIdentityConflictError` —
-                that is corruption, not convergence.
+                that is corruption, not convergence. A store that another writer
+                holds for too long raises `StoreBusyError`, and a later try can
+                succeed.
         """
         ...
 

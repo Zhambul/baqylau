@@ -4,11 +4,11 @@
 # The base every pane gesture shares: what only the keypress process observes.
 from pydantic import BaseModel
 
-from api.common.models.fields import RequiredText
+from api.common.models.fields import RequiredPathText
 
 
 class PaneGestureRequest(BaseModel):
     """Represent pane gesture request."""
 
-    working_directory: RequiredText
+    working_directory: RequiredPathText
     window_id: str | None = None

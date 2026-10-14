@@ -2,6 +2,8 @@ import type { ActorId } from '../app/domain-ids';
 import type { Entry } from '../entries/model';
 import type { Actor } from './model';
 
+// Live rows keep the feed at this size, or at the size that older pages that
+// the user asked for gave it. The user can read a pushed-out row again.
 const MAXIMUM_FEED_ENTRIES = 3000;
 
 export function mergeActors(
@@ -66,7 +68,7 @@ export function prependLiveEntries(
     .reverse();
   return uniqueEntries(
     [...incoming, ...currentNewestFirst].sort(newestFirst),
-  ).slice(0, MAXIMUM_FEED_ENTRIES);
+  ).slice(0, Math.max(MAXIMUM_FEED_ENTRIES, currentNewestFirst.length));
 }
 
 export function appendOlderEntries(
@@ -77,7 +79,5 @@ export function appendOlderEntries(
   const older = olderOldestFirst
     .filter((entry) => !known.has(entry.entryId))
     .reverse();
-  return uniqueEntries(
-    [...currentNewestFirst, ...older].sort(newestFirst),
-  ).slice(0, MAXIMUM_FEED_ENTRIES);
+  return uniqueEntries([...currentNewestFirst, ...older].sort(newestFirst));
 }

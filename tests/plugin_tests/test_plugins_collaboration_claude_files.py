@@ -183,6 +183,18 @@ def test_claude_failed_shell_exit_code_converges() -> None:
     """Verify claude failed shell exit code converges from hook and transcript."""
     hook_translator = ClaudeCanonicalTranslator()
     transcript_translator = ClaudeCanonicalTranslator()
+    prompt = raw_event(
+        {
+            fixture.TYPE_FIELD: fixture.USER,
+            fixture.UUID_FIELD: "shell-failed-prompt",
+            fixture.MESSAGE_FIELD: {fixture.ROLE_FIELD: fixture.USER, fixture.CONTENT_FIELD: "Fail the command"},
+        },
+        harness=CLAUDE_CODE_HARNESS,
+        source_type=fixture.TRANSCRIPT_SOURCE,
+        raw_event_id="shell-failed-prompt",
+    )
+    hook_translator.translate(prompt)
+    transcript_translator.translate(prompt)
     transcript_translator.translate(
         raw_event(
             {

@@ -37,3 +37,20 @@ make build-frontend
 launchctl kickstart -k gui/$(id -u)/top.zhambyl.baqylau-dashboard
 bin/baqylau-dashboard status --port 8377
 ```
+
+## How to profile the daemon with py-spy
+
+On macOS, py-spy must run as root. On this machine, a sudoers rule lets you
+run `/usr/local/bin/py-spy` as root with no password. Always use `sudo -n`, so
+that a missing rule fails at once and does not wait for a password. Do not use
+`.venv/bin/py-spy` with sudo: the rule does not include it.
+
+```sh
+pid=$(pgrep -f 'bin/baqylau_dashboard.py serve' | head -1)
+sudo -n /usr/local/bin/py-spy dump -p "$pid"
+sudo -n /usr/local/bin/py-spy record -p "$pid" -d 20 -r 50 -f raw -o /tmp/baqylau-profile.txt --nonblocking
+```
+
+The rule is in `/etc/sudoers.d/py-spy`. The binary is a root-owned copy of
+`.venv/bin/py-spy`. If you upgrade py-spy in the venv, the user must copy it
+again with `sudo install -o root -g wheel -m 755 .venv/bin/py-spy /usr/local/bin/py-spy`.

@@ -16,9 +16,10 @@ from inference import (
     commands as inference_commands,
     contract as inference_contract,
 )
+from naming.title_answer import TITLE_FORMAT
 from terminal.models import tabs
 from tests.harness_names import CLAUDE_CODE_HARNESS, CODEX_HARNESS
-from tests.inference_support import Audit, InferenceTerminal, Usage, factory
+from tests.inference_support import Audit, InferenceTerminal, Usage, factory, provider_command
 
 if TYPE_CHECKING:
     from domain.ids import HarnessName
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 HIGH_USAGE_PERCENT = 90
 NEARLY_EXHAUSTED_PERCENT = 99
 MODEL_PROMPT = "name this"
+TITLE_REQUEST = inference_contract.ModelPromptRequest(MODEL_PROMPT, answer_format=TITLE_FORMAT)
 CLAUDE_EXECUTABLE = "claude"
 CODEX_EXECUTABLE = "codex"
 FIRST_MODEL_WINDOW_ID = "model-1"
@@ -77,12 +79,12 @@ def test_small_model_prefers_provider_with_more() -> None:
         ),
     )
 
-    response = model_factory.small().send(inference_contract.ModelPromptRequest(MODEL_PROMPT))
+    response = model_factory.small().send(TITLE_REQUEST)
 
     launch = terminal.opened_tabs[0]
     assert (
         response.text,
-        launch.command[0],
+        provider_command(launch)[0],
         launch.environment,
         terminal.closed_tabs,
     ) == (
@@ -113,9 +115,9 @@ def test_capacity_uses_most_exhausted_known() -> None:
     factory(
         terminal,
         Usage((codex, usage_row(CLAUDE_CODE_HARNESS, Decimal(HIGH_USAGE_PERCENT)))),
-    ).small().send(inference_contract.ModelPromptRequest(MODEL_PROMPT))
+    ).small().send(TITLE_REQUEST)
 
-    assert terminal.opened_tabs[0].command[0] == CLAUDE_EXECUTABLE
+    assert provider_command(terminal.opened_tabs[0])[0] == CLAUDE_EXECUTABLE
 
 
 def test_authentication_failure_excludes_that() -> None:
@@ -127,9 +129,9 @@ def test_authentication_failure_excludes_that() -> None:
     terminal = InferenceTerminal(('{"title":"Authenticated fallback provider"}',))
 
     provider = factory(terminal, Usage((codex,))).small()
-    provider.send(inference_contract.ModelPromptRequest(MODEL_PROMPT))
+    provider.send(TITLE_REQUEST)
 
-    assert terminal.opened_tabs[0].command[0] == CLAUDE_EXECUTABLE
+    assert provider_command(terminal.opened_tabs[0])[0] == CLAUDE_EXECUTABLE
 
 
 def test_rate_limited_provider_falls_back() -> None:
@@ -146,14 +148,14 @@ def test_rate_limited_provider_falls_back() -> None:
         factory(terminal, audit=audit)
         .small()
         .send(
-            inference_contract.ModelPromptRequest(MODEL_PROMPT, TEST_SESSION_ID),
+            inference_contract.ModelPromptRequest(MODEL_PROMPT, TEST_SESSION_ID, TITLE_FORMAT),
         )
     )
 
     codex = terminal.opened_tabs[0]
     assert (
         response.text,
-        [launch.command[0] for launch in terminal.opened_tabs],
+        [provider_command(launch)[0] for launch in terminal.opened_tabs],
         terminal.closed_tabs,
         codex.working_directory != terminal.opened_tabs[1].working_directory,
         audit.errors,

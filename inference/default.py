@@ -3,16 +3,35 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from inference import providers, runner as model_runner, small as small_model
+from inference.errors import ModelUnavailableError
 from inference.options import DefaultModelOptions
 from inference.runner_resources import ModelRunnerResources
 
 if TYPE_CHECKING:
     from audit.recorder import AuditRecorder
-    from inference.contract import Model
+    from inference.contract import Model, ModelPromptRequest, ModelPromptResponse
     from terminal.contract import TerminalPlugin
+
+
+@dataclass(frozen=True)
+class UnconfiguredModel:
+    """Answer no prompt, because no model of this size is configured."""
+
+    size: str
+
+    def send(self, model_prompt_request: ModelPromptRequest) -> ModelPromptResponse:
+        """Report that no model can answer the prompt.
+
+        Raises:
+            ModelUnavailableError: Always.
+
+        """
+        message = f"no {self.size} model is configured to answer {model_prompt_request.session_id}"
+        raise ModelUnavailableError(message)
 
 
 class DefaultModelFactory:
@@ -37,12 +56,22 @@ class DefaultModelFactory:
         )
 
     def big(self) -> Model:
-        """Report that a large default model is not configured."""
-        raise NotImplementedError
+        """Return a large model that is not configured.
+
+        Returns:
+            A model that is always unavailable.
+
+        """
+        return UnconfiguredModel("big")
 
     def mid(self) -> Model:
-        """Report that a middle default model is not configured."""
-        raise NotImplementedError
+        """Return a middle model that is not configured.
+
+        Returns:
+            A model that is always unavailable.
+
+        """
+        return UnconfiguredModel("mid")
 
     def small(self) -> Model:
         """Return the configured small model.

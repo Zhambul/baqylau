@@ -65,18 +65,27 @@ class TabColorPainter(AppliedActorListener):
         self._painted: dict[SessionId, ActorStatus | None] = {}
 
     def applied(self, session_id: SessionId, actors: Sequence[ActorFacts]) -> None:
-        """Return the applied."""
+        """Paint the tab when the status of the lead changed.
+
+        The pane thread tags the window of a new session, and the first paint
+        can come before the tag. That paint finds no window and fails, so the
+        painter keeps only a status that it painted, and tries again at the
+        next change of the lead.
+        """
         lead = self._lead(session_id, actors)
         if lead is None:
             return
         if session_id in self._painted and self._painted[session_id] == lead.status:
             return
-        self._painted[session_id] = lead.status
         if lead.status is None:
             # A finished session shows no state, so its tab shows no colour.
-            self._terminal.clear_session_tab(session_id)
-            return
-        self._terminal.paint_session_tab(session_id, tab_appearance(lead.status))
+            outcome = self._terminal.clear_session_tab(session_id)
+        else:
+            outcome = self._terminal.paint_session_tab(session_id, tab_appearance(lead.status))
+        if outcome.succeeded:
+            self._painted[session_id] = lead.status
+        else:
+            self._painted.pop(session_id, None)
 
     def _lead(
         self,

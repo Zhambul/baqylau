@@ -56,8 +56,13 @@
     if (timer !== null) clearTimeout(timer);
   });
 
+  // The typed text is the answer only while the card shows it as active: a
+  // picked choice of a single-choice question replaces it.
   function typedAnswer(answer: Answer, index: number): string {
-    return entry.body.questions[index]?.freeText === true ? answer.other : '';
+    const question = entry.body.questions[index];
+    if (question?.freeText !== true) return '';
+    if (!question.multiple && answer.selected.length > 0) return '';
+    return answer.other;
   }
 
   function snapshot(): readonly Answer[] {
@@ -187,8 +192,7 @@
         {#if answers[index] !== undefined && question.freeText}
           <input
             bind:value={answers[index].other}
-            class:on={answers[index].other.trim().length > 0 &&
-              (question.multiple || answers[index].selected.length === 0)}
+            class:on={typedAnswer(answers[index], index).trim().length > 0}
             class="askother"
             type="text"
             spellcheck="false"

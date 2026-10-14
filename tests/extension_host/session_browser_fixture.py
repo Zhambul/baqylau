@@ -13,6 +13,7 @@ from tests.extension_host import card_package_fixture as cards, lifecycle_http_f
 if TYPE_CHECKING:
     from contextlib import ExitStack
 
+    from api.diagnostics.models import DiagnosticsCheckpointResponse
     from sdk.client import BaqylauClient
 
 OWNER = cards.OWNER
@@ -21,13 +22,22 @@ HOOK_HEADERS = (("Content-Type", "application/json"), ("X-Baqylau", "1"))
 
 
 def post_hook(client: BaqylauClient, event_name: str, event_id: str) -> None:
-    """Send one native hook, then wait until the host has a verdict for every raw event."""
+    """Send one native hook, then wait until the host has a verdict for every raw event.
+
+    The host replies before it writes the hook, so the wait also waits for
+    the raw event cursor to move.
+    """
+    written = client.diagnostics.checkpoint().raw_event_cursor
     reply = client.transport.client.post(
         "/api/harnesses/claude_code/hooks", content=native_payload.hook_payload(event_name, event_id),
         headers=HOOK_HEADERS,
     )
     assert reply.is_success
-    terminal_pty_waits.wait_until(lambda: client.diagnostics.checkpoint().pending_raw_event_count == 0)
+    terminal_pty_waits.wait_until(lambda: _translated_after(client.diagnostics.checkpoint(), written))
+
+
+def _translated_after(checkpoint: DiagnosticsCheckpointResponse, written: int) -> bool:
+    return checkpoint.raw_event_cursor > written and not checkpoint.pending_raw_event_count
 
 
 def change(client: BaqylauClient, action: Literal["enable", "disable"], request_id: str) -> None:

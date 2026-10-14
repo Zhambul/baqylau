@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from domain.content import TextContent
 from domain.event_conversation import MessageCreated
-from domain.naming import NamingJob
+from domain.naming import INITIAL_JOB_KEY_PREFIX, NamingJob
 from naming.titles import bounded_prompt
 
 if TYPE_CHECKING:
@@ -39,7 +39,7 @@ class AutomaticNamingReaction:
         prompt = bounded_prompt(prompt_content.text)
         if prompt:
             self.jobs.enqueue(
-                NamingJob(f"initial:{event.session_id}", event.session_id, prompt),
+                NamingJob(f"{INITIAL_JOB_KEY_PREFIX}{event.session_id}", event.session_id, prompt),
             )
 
 

@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from repository.contract.session_data import SessionDataChanges
-from repository.impl.sqlite import history_checks, read_model_views, session_data_progress, session_data_write
+from repository.impl.sqlite import (
+    history_checks,
+    read_model_views,
+    session_data_progress,
+    session_data_write,
+    session_history,
+)
 
 if TYPE_CHECKING:
     import sqlite3
@@ -20,14 +26,15 @@ if TYPE_CHECKING:
     from repository.contract.history_reprocessing import HistoryReprocessing
 
 DEFAULT_HISTORY = history_checks.DEFAULT_HISTORY
+_SESSION_FACTS = session_history.session_rows_sql("canonical_events", "cursor")
 _MOVE_FACTS_SQL = (
-    "UPDATE canonical_events SET history_revision=? WHERE history_revision=? "
-    "AND (session_id=? OR json_extract(scope, '$.session_id')=?)"
+    "UPDATE canonical_events SET history_revision=? WHERE history_revision=? "  # noqa: S608 -- Fixed SQL.
+    f"AND cursor IN ({_SESSION_FACTS})"
 )
 # The interpretation tables name their session through the raw input.
 _MOVE_INTERPRETATION_SQL = tuple(
     f"UPDATE {table} SET history_revision=? WHERE history_revision=? AND raw_event_id IN "  # noqa: S608 -- Fixed tables.
-    "(SELECT raw_event_id FROM raw_events WHERE session_id=? OR json_extract(scope, '$.session_id')=?)"
+    f"({session_history.session_rows_sql('raw_events', 'raw_event_id')})"
     for table in (
         "interpretation_events", "interpretation_journal_steps", "interpretation_journal_bodies",
         "interpretation_journals", "interpretations",
@@ -38,9 +45,9 @@ _MOVE_STATE_SQL = (
     "AND json_extract(scope, '$.session_id')=?"
 )
 _HEADS_SQL = (
-    "INSERT INTO canonical_scope_heads(history_revision, scope, head_cursor) "
+    "INSERT INTO canonical_scope_heads(history_revision, scope, head_cursor) "  # noqa: S608 -- Fixed SQL.
     "SELECT history_revision, scope, MAX(cursor) FROM canonical_events "
-    "WHERE session_id=? OR json_extract(scope, '$.session_id')=? GROUP BY history_revision, scope"
+    f"WHERE cursor IN ({_SESSION_FACTS}) GROUP BY history_revision, scope"
 )
 _DELETE_READ_MODEL_SQL = (
     "DELETE FROM session_entries WHERE session_id=?",

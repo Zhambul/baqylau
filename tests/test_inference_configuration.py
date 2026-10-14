@@ -11,13 +11,15 @@ from inference import (
     default as inference_default,
     options as inference_options,
 )
+from naming.title_answer import TITLE_FORMAT
 from terminal.models import tabs
-from tests.inference_support import Audit, InferenceTerminal, Usage
+from tests.inference_support import Audit, InferenceTerminal, Usage, provider_command
 
 if TYPE_CHECKING:
     from audit.recorder import AuditRecorder
 
 MODEL_PROMPT = "name this"
+TITLE_REQUEST = inference_contract.ModelPromptRequest(MODEL_PROMPT, answer_format=TITLE_FORMAT)
 TEST_SESSION_ID = "session-one"
 
 
@@ -32,9 +34,9 @@ def test_configured_executable_does_not_depend() -> None:
             executable_resolver=lambda name: "/private/model-bin/codex" if name == "codex" else None,
         ),
     )
-    response = model_factory.small().send(inference_contract.ModelPromptRequest(MODEL_PROMPT))
+    response = model_factory.small().send(TITLE_REQUEST)
     assert response.text == "Configured executable session title"
     launch = terminal.opened_tabs[0]
-    assert launch.command[0] == "/private/model-bin/codex"
+    assert provider_command(launch)[0] == "/private/model-bin/codex"
     assert launch.environment[0] == tabs.EnvironmentVariable(inference_commands.INTERNAL_MODEL_VARIABLE, "1")
     assert launch.environment[1].name == "CODEX_HOME"

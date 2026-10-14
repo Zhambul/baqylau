@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain.ids import SessionId
-from domain.naming import NamingJob, NamingJobState
+from domain.naming import INITIAL_JOB_KEY_PREFIX, NamingJob, NamingJobState
 
 if TYPE_CHECKING:
     import sqlite3
@@ -60,20 +60,30 @@ class SqliteNamingJobRepository:
         return _job(row), inserted.rowcount == 1
 
     def claim_next(self) -> NamingJob | None:
-        """Return the claim next.
+        """Claim the oldest queued job that has no final state.
+
+        One worker runs the queued jobs, one at a time. So when it claims the
+        next job, a running queued job is one that a stopped run left: the
+        daemon stopped during the model call, or a storage error stopped the
+        run. A job of a request is not queued, because its request runs it.
+
+        Each commit to the main database wakes the worker, and the queue is
+        almost always empty. So the claim takes the write lock only when it
+        found a job: an empty queue must not wait for the engine's writes.
 
         Returns:
-            Claim next.
+            The claimed job, or None when the queue is empty.
 
         """
+        with self.database.read() as connection:
+            if _next_job(connection) is None:
+                return None
         with self.database.write() as connection:
-            row = connection.execute(
-                "SELECT * FROM naming_jobs WHERE state='pending' ORDER BY id LIMIT 1",
-            ).fetchone()
+            row = _next_job(connection)
             if row is None:
                 return None
             connection.execute(
-                "UPDATE naming_jobs SET state='running' WHERE job_key=? AND state='pending'",
+                "UPDATE naming_jobs SET state='running' WHERE job_key=?",
                 (row["job_key"],),
             )
         return _job(row, naming_job_state=NamingJobState.RUNNING)
@@ -107,6 +117,15 @@ class SqliteNamingJobRepository:
                 (key,),
             ).fetchone()
         return None if row is None else _job(row)
+
+
+def _next_job(connection: sqlite3.Connection) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = connection.execute(
+        "SELECT * FROM naming_jobs WHERE state='pending' "
+        "OR (state='running' AND substr(job_key, 1, ?)=?) ORDER BY id LIMIT 1",
+        (len(INITIAL_JOB_KEY_PREFIX), INITIAL_JOB_KEY_PREFIX),
+    ).fetchone()
+    return row
 
 
 def _job(

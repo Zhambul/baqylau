@@ -8,4 +8,5 @@ from harness.impl.codex.canonical import (
     translator_selection_events as translator_selection_events,
     translator_shell_events as translator_shell_events,
     translator_started_events as translator_started_events,
+    translator_turn_events as translator_turn_events,
 )

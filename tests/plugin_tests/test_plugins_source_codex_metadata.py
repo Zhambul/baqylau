@@ -24,7 +24,7 @@ from tests.plugin_tests.source_codex_native_support import (
 
 
 def test_codex_base_instruction_source_version() -> None:
-    """Verify codex 0149 base instruction source is a closed vocabulary."""
+    """Verify codex 0149 base instruction source type is a closed vocabulary, and its model is text."""
     metadata = SessionMetaPayload.model_validate(
         {
             "base_instructions": {
@@ -37,11 +37,11 @@ def test_codex_base_instruction_source_version() -> None:
     assert metadata.base_instructions is not None
     assert metadata.base_instructions.source is not None
     assert metadata.base_instructions.source.type is BaseInstructionsSourceType.MODEL
-    assert metadata.base_instructions.source.model is CodexModel.GPT_FIVE_SIX_LUNA
+    assert metadata.base_instructions.source.model == CodexModel.GPT_FIVE_SIX_LUNA
 
 
 def test_codex_turn_context_model_and_effort() -> None:
-    """Verify codex turn context model and effort are closed vocabularies."""
+    """Verify codex turn context keeps its model as text and its effort as a closed vocabulary."""
     record = codex_rollout.parse(
         {
             fixture.TYPE_FIELD: "turn_context",
@@ -54,33 +54,36 @@ def test_codex_turn_context_model_and_effort() -> None:
     )
 
     assert isinstance(record, TurnContextRecord)
-    assert record.model is CodexModel.GPT_FIVE_SIX_LUNA
+    assert record.model == CodexModel.GPT_FIVE_SIX_LUNA
     assert record.effort is CodexEffort.LOW
 
 
-@pytest.mark.parametrize(
-    ("field", "selection"),
-    [(fixture.MODEL, "gpt-codex-next"), (fixture.EFFORT, "extreme")],
-)
-def test_codex_unknown_turn_context_selection(field: str, selection: str) -> None:
-    """Verify codex unknown turn context selection is contract drift."""
-    payload = {fixture.MODEL: fixture.GPT_FIVE_SIX_LUNA, fixture.EFFORT: "low"}
-    payload[field] = selection
+def test_codex_unknown_turn_context_effort() -> None:
+    """Verify codex unknown turn context effort is contract drift."""
+    payload = {fixture.MODEL: fixture.GPT_FIVE_SIX_LUNA, fixture.EFFORT: "extreme"}
 
-    with pytest.raises(ValidationError, match=field):
+    with pytest.raises(ValidationError, match=fixture.EFFORT):
         codex_rollout.parse({fixture.TYPE_FIELD: "turn_context", fixture.PAYLOAD_FIELD: payload})
 
 
-@pytest.mark.parametrize(
-    ("field", "source_name"),
-    [(fixture.TYPE_FIELD, "configuration"), (fixture.MODEL, "gpt-codex-next")],
-)
-def test_codex_unknown_base_instruction_source(field: str, source_name: str) -> None:
-    """Verify codex unknown base instruction source value is contract drift."""
-    source = {fixture.TYPE_FIELD: fixture.MODEL, fixture.MODEL: fixture.GPT_FIVE_SIX_LUNA}
-    source[field] = source_name
+def test_codex_new_turn_context_model() -> None:
+    """Verify codex keeps a model that the launch picker does not offer.
 
-    with pytest.raises(ValidationError, match=field):
+    Codex adds models often. A refused record keeps the old model on display.
+    """
+    payload = {fixture.MODEL: "gpt-codex-next", fixture.EFFORT: "low"}
+
+    record = codex_rollout.parse({fixture.TYPE_FIELD: "turn_context", fixture.PAYLOAD_FIELD: payload})
+
+    assert isinstance(record, TurnContextRecord)
+    assert record.model == "gpt-codex-next"
+
+
+def test_codex_unknown_base_instruction_source() -> None:
+    """Verify codex unknown base instruction source type is contract drift."""
+    source = {fixture.TYPE_FIELD: "configuration", fixture.MODEL: fixture.GPT_FIVE_SIX_LUNA}
+
+    with pytest.raises(ValidationError, match=fixture.TYPE_FIELD):
         SessionMetaPayload.model_validate(
             {
                 "base_instructions": {

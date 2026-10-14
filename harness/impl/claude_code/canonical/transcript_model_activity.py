@@ -43,6 +43,8 @@ class AssistantTranscriptRecord:
     """Represent assistant transcript record."""
 
     message: records.MessageObject | None
+    # Claude Code writes an API failure as a synthetic reply with this mark.
+    api_error: bool = False
     kind: TranscriptKind = TranscriptKind.ASSISTANT
 
 

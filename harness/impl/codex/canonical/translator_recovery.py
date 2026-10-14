@@ -14,7 +14,7 @@ from harness.impl.codex.canonical.translator_core_values import (
     BACKWARD_SCAN_CHUNK_BYTES,
     BINARY_READ_MODE,
 )
-from harness.impl.codex.canonical.translator_shell_state import _REPORTED_PROCESS_ID
+from harness.impl.codex.canonical.translator_shell_state import reported_process_id
 from harness.impl.codex.canonical.translator_tool_paths import read_skill_name
 
 MINIMUM_SHELL_ARGUMENTS = 3
@@ -103,8 +103,7 @@ def _record_process_result(
     if record.running and record.process_id == process_id:
         result_calls[record.call_id] = False
         return
-    reported_process = _REPORTED_PROCESS_ID.fullmatch(record.output.strip())
-    if reported_process is not None and reported_process.group(1) == process_id:
+    if reported_process_id(record.output) == process_id:
         result_calls[record.call_id] = True
     elif process_id in record.output:
         result_calls[record.call_id] = record

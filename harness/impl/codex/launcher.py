@@ -46,6 +46,10 @@ def _codex_arguments(launch_request: dependencies.launch.LaunchRequest) -> list[
     arguments.extend(("-c", 'model_reasoning_summary="concise"'))
     prompt = _codex_prompt(launch_request)
     if prompt.strip():
+        if prompt.startswith("-"):
+            # A first message can be a Markdown list, and the CLI reads an
+            # argument that starts with "-" as an option.
+            arguments.append("--")
         arguments.append(prompt)
     return arguments
 
@@ -64,10 +68,14 @@ def _already_live(terminal_plugin: TerminalPlugin, launch_request: dependencies.
     session_id = launch_request.resume_session_id
     if session_id is None:
         return False
+    windows = terminal_plugin.metadata.windows()
+    # The session tag comes after the hook, the engine and the pane. So a
+    # window whose process resumes the session also counts.
+    resumed = dependencies.CodexResumeLocator().locate(windows)
     return any(
         window.tags.get(dependencies.SESSION_WINDOW_TAG) == str(session_id)
-        for window in terminal_plugin.metadata.windows()
-    )
+        for window in windows
+    ) or any(located.session_id == session_id for located in resumed)
 
 
 def _session_started(terminal_plugin: TerminalPlugin, window_id: dependencies.ids.WindowId) -> bool:

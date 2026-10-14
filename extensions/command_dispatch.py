@@ -11,7 +11,7 @@ from baqylau_extension_api.schemas import SchemaSet
 
 from domain.extension_jobs import JobState
 from domain.ids import ExtensionJobId
-from extensions import command_execution, command_packages, job_states
+from extensions import command_execution, command_packages, job_states, observer_models
 from extensions.control_policy import ExtensionControlPolicy, require_extension_write
 from extensions.registry_package import RegistryPackage, active_owners
 from repository.contract.extension_jobs import CommandJobRequest, ExtensionJob, ExtensionJobRepository
@@ -19,10 +19,12 @@ from repository.contract.extension_jobs import CommandJobRequest, ExtensionJob, 
 READ_ONLY_CODE = "host.read_only"
 READ_ONLY_MESSAGE = "The host is read-only, so the write did not run."
 STALE_CODE = "host.stale_request"
-STALE_MESSAGE = "The runtime or settings changed after acceptance, so the command did not run."
+STALE_MESSAGE = "The package or settings changed after acceptance, so the command did not run."
 REMOVED_CODE = "host.command_removed"
 REMOVED_MESSAGE = "The active package no longer declares commands, so the job did not run."
 REMOVED = documents.Diagnostic(code=REMOVED_CODE, message=REMOVED_MESSAGE)
+STALE = documents.Diagnostic(code=STALE_CODE, message=STALE_MESSAGE)
+READ_ONLY = documents.Diagnostic(code=READ_ONLY_CODE, message=READ_ONLY_MESSAGE)
 
 
 @dataclass(frozen=True)
@@ -80,31 +82,18 @@ def accept_command(
     ))
 
 
-def run_command(
-    dispatch: CommandDispatch,
-    extension_id: str,
-    command_id: str,
-    scope: scopes.ExtensionScope,
-    submission: CommandSubmission,
+def execute_command_job(
+    dispatch: CommandDispatch, accepted: ExtensionJob, host: observer_models.JobHost,
 ) -> ExtensionJob:
-    """Accept and run one command against the active package.
-
-    Returns:
-        The stored job after its final state.
-
-    """
-    return execute_command_job(dispatch, accept_command(dispatch, extension_id, command_id, scope, submission))
-
-
-def execute_command_job(dispatch: CommandDispatch, accepted: ExtensionJob) -> ExtensionJob:
     """Claim and run one accepted command job against the active package.
 
     A write command that reaches the executor in read-only mode fails without a
     call, so an old accepted write cannot run after the policy changed. A
-    command whose runtime or settings changed after acceptance also fails
-    without a call, so it cannot apply an obsolete selection. A job of a
-    package that is not active waits; an active package that no longer
-    declares commands cannot run it, so it fails.
+    command whose settings changed after acceptance, or whose package no
+    longer accepts its request, also fails without a call, so it cannot apply
+    an obsolete selection. A new runtime of the same package and settings
+    runs the job. A job of a package that is not active waits; an active
+    package that no longer declares commands cannot run it, so it fails.
 
     Returns:
         The stored job after its final state, or the job when it is not accepted or its package is not active.
@@ -112,20 +101,29 @@ def execute_command_job(dispatch: CommandDispatch, accepted: ExtensionJob) -> Ex
     """
     if accepted.state != JobState.ACCEPTED:
         return accepted
+    selected = _selected_run(dispatch, accepted)
+    if selected is None:
+        return accepted
+    if isinstance(selected, documents.Diagnostic):
+        return job_states.settle(host.stores.jobs, accepted, JobState.FAILED, diagnostic=selected)
+    return command_execution.execute(host, accepted, selected)
+
+
+def _selected_run(
+    dispatch: CommandDispatch, accepted: ExtensionJob,
+) -> command_execution.CommandRun | documents.Diagnostic | None:
     try:
         package, capability = command_packages.command_package(dispatch.packages, accepted.owner)
     except command_packages.CommandNotFoundError:
-        if accepted.owner not in active_owners(dispatch.packages):
-            return accepted
-        return job_states.settle(dispatch.jobs, accepted, JobState.FAILED, diagnostic=REMOVED)
-    request = CommandRequest.model_validate_json(accepted.request)
-    refusal = _refusal(dispatch.policy, package, request)
-    if refusal is not None:
-        return job_states.settle(dispatch.jobs, accepted, JobState.FAILED, diagnostic=refusal)
-    command_run = command_execution.CommandRun(
+        return REMOVED if accepted.owner in active_owners(dispatch.packages) else None
+    request = command_packages.runnable_request(package, CommandRequest.model_validate_json(accepted.request))
+    if request is None:
+        return STALE
+    if dispatch.policy.read_only and _writes(package, request):
+        return READ_ONLY
+    return command_execution.CommandRun(
         capability=capability, request=request, package=package, schemas=SchemaSet(package.manifest.schemas),
     )
-    return command_execution.execute(dispatch.jobs, accepted, command_run)
 
 
 def _checked_request(
@@ -144,13 +142,5 @@ def _checked_request(
     return command_operations.validate_command_request(package.manifest, SchemaSet(package.manifest.schemas), request)
 
 
-def _refusal(
-    policy: ExtensionControlPolicy, package: RegistryPackage, request: CommandRequest,
-) -> documents.Diagnostic | None:
-    definition = registration.command_definition(package.manifest, request.binding)
-    if definition.effect == "write" and policy.read_only:
-        return documents.Diagnostic(code=READ_ONLY_CODE, message=READ_ONLY_MESSAGE)
-    selection = (command_packages.runtime_revision(package), package.settings.revision)
-    if (request.binding.runtime_revision, request.settings_revision) != selection:
-        return documents.Diagnostic(code=STALE_CODE, message=STALE_MESSAGE)
-    return None
+def _writes(package: RegistryPackage, request: CommandRequest) -> bool:
+    return registration.command_definition(package.manifest, request.binding).effect == "write"

@@ -6,6 +6,8 @@ from typing import Annotated
 from baqylau_extension_api.models.base import ExtensionId, Identifier, WireModel
 from pydantic import Field
 
+from api.common.models.fields import PathText
+
 
 class ExtensionPaneRequest(WireModel):
     """Open one extension view in a pane beside a terminal window."""
@@ -14,7 +16,7 @@ class ExtensionPaneRequest(WireModel):
     view_id: Identifier
     scope: Annotated[str, Field(min_length=1, description="JSON-encoded ExtensionScope")]
     window_id: Annotated[str, Field(min_length=1)]
-    working_directory: str = ""
+    working_directory: PathText = ""
 
 
 class ExtensionPaneResponse(WireModel):

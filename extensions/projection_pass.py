@@ -88,7 +88,7 @@ class ProjectionPass:
         total = 0
         for scope in pending:
             try:
-                total += self.run(package, scope, transformers)
+                total += self.run(package, scope, health, transformers)
             except Exception:  # noqa: BLE001 -- Record one projection failure and continue others.
                 health.failed(package.extension_id)
             else:
@@ -99,12 +99,14 @@ class ProjectionPass:
         self,
         package: projector_packages.ProjectorPackage,
         scope: scopes.ExtensionScope,
+        health: pass_health.PassHealth,
         transformers: Sequence[transformer_packages.ProjectionTransformerPackage] = (),
     ) -> int:
         """Project the facts after this package's cursor for one scope.
 
         The projector and each transform get only the facts that they select. A
-        page with no selected fact commits only the cursor.
+        page with no selected fact commits only the cursor. A failed transform
+        counts for its own owner, and the projection commits without it.
 
         Returns:
             The number of facts the projection consumed.
@@ -116,7 +118,7 @@ class ProjectionPass:
             return 0
         last = page.facts[-1].cursor
         selected = _selected(package, scope, page.facts)
-        changes = self._changes(package, scope, (cursor, last), selected, transformers)
+        changes = self._changes(package, scope, (cursor, last), selected, (transformers, health))
         self.store.apply_projection(self._commit(package, scope, last, committed_changes(
             package.extension_id, scope, selected, changes,
         )))
@@ -128,13 +130,13 @@ class ProjectionPass:
         scope: scopes.ExtensionScope,
         cursors: tuple[int, int],
         facts: tuple[interpretations.StoredCanonicalFact, ...],
-        transformers: Sequence[transformer_packages.ProjectionTransformerPackage],
+        transforms: tuple[Sequence[transformer_packages.ProjectionTransformerPackage], pass_health.PassHealth],
     ) -> tuple[change_models.ProjectionChange, ...]:
         if not facts:
             return ()
         request = self._request(package, scope, cursors, facts)
         projected = _projected(package, scope, request)
-        return transformer_packages.apply_transforms(transformers, request, facts, projected)
+        return transformer_packages.apply_transforms(*transforms, request, facts, projected)
 
     def _request(
         self,

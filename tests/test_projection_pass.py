@@ -43,7 +43,7 @@ def test_projection_commits_entries_records(
 ) -> None:
     """One projection commits its entries, its record, and its cursor together."""
     pass_ = case.build_pass(main)
-    assert pass_.run(case.package(), fixture.SCOPE) == 1
+    assert pass_.run(case.package(), fixture.SCOPE, case.NO_HEALTH) == 1
 
     entries = feed(main)
     assert [entry.summary for entry in entries] == ["Card summary", "Card detail"]
@@ -61,8 +61,8 @@ def test_projection_commits_entries_records(
 def test_projection_advances_once(main: repository_dependencies.SqliteDatabase) -> None:
     """A second pass over the same facts commits nothing new."""
     pass_ = case.build_pass(main)
-    assert pass_.run(case.package(), fixture.SCOPE) == 1
-    assert pass_.run(case.package(), fixture.SCOPE) == 0
+    assert pass_.run(case.package(), fixture.SCOPE, case.NO_HEALTH) == 1
+    assert pass_.run(case.package(), fixture.SCOPE, case.NO_HEALTH) == 0
 
     entries = feed(main)
     assert len(entries) == EXPECTED_ENTRY_COUNT
@@ -72,7 +72,7 @@ def test_projection_rejects_a_foreign_key(main: repository_dependencies.SqliteDa
     """A selected key owned by another package rejects the whole projection."""
     pass_ = case.build_pass(main)
     with pytest.raises(ExtensionContractError, match="context owner and scope"):
-        pass_.run(case.package(fixture.ForeignKeyProjector()), fixture.SCOPE)
+        pass_.run(case.package(fixture.ForeignKeyProjector()), fixture.SCOPE, case.NO_HEALTH)
 
     assert not feed(main)
 
@@ -81,7 +81,7 @@ def test_projection_rejects_a_foreign_entry(main: repository_dependencies.Sqlite
     """An entry which names a fact outside its request rejects the whole projection."""
     pass_ = case.build_pass(main)
     with pytest.raises(ExtensionContractError, match="fact in this request"):
-        pass_.run(case.package(fixture.ForeignEntryProjector()), fixture.SCOPE)
+        pass_.run(case.package(fixture.ForeignEntryProjector()), fixture.SCOPE, case.NO_HEALTH)
 
     assert not feed(main)
 
@@ -94,8 +94,9 @@ def test_unselected_facts_advance_only_the_cursor(main: repository_dependencies.
     })
     facts = fixture.FakeFacts(stored=(unselected,))
     pass_ = replace(case.build_pass(main), facts=facts)
+    projector = case.package(fixture.ForeignEntryProjector())
 
-    assert pass_.run(case.package(fixture.ForeignEntryProjector()), fixture.SCOPE) == 1
+    assert pass_.run(projector, fixture.SCOPE, case.NO_HEALTH) == 1
 
     projection_store = extension_projections.SqliteExtensionProjectionRepository(main)
     assert projection_store.committed_cursor(fixture.OWNER, fixture.SCOPE, HISTORY, GENERATION) == fixture.FACT_CURSOR

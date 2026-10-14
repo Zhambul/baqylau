@@ -32,10 +32,11 @@ def test_bg_completion_fact_ends_following_early(
     )
     followings = following.storage.shell_output.find_for_session(PRIMARY_SESSION)
     assert len(followings) == 1
-    raw_events = foundation_dependencies.engine.ShellOutputRawEventSource(
-        followings[0], following.storage.shell_output,
-    ).read(None)
+    source = foundation_dependencies.engine.ShellOutputRawEventSource(followings[0], following.storage.shell_output)
+    raw_events = source.read(None)
     following.storage.recorder.record(raw_events)
-    assert raw_events[-1].source_position == "finished"
+    # The puller reads again from the committed position, and that read ends the following.
+    last_position = raw_events[-1].source_position
+    assert (last_position, source.read(last_position)) == ("finished", ())
     assert not following.storage.shell_output.find_for_session(PRIMARY_SESSION)
     assert following.output_path.exists()

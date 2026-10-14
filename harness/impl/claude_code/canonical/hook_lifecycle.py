@@ -121,7 +121,7 @@ def session_end_events(
         Outcome.SUCCEEDED,
         hook.reason or None,
     )
-    if raw_event.terminal_window_id is not None:
+    if raw_event.terminal_window_id is not None or raw_event.harness_process_id is not None:
         return [session_run_finished_event(raw_event, session_finished)]
     return [
         event(
