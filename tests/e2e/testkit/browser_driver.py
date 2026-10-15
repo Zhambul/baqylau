@@ -329,10 +329,10 @@ class _BrowserResolutionSupport(_BrowserPageSupport):
             timeout=self._wait_policy.feed,
         )
 
-    def _wait_for_plan_resolution(self, reference: browser_references.PlanRef, state: str) -> None:
+    def _wait_for_plan_resolution(self, reference: browser_references.PlanRef) -> None:
         self._client.sessions.watch(reference.session).wait(
-            f"browser plan action to record state {state!r}",
-            lambda snapshot: True if browser_values.plan(snapshot, reference).state == state else None,
+            "browser plan action to resolve",
+            lambda snapshot: None if browser_values.plan(snapshot, reference).pending else True,
             timeout=self._wait_policy.feed,
         )
 

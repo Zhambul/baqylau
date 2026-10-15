@@ -91,6 +91,11 @@ def isolated_codex_config(workspace: str, hook_state_lines: list[str]) -> str:
         "plugins = false",
         "remote_plugin = false",
         "",
+        # Near the usage limit, Codex asks after each turn to switch the model,
+        # and the question holds the composer. The host profile hides it too.
+        "[notice]",
+        "hide_rate_limit_model_nudge = true",
+        "",
         *hook_state_lines,
         "",
     ))

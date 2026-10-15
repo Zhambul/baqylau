@@ -277,12 +277,8 @@ class _BrowserHistoryDriver(_BrowserFeedDriver):
         card = self._page.locator(".plancard")
         browser_expectation(card).to_have_count(1, timeout=self._milliseconds(self._wait_policy.feed))
         self._submit_plan_action(reference, action, feedback, card)
-        wanted = {
-            browser_capabilities.BrowserPlanAction.approve: "approved",
-            browser_capabilities.BrowserPlanAction.dismiss: "rejected",
-            browser_capabilities.BrowserPlanAction.feedback: "changes_requested",
-        }[action]
-        self._wait_for_plan_resolution(reference, wanted)
+        # The harness names the state of its answer, so the scenario checks it.
+        self._wait_for_plan_resolution(reference)
         return browser_references.BrowserActionRef(reference.session, snapshot.entry_cursor)
 
 
