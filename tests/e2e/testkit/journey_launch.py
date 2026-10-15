@@ -8,6 +8,7 @@ from itertools import starmap
 from typing import TYPE_CHECKING
 
 from domain.ids import HarnessName
+from harness.impl.claude_code.launcher import PERMISSION_ARGUMENT
 from terminal.models.tabs import EnvironmentVariable
 from tests.e2e.testkit import journey_opencode, journey_session_ids
 from tests.harness_names import CLAUDE_CODE_HARNESS, OPENCODE_HARNESS
@@ -65,11 +66,14 @@ def launch_arguments(
 def claude_launch_arguments(spec: SessionSpec, resume: SessionRef | None) -> tuple[str, ...]:
     """Return Claude Code launch arguments.
 
+    Baqylau starts each Claude Code session with the permission argument of
+    its launcher, and so does a journey that starts in the terminal.
+
     Returns:
         Claude Code launch arguments.
 
     """
-    arguments: list[str] = []
+    arguments: list[str] = [PERMISSION_ARGUMENT]
     if resume is not None:
         arguments.extend(("--resume", resume.session_id))
     if spec.model:
