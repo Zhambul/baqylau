@@ -43,7 +43,8 @@ class AgentMetaFile(BaseModel):
 
         `requestShape`, `requestNonInteractive` and `spawnedWithWorktree`
         arrived with Claude Code 2.1.269 (observed 2026-09-12), and a teammate's
-        `spawnedAgentType` was observed 2026-10-13. They are listed
+        `spawnedAgentType` was observed 2026-10-13, and Claude Code 2.1.300
+        added `launchedWithDefaults` (observed 2026-10-15). They are listed
         because this model FORBIDS an unknown field, and a sidecar it refuses
         takes down every source of its session: the lead transcript stops being
         read too, and the subagent never becomes an actor.
@@ -55,6 +56,7 @@ class AgentMetaFile(BaseModel):
     custom_agent_type: Annotated[str | None, Field(alias="customAgentType")] = None
     description: str | None = None
     is_fork: Annotated[bool | None, Field(alias="isFork")] = None
+    launched_with_defaults: Annotated[bool | None, Field(alias="launchedWithDefaults")] = None
     model: str | None = None
     name: str | None = None
     parent_agent_id: Annotated[str | None, Field(alias="parentAgentId")] = None

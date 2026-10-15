@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
-
 from pydantic import BaseModel
 
 from harness.impl.claude_code.canonical.record_common import FOREIGN, ForeignMetadata
@@ -19,12 +17,6 @@ from harness.impl.claude_code.canonical.record_usage_base import (
 )
 
 
-class UsageInferenceGeo(StrEnum):
-    """Represent usage inference geo."""
-
-    NOT_AVAILABLE = "not_available"
-
-
 class MessageUsage(BaseModel):
     """Represent message usage."""
 
@@ -37,7 +29,10 @@ class MessageUsage(BaseModel):
     server_tool_use: UsageServerToolUse | None = None
     service_tier: UsageServiceTier | None = None
     cache_creation: UsageCacheCreation | None = None
-    inference_geo: UsageInferenceGeo | None = None
+    # The region of the model server. It was always "not_available" until
+    # Claude Code 2.1.300 wrote "global". Nothing reads it, and a closed list
+    # failed every assistant record of a session at each new region.
+    inference_geo: str | None = None
     iterations: tuple[UsageIteration, ...] | None = None
     speed: UsageSpeed | None = None
     # Claude Code 2.1.285 reports a fallback credit on every usage (corpus: always null so far).
@@ -70,3 +65,6 @@ class MessageObject(BaseModel):
     # message (corpus: always an empty list so far). A record it refuses loses
     # the whole message, so the field is read even when empty.
     input_transformations: list[ForeignMetadata] | None = None
+    # Claude Code 2.1.300 writes the request's effort on an `api-request-blob`
+    # record (corpus: `{"effort": "xhigh"}`). Nothing reads it.
+    output_config: ForeignMetadata | None = None

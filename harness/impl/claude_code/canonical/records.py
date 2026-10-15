@@ -50,7 +50,6 @@ UsageIterationType = usage_base_records.UsageIterationType
 UsageIteration = usage_base_records.UsageIteration
 UsageServiceTier = usage_base_records.UsageServiceTier
 UsageSpeed = usage_base_records.UsageSpeed
-UsageInferenceGeo = usage_records.UsageInferenceGeo
 MessageUsage = usage_records.MessageUsage
 MessageObject = usage_records.MessageObject
 TranscriptDocument = transcript_common_records.TranscriptDocument

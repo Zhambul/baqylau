@@ -61,6 +61,19 @@ class AdvisorToolResultBlock(BaseModel):
     content: ForeignMetadata | None = None
 
 
+class ToolAdditionBlock(BaseModel):
+    """Represent a tool that became available during the session.
+
+    Claude Code 2.1.300 writes it in an `api-request-blob` record (corpus:
+        `{"type": "tool_addition", "tool": {"type": "tool_reference", "name":
+        "advisor"}}`, or a `tool_definition` with the full schema). Nothing reads it.
+    """
+
+    model_config = FOREIGN
+    type: Literal["tool_addition"] = "tool_addition"
+    tool: ForeignMetadata | None = None
+
+
 MessageContentBlock = Annotated[
     TextBlock
     | ToolUseBlock
@@ -69,6 +82,7 @@ MessageContentBlock = Annotated[
     | ImageBlock
     | FallbackBlock
     | ServerToolUseBlock
-    | AdvisorToolResultBlock,
+    | AdvisorToolResultBlock
+    | ToolAdditionBlock,
     Field(discriminator="type"),
 ]

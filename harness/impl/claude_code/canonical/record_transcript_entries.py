@@ -29,7 +29,8 @@ class TeammateIdleNotificationDocument(BaseModel):
     the final answer of the teammate. It is listed because this model FORBIDS an
     unknown field, and a notification it refuses leaves the lead waiting for a
     subagent that has already finished. Claude Code 2.1.296 can send `result`
-    with no `idleReason`.
+    with no `idleReason`, and 2.1.299 added `summary`, the short line of the
+    teammate's last message.
     """
 
     model_config = FOREIGN
@@ -38,6 +39,7 @@ class TeammateIdleNotificationDocument(BaseModel):
     timestamp: str | None = None
     idle_reason: Annotated[str | None, Field(alias="idleReason")] = None
     failure_reason: Annotated[str | None, Field(alias="failureReason")] = None
+    summary: str | None = None
     result: str | None = None
 
 
@@ -136,6 +138,8 @@ class AssistantRecord(BaseModel):
     error: str | None = None
     error_details: Annotated[ForeignMetadata | str | None, Field(alias="errorDetails")] = None
     request_id: Annotated[str | None, Field(alias="requestId")] = None
+    # Claude Code 2.1.300 names the request record of the reply (corpus: a UUID).
+    request_ref: Annotated[str | None, Field(alias="requestRef")] = None
     api_block_index: Annotated[int | None, Field(alias="apiBlockIndex")] = None
     effort: str | HookEffort | None = None
     per_turn_effort: Annotated[str | HookEffort | None, Field(alias="perTurnEffort")] = None

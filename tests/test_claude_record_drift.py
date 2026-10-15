@@ -85,15 +85,17 @@ def test_teammate_idle_notification_result(idle_reason: str | None) -> None:
     """Keep reading an idle notification that carries the answer of a teammate.
 
     Claude Code 2.1.269 added `result`, and 2.1.296 can send it with no
-    `idleReason`. The notification model forbids an unknown field, and the lead
-    waits for a subagent that already finished when the record is refused.
+    `idleReason`. Claude Code 2.1.299 added `summary`. The notification model
+    forbids an unknown field, and the lead waits for a subagent that already
+    finished when the record is refused.
     """
-    document = {"from": "e2e_terminal_color_work", "result": "TERMINAL_COLOR_DONE"}
+    document = {"from": "e2e_terminal_color_work", "result": "TERMINAL_COLOR_DONE", "summary": "[to lead] Done"}
     if idle_reason is not None:
         document["idleReason"] = idle_reason
     record = record_transcript_entries.TeammateIdleNotificationDocument.model_validate(document)
 
     assert record.idle_reason == idle_reason
+    assert record.summary == "[to lead] Done"
     assert record.result == "TERMINAL_COLOR_DONE"
 
 

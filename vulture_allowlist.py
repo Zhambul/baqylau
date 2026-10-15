@@ -299,6 +299,7 @@ container  # MessageObject
 context_management  # MessageObject
 diagnostics  # MessageObject
 input_transformations  # MessageObject Claude 2.1 field
+output_config  # MessageObject Claude 2.1.300 field
 sender_task_id  # Origin
 parent_uuid  # UserRecord / AssistantRecord / SystemRecord / AttachmentRecord
 session_id  # UserRecord / AssistantRecord / SystemRecord / AttachmentRecord / TitleRecord
@@ -335,6 +336,7 @@ repeats_compact_summary  # UserRecord Claude 2.1.294 field
 requested_model  # AssistantRecord Claude 2.1.295 field
 thinking_display  # AssistantRecord Claude 2.1.296 field
 api_error_params  # AssistantRecord Claude 2.1.296 field
+request_ref  # AssistantRecord Claude 2.1.300 field
 usage_limit_note  # UserRecord Claude 2.1.296 field
 is_aborted_mid_stream  # AssistantRecord
 is_api_error_message  # AssistantRecord
@@ -448,6 +450,7 @@ rendered_in_human_turn  # AttachmentRecord
 request_non_interactive  # AgentMetaFile
 request_shape  # AgentMetaFile
 spawned_agent_type  # AgentMetaFile
+launched_with_defaults  # AgentMetaFile Claude 2.1.300 field
 spawned_with_worktree  # AgentMetaFile
 spawn_depth  # AgentMetaFile
 stopped_by_user  # AgentMetaFile
@@ -600,7 +603,6 @@ ULTRA  # harness/impl/codex/model.py CodexEffort
 FALLBACK_MESSAGE  # records.py UsageIterationType
 ADVISOR_MESSAGE  # records.py UsageIterationType Claude 2.1.296 value
 STANDARD  # records.py UsageServiceTier / UsageSpeed
-NOT_AVAILABLE  # records.py UsageInferenceGeo
 log_directory  # OpenCode2 PluginOptions: serialized as logDirectory for the native plugin.
 package  # OpenCode2 PluginPackage: serialized native package reference.
 REQUESTED  # domain/extension_jobs.py JobCancelStatus: built by value from the SDK stop status.
