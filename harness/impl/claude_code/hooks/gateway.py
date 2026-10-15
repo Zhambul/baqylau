@@ -103,6 +103,20 @@ def _source_context(
     )
 
 
+def _unread_event(payload: bytes) -> bool:
+    """Read only the event name, so that an unread event is not validated.
+
+    A delivery without an event name is checked in full, so that a delivery
+    that is not complete is still refused.
+
+    Returns:
+        True for a named event that is not in `HookEvent`.
+
+    """
+    hook_event_name = records.HookEventName.model_validate_json(payload).hook_event_name
+    return hook_event_name is not None and hook_event_name not in constants.HookEvent
+
+
 class ClaudeHookGateway(HarnessHookGateway):
     """Convert Claude Code hook deliveries into the harness event model."""
 
@@ -110,10 +124,16 @@ class ClaudeHookGateway(HarnessHookGateway):
     def receive_hook(self, harness_hook_request: HarnessHookRequest) -> HarnessHookResponse:
         """Convert one hook delivery.
 
+        A delivery of an event that baqylau does not read gives no raw event
+        and no reply. An install from before the hook set still sends such
+        events, and they give no fact.
+
         Returns:
             The harness hook response.
 
         """
+        if _unread_event(harness_hook_request.payload):
+            return HarnessHookResponse((), b"")
         document = records.HookPayload.model_validate_json(harness_hook_request.payload)
         hook_observation = observation.hook_observation(
             document, harness_hook_request.payload, harness_hook_request.client_process_id,

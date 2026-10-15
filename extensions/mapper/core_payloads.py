@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Map every registered core payload without open document dictionaries."""
 
+from functools import cache
+
 from baqylau_extension_api.core.payloads import CorePayload
 from baqylau_extension_api.core.registry import CORE_MODELS
 from baqylau_extension_api.errors import ExtensionContractError
@@ -55,5 +57,18 @@ def _map_to_public(payload: EventPayload) -> CorePayload:
 
 def _map_to_private(payload: CorePayload) -> EventPayload:
     validated = PUBLIC_PAYLOAD.validate_python(payload)
-    adapter = TypeAdapter(events.PAYLOAD_TYPES[validated.kind])
-    return adapter.validate_json(validated.model_dump_json(exclude={"kind"}))
+    return private_adapter(validated.kind).validate_json(validated.model_dump_json(exclude={"kind"}))
+
+
+@cache
+def private_adapter(kind: str) -> TypeAdapter[EventPayload]:
+    """Build the validator of one private payload type once.
+
+    An adapter builds its schema when it is made, and this costs more than
+    the validation. Each fact that an extension proposes maps one payload.
+
+    Returns:
+        The validator of the private payload type.
+
+    """
+    return TypeAdapter(events.PAYLOAD_TYPES[kind])

@@ -14,7 +14,7 @@ from harness.contract import HarnessRawEventSource
 from harness.models.session import Session
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterator, Mapping
 
     from engine.interpret.dependencies import InterpreterDependencies
     from harness.contract import TerminalWindows
@@ -28,12 +28,38 @@ class SessionSourceBatch:
     sources: tuple[HarnessRawEventSource, ...]
 
 
-def _watch_paths(batches: list[SessionSourceBatch]) -> set[Path]:
-    paths: set[Path] = set()
+def _watched(batches: list[SessionSourceBatch]) -> Iterator[str]:
     for batch in batches:
         for source in batch.sources:
-            paths.update(Path(path).resolve() for path in source.watch_paths())
-    return paths
+            yield from source.watch_paths()
+
+
+class _WatchPaths:
+    """Resolve each watch path once while a source watches it.
+
+    Each file notice pulls all sources, and a resolve reads each folder of a
+    path. Before, these reads used about 8 percent of the daemon time while
+    agents worked. A harness does not change the links of its folders while
+    its session runs, so a watched path keeps its first resolve.
+    """
+
+    def __init__(self) -> None:
+        """Start with no resolved path."""
+        self._resolved: dict[str, Path] = {}
+
+    def resolve(self, batches: list[SessionSourceBatch]) -> set[Path]:
+        """Resolve the new paths, and forget the paths that no source watches now.
+
+        Returns:
+            The physical path of each watched file.
+
+        """
+        self._resolved = {path: self._resolve_once(path) for path in _watched(batches)}
+        return set(self._resolved.values())
+
+    def _resolve_once(self, path: str) -> Path:
+        known = self._resolved.get(path)
+        return Path(path).resolve() if known is None else known
 
 
 class RawEventPuller:
@@ -51,11 +77,12 @@ class RawEventPuller:
         self.watch_files: Callable[[set[Path]], None] = lambda _paths: None
         self.retry: Callable[[], None] = lambda: None
         self._positions = source_positions.SourcePositions(interpreter_dependencies.repositories.raw_events)
+        self._watch_paths = _WatchPaths()
 
     def pull(self, terminal_windows: TerminalWindows) -> None:
         """Pull all watchable session sources."""
         batches = self._source_batches(terminal_windows)
-        self.watch_files(_watch_paths(batches))
+        self.watch_files(self._watch_paths.resolve(batches))
         identities = tuple(
             dict.fromkeys(
                 source.source_identity for batch in batches for source in batch.sources if source.source_identity

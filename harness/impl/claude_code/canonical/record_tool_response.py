@@ -102,6 +102,18 @@ class CliGoesOnReason(StrEnum):
     RESUME = "resume"
 
 
+class HookEventName(BaseModel):
+    """Read only the event name of one hook delivery.
+
+    The gateway reads this first. A delivery of an event that baqylau does not
+    read is then not validated against the closed model below, so a new field
+    in such an event causes no error.
+    """
+
+    model_config = OPEN_FOREIGN
+    hook_event_name: str | None = None
+
+
 class HookPayload(BaseModel):
     """Represent hook payload.
 

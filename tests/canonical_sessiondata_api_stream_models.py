@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import TYPE_CHECKING, Never
 
 import domain as domain_modules
@@ -16,7 +17,7 @@ from harness.models import probe as probe_models
 from tests import canonical_sessiondata_api_values as api_values
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Iterator
 
     from audit.documents import AuditContent
 
@@ -47,6 +48,21 @@ class ApplicationSnapshots:
         """Initialize the object."""
         self.enabled = True
         self.reads = 0
+        self.watchers = 0
+
+    @contextlib.contextmanager
+    def watching(self) -> Iterator[None]:
+        """Count the streams that show the snapshot.
+
+        Yields:
+            Control to the stream.
+
+        """
+        self.watchers += 1
+        try:
+            yield
+        finally:
+            self.watchers -= 1
 
     def snapshot(self) -> preference_models.ApplicationPreferences:
         """Return snapshot.

@@ -10,7 +10,11 @@ if TYPE_CHECKING:
     from tests.raw_record_types import Violation
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW_RECORD_ALLOWED: frozenset[str] = frozenset()
+RAW_RECORD_ALLOWED: frozenset[str] = frozenset((
+    # Uvicorn's protocols read this list of header pairs for each response.
+    "api/quiet_server.py:_CurrentHeaders.default_headers.return",
+    "api/quiet_server.py:_CurrentHeaders.default_headers._headers",
+))
 
 
 def production_packages() -> tuple[str, ...]:

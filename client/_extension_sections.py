@@ -2,7 +2,9 @@
 """Read and paint the extension sections of a session mirror or scoreboard.
 
 A section refreshes at most every two seconds, and at once when the pane width
-changes. When the daemon does not answer, the pane keeps its last sections.
+changes. A pane with no section asks only every thirty seconds: most panes
+have no section, and a pane gets one only when an extension that adds one is
+enabled. When the daemon does not answer, the pane keeps its last sections.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from _render_rows import rows
 from _render_styles import _ScorePart
 
 REFRESH_SECONDS = 2.0
+EMPTY_REFRESH_SECONDS = 30.0
 REQUEST_TIMEOUT_SECONDS = 1.0
 SECTION_ROWS = 24
 UNAVAILABLE = "%s is not available."
@@ -46,8 +49,7 @@ class SectionCache:
 
         """
         now = time.monotonic()
-        fresh = self._fetched_at is not None and now - self._fetched_at < REFRESH_SECONDS
-        if fresh and width == self._width:
+        if width == self._width and self._fresh(now):
             return self._reply
         self._fetched_at = now
         self._width = width
@@ -57,6 +59,14 @@ class SectionCache:
         if payload is not None:
             self._reply = _model_terminal.PaneSectionsReply.model_validate_json(payload)
         return self._reply
+
+    def _fresh(self, now: float) -> bool:
+        if self._fetched_at is None:
+            return False
+        refresh_seconds = REFRESH_SECONDS
+        if not (self._reply.views or self._reply.unavailable):
+            refresh_seconds = EMPTY_REFRESH_SECONDS
+        return now - self._fetched_at < refresh_seconds
 
 
 def mirror_rows(reply: _model_terminal.PaneSectionsReply, width: int) -> tuple[str, ...]:

@@ -143,8 +143,10 @@ class SessionDraftOperations:
 
 
 def _tasks(session_application_context: SessionApplicationContext, session_id: SessionId) -> tuple[SessionTask, ...]:
-    session_record = session_application_context.core.session_data_repository.read(session_id)
-    return () if session_record is None else session_record.session.tasks
+    # A session stream reads the snapshot each second. The tasks are in the
+    # session row, so the read does not decode the facts of each actor.
+    leads = session_application_context.core.session_data_repository.lead_sessions((session_id,))
+    return leads[0].session.tasks if leads else ()
 
 
 class SessionSnapshotOperations(SessionApplicationContext):

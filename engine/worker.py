@@ -24,6 +24,23 @@ from engine.interpret.output_source import MAXIMUM_LIFETIME_SECONDS
 from engine.react.loop import ReactionLoop
 from extensions.processing_contract import ExtensionProcessingBatch
 
+# The interpretation journals were the largest part of the store: about 10 KB
+# for each raw event, about 1.3 GB on a busy day, and kept forever. They are
+# debug data. An exact commit retry reads a journal again within seconds;
+# after that, only the audit command reads its steps, to debug a recent
+# session. So only the last day stays. SQLite puts the deleted pages on its
+# free list and new rows use them again, so the file stops growing for them.
+JOURNAL_LIFETIME_SECONDS = 24 * 60 * 60
+# One write transaction removes this many journals and holds the write lock
+# for about 0.15 s. A batch writes each index page that it changes once, so
+# a smaller batch writes more: 26 KB for each journal at 500, 16 KB at 2,000.
+JOURNAL_BATCH = 2_000
+# A full batch can leave more old journals. The next batch waits this long,
+# so the other stages and writers can go between two batches.
+BACKLOG_SECONDS = 1.0
+RETENTION_INTERVAL_SECONDS = 60 * 60
+RETENTION_KEY = "journal retention"
+
 
 class EngineWorker:
     """Own one ordered worker and its external input subscriptions."""
@@ -88,7 +105,9 @@ class EngineWorker:
             # A file notice uses the windows of the last second. An exit
             # changes them, so the source read samples them again.
             self.interpreter.terminal_snapshots.invalidate()
-        if work_kind in {WorkKind.EXTENSIONS, WorkKind.PROCESSES}:
+        if work_kind is WorkKind.RETENTION:
+            _remove_old_journals(self, raw_waiting=self._raw_share.waiting)
+        if work_kind in {WorkKind.EXTENSIONS, WorkKind.PROCESSES, WorkKind.RETENTION}:
             return
         if work_kind is WorkKind.SOURCES:
             self._subscriptions()
@@ -104,7 +123,7 @@ class EngineWorker:
             return
         if sources is not None:
             with self._raw_share.measure_raw():
-                mixed_processing.read_mixed(
+                self._raw_share.waiting = mixed_processing.read_mixed(
                     sources, self.interpreter.translation, self.work_queue, stop_event.is_set,
                     self._raw_share.budget(mixed_processing.MIXED_SECONDS),
                 )
@@ -144,3 +163,21 @@ def _react(engine_worker: EngineWorker, stop_event: Event, sources: ExtensionPro
     projection_stage.rebuild(engine_worker, sources)
     history_stage.reprocess(engine_worker, sources)
     observer_stage.observe(engine_worker, sources)
+
+
+def _remove_old_journals(engine_worker: EngineWorker, *, raw_waiting: bool) -> None:
+    """Remove one batch of old journals, then set the time of the next batch.
+
+    On a large store one batch holds the engine thread for seconds. So the
+    batch waits while raw input waits for its translation.
+    """
+    journals = engine_worker.extension_services.journals
+    if journals is None:
+        return
+    if raw_waiting:
+        engine_worker.work_queue.set_deadline(WorkKind.RETENTION, BACKLOG_SECONDS, RETENTION_KEY)
+        return
+    now = engine_worker.interpreter.dependencies.runtime.clock()
+    removed = journals.remove_journals(now - JOURNAL_LIFETIME_SECONDS, JOURNAL_BATCH)
+    delay = BACKLOG_SECONDS if removed >= JOURNAL_BATCH else RETENTION_INTERVAL_SECONDS
+    engine_worker.work_queue.set_deadline(WorkKind.RETENTION, delay, RETENTION_KEY)

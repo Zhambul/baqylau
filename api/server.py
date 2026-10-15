@@ -10,10 +10,9 @@ import contextlib
 import signal
 from typing import TYPE_CHECKING
 
-import uvicorn
-
 from api import dependencies
 from api.app import build_web_application
+from api.quiet_server import QuietServer, build_server
 from app import injection, provider_audit_storage
 from audit.documents import PortAudit
 
@@ -26,38 +25,14 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
 
 
-def build_server(web_application: FastAPI, graceful_shutdown_seconds: int = 3) -> uvicorn.Server:
-    """Build server.
-
-    One uvicorn server for an already-bound socket (passed to run()).
-        Shared with the HTTP test fixture so the tests exercise the daemon's real
-        engine configuration, not a lookalike.
-
-    Returns:
-        The server.
-
-    """
-    return uvicorn.Server(
-        uvicorn.Config(
-            web_application,
-            # The graceful path waits for open connections, and the SSE
-            # streams never close on their own — force-close after the grace.
-            timeout_graceful_shutdown=graceful_shutdown_seconds,
-            lifespan="on",
-            access_log=False,
-            log_level="warning",
-        ),
-    )
-
-
 def _bound_port_source(bound_socket: socket.socket) -> tuple[int, str]:
     host, port = bound_socket.getsockname()[:2]
     return int(port), f"http://{host}:{port}"
 
 
-def _run_uvicorn(server: uvicorn.Server, bound_socket: socket.socket) -> None:
+def _run_uvicorn(quiet_server: QuietServer, bound_socket: socket.socket) -> None:
     try:
-        server.run(sockets=[bound_socket])
+        quiet_server.run(sockets=[bound_socket])
     except KeyboardInterrupt:
         return
     finally:

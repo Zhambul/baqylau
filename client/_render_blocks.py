@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,12 @@ from _render_tasks import _rule
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+# The pane paints each block again after each frame, and the wrap of its texts
+# was almost all of the cost of a paint. Each text of a paint has at least one
+# row, and the pane can paint at two widths: its width, and its widest width.
+# So the rows of the texts of two full paints stay in memory.
+PAINTED_LINES = 2 * SCROLLBACK_ROWS
 
 
 @dataclass(frozen=True)
@@ -53,7 +60,7 @@ def _block(
     heading_rows = rows(heading, width, _RowOptions(mode=TRUNCATE_LAYOUT))
     painted = ["", _rule(width), *heading_rows]
     if content.summary:
-        painted.extend(_block_summary_rows(content.summary, width))
+        painted.extend(_text_rows(content.summary, width))
     painted.append(_rule(width))
     painted.extend(_block_stream_rows(content, chip_color, width))
     if content.finish is not None:
@@ -61,14 +68,6 @@ def _block(
         painted.extend(rows(content.finish, width, _RowOptions(mode=TRUNCATE_LAYOUT)))
         painted.append(_rule(width))
     return painted
-
-
-def _block_summary_rows(summary: str, width: int) -> list[str]:
-    return rows(
-        [Span(summary)],
-        width,
-        _RowOptions(continuation=(Span(TEXT_INDENT),)),
-    )
 
 
 def _block_heading(
@@ -96,16 +95,30 @@ def _block_stream_rows(
         The rows of the newest lines, oldest first.
 
     """
-    newest_rows: list[list[str]] = []
+    newest_rows: list[tuple[str, ...]] = []
     row_count = 0
-    rail = (Span("│ ", chip_color),)
-    options = _RowOptions(prefix=rail, continuation=rail)
     for line in _newest_lines(content, width):
         if row_count >= SCROLLBACK_ROWS:
             break
-        newest_rows.append(rows([Span(line)], width, options))
+        newest_rows.append(_text_rows(line, width, chip_color))
         row_count += len(newest_rows[-1])
     return [row for line_rows in reversed(newest_rows) for row in line_rows]
+
+
+@functools.lru_cache(maxsize=PAINTED_LINES)
+def _text_rows(text: str, width: int, rail_color: Color | None = None) -> tuple[str, ...]:
+    """Paint the summary of a block, or one line of its output behind a rail of the rail color.
+
+    Returns:
+        The rows of the text.
+
+    """
+    if rail_color is None:
+        options = _RowOptions(continuation=(Span(TEXT_INDENT),))
+    else:
+        rail = (Span("│ ", rail_color),)
+        options = _RowOptions(prefix=rail, continuation=rail)
+    return tuple(rows([Span(text)], width, options))
 
 
 def _newest_lines(content: _BlockContent, width: int) -> Iterator[str]:

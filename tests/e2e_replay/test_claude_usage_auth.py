@@ -11,7 +11,7 @@ import pytest
 from harness.impl.claude_code.usage import live
 from harness.impl.claude_code.usage.rows import ClaudeCodeUsage
 from harness.runtime import HarnessRuntimeConfig
-from harness.services.usage import ApplicationUsageState
+from harness.services.usage_state import ApplicationUsageState
 from tests import http_test_assets, http_test_controls
 from tests.plugin_tests.support_launch import claude_usage_response
 from tests.provider_graph import ProviderGraph

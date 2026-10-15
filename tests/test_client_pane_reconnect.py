@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m|\x1b\[H|\x1b\[2J|\x1b\[3J")
+CLEAR = "\x1b[H\x1b[2J\x1b[3J"
 SIGWINCH = 28
 SIGALRM = 14
 SLEEPS_BEFORE_STOP = 2
@@ -52,14 +53,12 @@ class _FirstConnectOnly:
 class _TickingSleep:
     """Tick the clock once during each wait, and stop the loop after the second wait."""
 
-    def __init__(self, capsys: pytest.CaptureFixture[str]) -> None:
-        self.capsys = capsys
+    def __init__(self) -> None:
         self.handlers: dict[int, Callable[[], None]] = {}
         self.sleeps = 0
 
     def __call__(self, _seconds: float) -> None:
         self.sleeps += 1
-        self.capsys.readouterr()
         self.handlers[SIGALRM]()
         if self.sleeps == SLEEPS_BEFORE_STOP:
             raise _StopError
@@ -84,13 +83,19 @@ def _patch_pane_loop(monkeypatch: pytest.MonkeyPatch, sleep: _TickingSleep) -> N
 def test_scoreboard_keeps_session_on_reconnect(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A clock tick after a failed connect paints the session of the last connect."""
-    _patch_pane_loop(monkeypatch, _TickingSleep(capsys))
+    """A clock tick after a failed connect paints the session of the last connect.
+
+    The pane writes only a changed picture, so each picture that it wrote must
+    show the session.
+    """
+    _patch_pane_loop(monkeypatch, _TickingSleep())
     pane_module = test_client_loading.load_shared("terminal_pane")
 
     with pytest.raises(_StopError):
         pane_module._run_pane("127.0.0.1", 1, "session-one", "scoreboard")  # noqa: SLF001 -- Run the pane loop.
 
-    painted = ANSI.sub("", capsys.readouterr().out)
-    assert "session-one" in painted
-    assert f"{COMMAND_COUNT} cmds" in painted
+    written = capsys.readouterr().out.split(CLEAR)[1:]
+    pictures = [ANSI.sub("", picture) for picture in written]
+    assert pictures
+    assert all("session-one" in painted for painted in pictures)
+    assert all(f"{COMMAND_COUNT} cmds" in painted for painted in pictures)

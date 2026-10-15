@@ -6,7 +6,7 @@ from typing import Protocol
 import _daemon
 import _http
 import _model
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 STREAM_STALL_SECONDS = 35.0
 # A command whose start is older than this many pages shows no output.
@@ -26,23 +26,19 @@ class PaneReader(Protocol):
         """Apply a deferred repaint."""
         ...
 
+    def shows_whole_feed(self, model: _model.SessionModel) -> bool:
+        """Tell whether a paint of the model shows each item of its feed."""
+        ...
 
-def _snapshot(path: str, host: str, port: int) -> _model.SnapshotDocument | None:
+
+def _read[DocumentT: BaseModel](
+    path: str, host: str, port: int, shape: type[DocumentT],
+) -> DocumentT | None:
     payload = _daemon.get(path, host, port)
     if payload is None:
         return None
     try:
-        return _model.SnapshotDocument.model_validate_json(payload)
-    except ValidationError:
-        return None
-
-
-def _page(path: str, host: str, port: int) -> _model.EntryPageDocument | None:
-    payload = _daemon.get(path, host, port)
-    if payload is None:
-        return None
-    try:
-        return _model.EntryPageDocument.model_validate_json(payload)
+        return shape.model_validate_json(payload)
     except ValidationError:
         return None
 
@@ -59,46 +55,66 @@ def connect(pane: PaneReader, host: str, port: int, session_id: str) -> bool:
         True if a valid snapshot and its entry pages were loaded.
 
     """
-    snapshot = _snapshot(_http.SESSION_DATA_PATH % session_id, host, port)
+    snapshot = _read(_http.SESSION_DATA_PATH % session_id, host, port, _model.SnapshotDocument)
     if snapshot is None:
         return False
-    model = _model.SessionModel()
-    model.apply_snapshot(snapshot)
-    pages = _pages(session_id, model.cursor, host, port)
-    if pages is None:
-        return False
-    for page in pages:
-        model.apply_page(page)
+    pages: list[_model.EntryPageDocument] = []
+    model = _model_of(snapshot, pages)
+    while not pages or _reads_older(pane, model, pages):
+        page = _read(_entries_path(session_id, snapshot.cursor, pages), host, port, _model.EntryPageDocument)
+        if page is None:
+            return False
+        pages.insert(0, page)
+        model = _model_of(snapshot, pages)
     pane.model = model
     return True
 
 
-def _pages(session_id: str, cursor: int, host: str, port: int) -> list[_model.EntryPageDocument] | None:
-    """Read the newest entry page, then older pages until each shell part has its start.
+def _entries_path(session_id: str, cursor: int, pages: list[_model.EntryPageDocument]) -> str:
+    """Name the newest entry page, or the page before the oldest page that the pane has.
+
+    Returns:
+        The path of the next entry page.
+
+    """
+    if not pages:
+        return _http.SESSION_ENTRIES_PATH % (session_id, cursor)
+    return _http.SESSION_OLDER_ENTRIES_PATH % (session_id, cursor, pages[0].oldest_cursor)
+
+
+def _reads_older(pane: PaneReader, model: _model.SessionModel, pages: list[_model.EntryPageDocument]) -> bool:
+    """Tell whether the pane reads the entry page before its oldest page.
 
     The model drops a shell part whose start it does not have. A long command
     can fill the newest page with its output, and its start is then in an
-    older page.
+    older page. Each item of an older page is older than each item of the
+    model. Thus an older page cannot change a paint that does not show the
+    oldest item of the model, and the pane does not read it.
 
     Returns:
-        The pages, oldest first, or None for a failed read.
+        True if a shell part has no start, and the pane shows each item of its model.
 
     """
-    page = _page(_http.SESSION_ENTRIES_PATH % (session_id, cursor), host, port)
-    if page is None:
-        return None
-    pages = [page]
-    while (
+    return (
         pages[0].has_more
         and len(pages) <= MAXIMUM_OLDER_PAGES
         and _model.lacks_shell_start(entry for read in pages for entry in read.entries)
-    ):
-        path = _http.SESSION_OLDER_ENTRIES_PATH % (session_id, cursor, pages[0].oldest_cursor)
-        older = _page(path, host, port)
-        if older is None:
-            return None
-        pages.insert(0, older)
-    return pages
+        and pane.shows_whole_feed(model)
+    )
+
+
+def _model_of(snapshot: _model.SnapshotDocument, pages: list[_model.EntryPageDocument]) -> _model.SessionModel:
+    """Build a model from a snapshot and its entry pages, oldest page first.
+
+    Returns:
+        The new model.
+
+    """
+    model = _model.SessionModel()
+    model.apply_snapshot(snapshot)
+    for page in pages:
+        model.apply_page(page)
+    return model
 
 
 def follow(pane: PaneReader, host: str, port: int, session_id: str) -> None:

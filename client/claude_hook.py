@@ -5,7 +5,10 @@
 ~/.claude/settings.json names THIS FILE, once per hook event, and a harness
 captures that path at session start and caches it for the process lifetime — so
 the name is a published API. Add a new path first, repoint the config, and
-remove the old file only once those sessions have ended.
+remove the old file only once those sessions have ended. The installer
+(`harness/impl/claude_code/install.py`) writes that config: only the events
+that baqylau reads, and `python -I -S`, because this process imports only the
+standard library.
 
 It reads its stdin, stamps the flat values only this process can observe, POSTs
 the exact bytes and writes back whatever comes. It parses nothing, decides

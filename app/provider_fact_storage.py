@@ -17,6 +17,7 @@ from repository.contract import (
 from repository.impl.sqlite import (
     canonical_events as sqlite_canonical_events,
     interpretations as sqlite_interpretations,
+    journal_retention as sqlite_journal_retention,
     observations as sqlite_observations,
     raw_events as sqlite_raw_events,
     shell_output as sqlite_shell_output,
@@ -77,6 +78,17 @@ def interpretations(database: database_providers.MainDb) -> interpretation_contr
 
     """
     return sqlite_interpretations.SqliteInterpretationRepository(database)
+
+
+@singleton
+def journal_retention(database: database_providers.MainDb) -> interpretation_contract.JournalRetention:
+    """Remove the debug journals of old interpretations.
+
+    Returns:
+        The journal retention over the main store.
+
+    """
+    return sqlite_journal_retention.SqliteJournalRetention(database)
 
 
 @singleton

@@ -78,6 +78,7 @@ WebSearchResultSet = tool_response_base_records.WebSearchResultSet
 ToolResponse = tool_response_records.ToolResponse
 ToolCallNative = tool_response_records.ToolCallNative
 HookEffort = tool_response_records.HookEffort
+HookEventName = tool_response_records.HookEventName
 HookPayload = tool_response_records.HookPayload
 CliGoesOnReason = tool_response_records.CliGoesOnReason
 OTelAttributeValue = otel_records.OTelAttributeValue

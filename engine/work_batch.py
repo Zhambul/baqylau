@@ -63,11 +63,13 @@ class RawShare:
     One thread runs all stages. When the store is slow, each stage is slow.
     A fixed raw interval then gives one verdict for each long pass, and the
     backlog grows without limit. With this share, raw interpretation keeps
-    at least about half of the engine time.
+    at least about half of the engine time. `waiting` tells that the last raw
+    stage left input, so a stage that can wait does not take its time.
     """
 
     other_seconds: float = 0
     raw_seconds: float = 0
+    waiting: bool = False
 
     def budget(self, minimum: float) -> float:
         """Return the time for the raw stage of this pass.

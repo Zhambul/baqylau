@@ -52,6 +52,7 @@ class _PaneRenderingContext(Protocol):
     _widest: int
     _opened: frozenset[str]
     _published: dict[str, str]
+    _painted: str
 
     def paint(self) -> None:
         """Paint one complete terminal pane."""
@@ -79,7 +80,9 @@ class PaneRendering:
         """Paint one complete terminal pane.
 
         A resize signal that comes during the paint paints the pane again at
-        the new width.
+        the new width. The pane writes a picture only when it is not the
+        picture on the screen, so a clock tick or a frame that changes nothing
+        that the pane shows writes nothing.
         """
         if self._busy:
             self._resized = True
@@ -88,10 +91,28 @@ class PaneRendering:
             self._resized = False
             self.width = terminal_width()
             picture = self._picture()
-            sys.stdout.write(picture)
-            sys.stdout.flush()
+            if picture != self._painted:
+                sys.stdout.write(picture)
+                sys.stdout.flush()
+                self._painted = picture
         if self._resized:
             self.paint()
+
+    def shows_whole_feed(self: _PaneRenderingContext, model: _model.SessionModel) -> bool:
+        """Tell whether a paint of the model shows each item of its feed.
+
+        The paint is at the widest width with no expanded item, because that
+        paint shows the most items. The scoreboard shows no feed item.
+
+        Returns:
+            True if the mirror paint reaches the oldest item of the model.
+
+        """
+        if self.kind != "mirror":
+            return False
+        widest = max(self._widest, terminal_width())
+        shown = _render.mirror_rows(model, widest).shown
+        return shown == len(list(model.feed()))
 
     def _picture(self: _PaneRenderingContext) -> str:
         if self.kind == "mirror":

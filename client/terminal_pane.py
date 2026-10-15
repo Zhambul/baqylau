@@ -39,6 +39,10 @@ class Pane(_pane_rendering.PaneRendering, _pane_signals.PaneSignals, _pane_state
         self._widest = 0
         self._opened = _handoff.opened(session_id, kind)
         self._published: dict[str, str] = {}
+        # The scoreboard paints its clock at each tick. The mirror has no clock.
+        self.clock_seconds: float = CLOCK_TICK_SECONDS if kind == "scoreboard" else 0
+        self._due = False
+        self._painted = ""
 
 
 def main(arguments: list[str]) -> None:
@@ -63,9 +67,10 @@ def _run_pane(host: str, port: int, session_id: str, kind: str) -> None:
     pane = Pane(kind, session_id, _extension_sections.SectionCache(host, port, session_id, kind))
     signal.signal(signal.SIGWINCH, pane.resized)
     signal.signal(_handoff.REPAINT_SIGNAL, pane.expanded)
-    if kind == "scoreboard":
-        signal.signal(signal.SIGALRM, pane.ticked)
-        signal.setitimer(signal.ITIMER_REAL, CLOCK_TICK_SECONDS, CLOCK_TICK_SECONDS)
+    # The timer paints a burst of frames once, and it ticks the scoreboard clock.
+    signal.signal(signal.SIGALRM, pane.ticked)
+    if pane.clock_seconds:
+        signal.setitimer(signal.ITIMER_REAL, pane.clock_seconds, pane.clock_seconds)
     while True:
         _handoff.hold(session_id, kind)
         try:

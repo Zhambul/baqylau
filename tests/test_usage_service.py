@@ -10,13 +10,12 @@ from harness.models.usage import (
     UsageRow,
 )
 from harness.registry import HarnessRegistry
-from harness.services.usage import (
+from harness.services.usage import USAGE_SHARED_CACHE_SECONDS_VARIABLE, HarnessUsageService
+from harness.services.usage_state import (
     USAGE_INITIAL_DELAY_VARIABLE,
     USAGE_REFRESH_SECONDS,
     USAGE_REFRESH_VARIABLE,
-    USAGE_SHARED_CACHE_SECONDS_VARIABLE,
     ApplicationUsageState,
-    HarnessUsageService,
 )
 from tests.harness_names import CODEX_HARNESS
 from tests.usage_test_support import (
@@ -57,21 +56,24 @@ def test_harness_usage_service_uses_configured(monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setenv("BAQYLAU_USAGE_SHARED_CACHE", str(tmp_path / "usage.json"))
     monkeypatch.setenv(USAGE_SHARED_CACHE_SECONDS_VARIABLE, "600")
 
-    service = HarnessUsageService(HarnessRegistry())
+    service = HarnessUsageService(HarnessRegistry(), frozenset)
 
     assert service.shared_cache is not None
     assert service.shared_cache.max_age_seconds == SHARED_CACHE_MAX_AGE_SECONDS
 
 
 def test_app_usage_state_retries_after_transient() -> None:
-    """Verify application usage state retries after a transient source failure."""
+    """Verify application usage state reads again after a transient source failure."""
     source = FirstReadFailureUsageSource()
     stop = UsageRetryStop(source)
+    state = ApplicationUsageState(source, refresh_seconds=60)
+    state.usage_rows()
+    state.demand.wake = stop
 
-    ApplicationUsageState(source, refresh_seconds=60).run(stop)
+    state.run(stop)
 
     assert source.calls == READS_BEFORE_STOP
-    assert stop.delays == [5.0, 60]
+    assert stop.delays == [60, 60]
 
 
 def test_app_usage_state_publishes_only_changed() -> None:

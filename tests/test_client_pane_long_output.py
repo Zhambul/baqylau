@@ -1,5 +1,9 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""A long shell output costs a Kitty pane only the rows that its scrollback keeps."""
+"""A long shell output costs a Kitty pane only the rows that its scrollback keeps.
+
+The pane paints each command again after each frame. A paint wrapped each line
+of each command again, and that was almost all of the cost of a busy mirror.
+"""
 
 from __future__ import annotations
 
@@ -63,6 +67,20 @@ def test_long_output_screen_is_its_newest_lines() -> None:
     full = _screen(1, last)
 
     assert full == _screen(last - scrollback + 1, last)
+
+
+def test_repaint_wraps_no_line_again() -> None:
+    """A second paint of the same output wraps none of its lines, and the kept rows stay bounded."""
+    blocks = test_client_loading.load_shared("_render_blocks")
+    last = blocks.PAINTED_LINES * 3
+    first = _screen(1, last)
+    wrapped = blocks._text_rows.cache_info().misses  # noqa: SLF001 -- Count the wraps of the kept texts.
+
+    assert _screen(1, last) == first
+
+    kept = blocks._text_rows.cache_info()  # noqa: SLF001 -- Count the wraps of the kept texts.
+    assert kept.misses == wrapped
+    assert kept.currsize <= blocks.PAINTED_LINES
 
 
 def _screen(first: int, last: int) -> str:

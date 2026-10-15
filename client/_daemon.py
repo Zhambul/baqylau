@@ -3,7 +3,9 @@
 #
 # `http.client`, not `urllib.request`: measured 43 ms against 50 ms of total
 # process lifetime for a hook that does nothing else (the interpreter floor is
-# 23 ms), and a POST to a fixed local port needs nothing urllib adds.
+# 23 ms), and a POST to a fixed local port needs nothing urllib adds. For the
+# same reason this module does not import `dataclasses`: with `inspect`, it
+# added about 8 ms of CPU to each hook process.
 #
 # A failure never leaves this module. A client that cannot reach the daemon does
 # NOTHING — no debug row, no fallback store, no retry — because it must never
@@ -12,9 +14,8 @@
 # exception is `lines()`, whose caller reconnects for a living.
 from __future__ import annotations
 
-from dataclasses import dataclass
 from http import HTTPStatus, client as http_client
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from _daemon_exchange import connection, get_exchange, post_exchange, stream_lines
 
@@ -27,8 +28,7 @@ if TYPE_CHECKING:
 TIMEOUT_SECONDS = 5.0
 
 
-@dataclass(frozen=True, slots=True)
-class ConnectionOptions:
+class ConnectionOptions(NamedTuple):
     """Define the daemon connection for one request."""
 
     host: str = ""

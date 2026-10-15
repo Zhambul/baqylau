@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
-MAIN_SCHEMA_VERSION = 45
+MAIN_SCHEMA_VERSION = 46
 AUDIT_SCHEMA_VERSION = 1
 TOOL_COUNTS_REPAIR_VERSION = 15
 FIRST_REPEATED_REPAIR_VERSION = 21
@@ -1026,6 +1026,12 @@ _CONSUMER_MARK_TABLES = (
         "ON canonical_scope_heads(history_revision, head_cursor)"
     ),
 )
+# Version 46 indexes the body links by body. The journal retention deletes a
+# body when its last link goes, and the foreign key check of that delete
+# reads the links of the body. Without the index, each delete read all links.
+_JOURNAL_BODY_LINK_INDEX = (
+    "CREATE INDEX IF NOT EXISTS index_journal_bodies_digest ON interpretation_journal_bodies(digest)",
+)
 MAIN_MIGRATIONS = _repeat_repairs({
     34: _EXTENSION_SHUTDOWN_TABLES,
     37: _EXTENSION_JOB_TABLES,
@@ -1037,6 +1043,7 @@ MAIN_MIGRATIONS = _repeat_repairs({
     43: _FEED_SUMMARY_INDEX_MIGRATION,
     44: _FEED_ACTIVITY_INDEX_MIGRATION,
     45: _CONSUMER_MARK_TABLES,
+    46: _JOURNAL_BODY_LINK_INDEX,
     5: (
         """
         UPDATE session_data_actors
@@ -1919,7 +1926,7 @@ MAIN_SCHEMA = "".join((
         *_EXTENSION_SOURCE_TABLES, *_EXTENSION_RECORD_TABLES,
         *_EXTENSION_SHUTDOWN_TABLES, *_EXTENSION_JOB_TABLES, *_EXTENSION_OBSERVER_CURSOR_TABLES,
         *_CANONICAL_SCOPE_HEAD_TABLES, _EXTENSION_JOB_STATE_INDEX, *_EXTENSION_PROJECTION_GENERATION_TABLES,
-        *_EXTENSION_HEALTH_TABLES, *_CONSUMER_MARK_TABLES,
+        *_EXTENSION_HEALTH_TABLES, *_CONSUMER_MARK_TABLES, *_JOURNAL_BODY_LINK_INDEX,
     )), ";\n",
 ))
 

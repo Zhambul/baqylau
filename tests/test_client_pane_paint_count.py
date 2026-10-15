@@ -1,0 +1,104 @@
+# Copyright (c) 2026 Zhambyl Yermagambet
+"""A session pane writes a picture once for each burst of frames, and only when the picture changes.
+
+A busy mirror used up to a third of a core: it painted its whole scrollback
+again after each stream frame. The scoreboard wrote the same picture at each
+clock tick.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import TYPE_CHECKING
+
+from tests import client_test_models, test_client_loading
+
+if TYPE_CHECKING:
+    import pytest
+
+WIDTH = 80
+SESSION = "session-paint-count"
+CLEAR = "\x1b[H\x1b[2J\x1b[3J"
+FRAME_COUNT = 50
+TICK_COUNT = 10
+
+
+class _NoSections:
+    """Give the pane no extension sections, and ask the daemon nothing."""
+
+    def current(self, _width: int) -> object:
+        """Return no sections.
+
+        Returns:
+            An empty sections reply.
+
+        """
+        return test_client_loading.load_shared("_model_terminal").PaneSectionsReply()
+
+
+class _Timer:
+    """Record each start of the interval timer, in place of the real timer."""
+
+    def __init__(self) -> None:
+        self.starts: list[tuple[float, float]] = []
+
+    def __call__(self, _which: int, delay: float, interval: float = 0) -> None:
+        """Record one start."""
+        self.starts.append((delay, interval))
+
+
+def _pane(monkeypatch: pytest.MonkeyPatch, kind: str) -> object:
+    monkeypatch.setenv("COLUMNS", str(WIDTH))
+    monkeypatch.setattr(test_client_loading.load_shared("_handoff"), "publish", lambda *_arguments: None)
+    return test_client_loading.load_shared("terminal_pane").Pane(kind, SESSION, _NoSections())
+
+
+def _frame(row: int) -> str:
+    message = client_test_models.child_pane_entry(str(row), "message", {
+        "role": "assistant", "phase": "end_turn", "content": {"text": f"message {row}"},
+    })
+    return json.dumps({"entries": [message]})
+
+
+def test_burst_of_frames_paints_once(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """Fifty frames start one timer, and the timer paints all of them in one picture."""
+    timer = _Timer()
+    monkeypatch.setattr(test_client_loading.load_shared("_pane_signals").signal, "setitimer", timer)
+    pane = _pane(monkeypatch, "mirror")
+
+    for row in range(1, FRAME_COUNT + 1):
+        pane.apply("sessionData", _frame(row))  # type: ignore[attr-defined]
+    before_tick = capsys.readouterr().out
+    pane.ticked()  # type: ignore[attr-defined]
+    pictures = capsys.readouterr().out.split(CLEAR)[1:]
+
+    assert not before_tick
+    assert len(timer.starts) == 1
+    assert len(pictures) == 1
+    assert f"message {FRAME_COUNT}" in pictures[0]
+
+
+def _ticked_pictures(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, active: bool,
+) -> int:
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    pane = _pane(monkeypatch, "scoreboard")
+    pane.model.apply_snapshot({  # type: ignore[attr-defined]
+        "cursor": 1,
+        "session": {"session_id": SESSION, "lead_actor_id": "lead"},
+        "actors": [{"actor_id": "lead", "statistics": {"active_seconds": 5.0, "active": active}}],
+    })
+    for _ in range(TICK_COUNT):
+        now[0] += 1
+        pane.ticked()  # type: ignore[attr-defined]
+    return capsys.readouterr().out.count(CLEAR)
+
+
+def test_clock_tick_writes_only_a_changed_picture(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ten ticks of a stopped clock write one picture, and ten ticks of a running clock write ten."""
+    assert _ticked_pictures(monkeypatch, capsys, active=False) == 1
+    assert _ticked_pictures(monkeypatch, capsys, active=True) == TICK_COUNT

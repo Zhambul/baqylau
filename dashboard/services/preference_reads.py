@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Provide application preference read operations."""
 
+from contextlib import AbstractContextManager
+
 from core.daemon import contract as daemon_contract
 from dashboard import config
 from dashboard.services import preference_models
@@ -49,3 +51,12 @@ class ApplicationPreferenceReadOperations:
             ),
             usage_rows=self.core.usage_state.usage_rows(),
         )
+
+    def watching(self: ApplicationPreferenceContext) -> AbstractContextManager[None]:
+        """Keep the live parts of the snapshot fresh while a stream shows them.
+
+        Returns:
+            A context that ends the watch when it closes.
+
+        """
+        return self.core.usage_state.watching()

@@ -56,13 +56,17 @@ The hook pipeline is Python; the dashboard is a compiled Svelte application.
    allow_remote_control yes
    listen_on unix:/tmp/kitty
    ```
-3. Wire the hooks: point every supported Claude Code hook event directly at
-   the Claude Code plugin entry:
-   ```json
-   "hooks": { "PostToolUse": [ { "hooks": [
-       { "type": "command", "command": "/ABS/PATH/baqylau/.venv/bin/python /ABS/PATH/baqylau/client/claude_hook.py" } ] } ],
-       "…every other event…": [ "… same single entry …" ] }
+3. Install the Claude Code hooks. Run this again after each update:
+   ```sh
+   .venv/bin/python -m harness.impl.claude_code.install
    ```
+   It writes `client/claude_hook.py` into `~/.claude/settings.json` (or
+   `$CLAUDE_CONFIG_DIR/settings.json`) for each hook event that baqylau reads
+   (`HookEvent` in `harness/impl/claude_code/hooks/constants.py`), and
+   removes it from the other events. Claude Code starts one process for each
+   hook, so an event that gives no fact costs a process for nothing. The hooks
+   of other tools stay. A status line that runs through `client/claude_statusline.py`
+   then runs its own command directly.
 4. Wire the ⧉ copy links (`~/.config/kitty/open-actions.conf`):
    ```
    protocol baqylau-content

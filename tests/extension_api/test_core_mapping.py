@@ -53,3 +53,12 @@ def test_candidate_does_not_claim_acceptance() -> None:
     original = core_samples.original_event(core_samples.original_payload(core_samples.PAYLOADS[0]))
     restored = core_events.private_candidate(core_events.public_candidate(original))
     assert restored.cursor is None and restored.accepted_at is None
+
+
+def test_private_mapping_reuses_its_validator() -> None:
+    """Map a fact of the same type again with no new validator: a new one costs more than the map."""
+    payload = core_samples.PAYLOADS[0]
+    core_payloads.private_adapter.cache_clear()
+    for _ in range(3):
+        core_payloads.private_payload(payload)
+    assert core_payloads.private_adapter.cache_info().misses == 1

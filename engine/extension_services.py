@@ -12,6 +12,7 @@ from extensions.processing_contract import ExtensionProcessing, ExtensionProcess
 from extensions.projection_pass import ProjectionPass
 from extensions.projection_rebuild import ProjectionRebuild
 from repository.contract.history_reprocessing import HistoryStores
+from repository.contract.interpretations import JournalRetention
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class EngineExtensionServices(ExtensionProcessing):
     projection_rebuild: ProjectionRebuild | None = None
     histories: HistoryStores | None = None
     health: HealthTracker | None = None
+    journals: JournalRetention | None = None
 
     def capture_batch(self) -> AbstractContextManager[ExtensionProcessingBatch | None]:
         """Keep the normal core-only engine path free from dummy extension services.

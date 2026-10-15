@@ -34,7 +34,7 @@ def fixture_server(
     instances = seed(Path(temporary), port)
     from api import dependencies  # noqa: PLC0415 -- Seed the fixture port before loading the application graph.
     from api.app import build_web_application  # noqa: PLC0415 -- Load routes after the fixture environment is set.
-    from api.server import build_server  # noqa: PLC0415 -- Load server defaults after the fixture environment is set.
+    from api.quiet_server import build_server  # noqa: PLC0415 -- Load the server after the fixture environment is set.
 
     policy = resolve(instances, dependencies.policy)
     bound_socket.listen(policy.request_queue_size)

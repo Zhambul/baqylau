@@ -25,7 +25,7 @@ def test_working_directory_hook_fields() -> None:
 
 
 def test_instruction_hook_parent_path() -> None:
-    """Accept the parent path without losing the hook's original bytes."""
+    """Accept the parent path, and record nothing for an event that baqylau does not read."""
     payload = json.dumps({
         "hook_event_name": "InstructionsLoaded",
         "session_id": "instruction-session",
@@ -34,8 +34,8 @@ def test_instruction_hook_parent_path() -> None:
         "parent_file_path": "/work/CLAUDE.md",
     }).encode()
     response = ClaudeHookGateway().receive_hook(hooks.HarnessHookRequest(payload, None, None, None, None))
-    assert response.raw_events[0].payload == payload
-    record = record_tool_response.HookPayload.model_validate_json(response.raw_events[0].payload)
+    assert response == hooks.HarnessHookResponse((), b"")
+    record = record_tool_response.HookPayload.model_validate_json(payload)
     assert record.parent_file_path == "/work/CLAUDE.md"
 
 

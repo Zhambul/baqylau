@@ -17,6 +17,8 @@ class WorkKind(Enum):
     EXTENSION_SOURCES = auto()
     RAW = auto()
     CANONICAL = auto()
+    # Remove old debug data. It is the last stage, so new input goes first.
+    RETENTION = auto()
 
 
 class WorkQueue:

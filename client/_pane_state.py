@@ -17,6 +17,9 @@ class _PaneStateContext(Protocol):
     def paint(self) -> None:
         """Paint the pane."""
 
+    def paint_soon(self) -> None:
+        """Paint the pane after a short delay."""
+
     def _busy_state(self) -> contextlib.ExitStack:
         """Keep the pane busy for one update."""
 
@@ -25,11 +28,11 @@ class PaneState:
     """Provide terminal pane state-update operations."""
 
     def apply(self: _PaneStateContext, event: str, event_payload: str) -> None:
-        """Apply one event and paint the new state."""
+        """Apply one event, and paint the new state soon."""
         with self._busy_state():
             if event == "sessionData":
                 self.model.apply_frame(_model.StreamFrameDocument.model_validate_json(event_payload))
-        self.paint()
+        self.paint_soon()
 
     def deferred_repaint(self: _PaneStateContext) -> None:
         """Paint a resize that arrived during an update."""

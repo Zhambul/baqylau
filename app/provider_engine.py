@@ -34,12 +34,12 @@ def engine_extensions(
     """Group the daemon's optional extension boundaries.
 
     Returns:
-        Runtime publication, source processing, projection, observation, and job scheduling.
+        Runtime publication, source processing, projection, observation, job scheduling, and journal retention.
 
     """
     return EngineExtensionServices(
         runtime.manager, sources, passes.projections, passes.observers, jobs, passes.rebuilds, passes.histories,
-        health,
+        health, passes.journals,
     )
 
 

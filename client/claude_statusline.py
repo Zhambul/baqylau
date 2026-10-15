@@ -3,39 +3,31 @@
 """Run the configured Claude status line.
 
 Existing Claude settings name this stable file. Usage now comes from Claude's
-structured usage request, so this file only passes the input to the configured
-status-line command.
+structured usage request, so this file only runs the configured status-line
+command in its own place. `harness/impl/claude_code/install.py` removes this
+file from the settings, so that Claude Code starts the command directly.
 """
 
 from __future__ import annotations
 
-import subprocess  # noqa: S404 -- This entry point runs the user's configured status-line command.
+import contextlib
+import os
 import sys
 
 
-def delegate(argv: list[str], stdin_bytes: bytes) -> int:
-    """Delegate.
-
-    Run the real status-line command with the same stdin, inheriting stdout
-        and stderr so its output is what Claude Code renders. 0 when there is no
-        delegate — a bare shim install still succeeds.
-
-    Returns:
-        Integer result.
-
-    """
-    if not argv:
-        return 0
-    try:
-        return subprocess.run(argv, input=stdin_bytes, check=False).returncode  # noqa: S603 -- The caller supplies the configured command; stdin is data and no shell is used.
-    except OSError:
-        return 0  # never break the status line
-
-
 def main() -> None:
-    """Run the command."""
-    raw = sys.stdin.buffer.read()
-    sys.exit(delegate(sys.argv[1:], raw))
+    """Replace this process with the configured command.
+
+    The command gets the same stdin, stdout and stderr, so its output is what
+    Claude Code shows, and its exit status is the status of this process. With
+    no command, or a command that cannot start, the input is read and nothing
+    is shown: the status line must never break.
+    """
+    command = sys.argv[1:]
+    if command:
+        with contextlib.suppress(OSError):
+            os.execvp(command[0], command)  # noqa: S606 -- The person configured this command; no shell is used.
+    sys.stdin.buffer.read()
 
 
 if __name__ == "__main__":

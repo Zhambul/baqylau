@@ -10,6 +10,8 @@ from audit.failures import ErrorRecorder
 from dashboard.services.preference_models import ApplicationPreferences as ApplicationPreferenceSnapshot
 
 if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
+
     from core.change_signal import ChangeSignal
     from repository.contract.session_data import AggregateDelta
 
@@ -50,6 +52,10 @@ class ApplicationSnapshotReader(Protocol):
 
     def snapshot(self) -> ApplicationPreferenceSnapshot:
         """Return the global application state."""
+        ...
+
+    def watching(self) -> AbstractContextManager[None]:
+        """Keep the state fresh while the stream shows it."""
         ...
 
 

@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, replace
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
+from unittest import mock
 
 from engine.interpret.puller import RawEventPuller
 from harness.models.interrupts import InterruptRegistry
@@ -67,8 +69,8 @@ def test_failed_read_reads_the_store_again() -> None:
     assert case.store.source_reads == READS_AROUND_FAILURE
 
 
-def _case() -> PullerCase:
-    transcript = support.Transcript()
+def _case(transcript: support.Transcript | None = None) -> PullerCase:
+    transcript = support.Transcript() if transcript is None else transcript
     store = support.CountingStore()
     session = handoff.cli_session(support.SESSION_ID, os.getpid())
     plugin = SimpleNamespace(
@@ -87,3 +89,36 @@ def _case() -> PullerCase:
     return PullerCase(
         transcript, store, RawEventPuller(cast("InterpreterDependencies", dependencies), lambda _where, _context: None),
     )
+
+
+class _WatchedTranscript(support.Transcript):
+    """A test transcript that watches one file."""
+
+    def __init__(self, path: str) -> None:
+        """Watch one file path."""
+        super().__init__()
+        self.path = path
+
+    def watch_paths(self) -> tuple[str, ...]:
+        """Watch the transcript file.
+
+        Returns:
+            The transcript path.
+
+        """
+        return (self.path,)
+
+
+def test_watch_paths_are_resolved_once(tmp_path: Path) -> None:
+    """Each file notice pulls all sources, and a resolve reads each folder of the path."""
+    transcript_path = tmp_path / "session.jsonl"
+    watched: list[set[Path]] = []
+    case = _case(_WatchedTranscript(str(transcript_path)))
+    case.puller.watch_files = watched.append
+    with mock.patch.object(Path, "resolve", autospec=True, side_effect=Path.resolve) as resolve:
+        for _ in range(PULLS):
+            case.pull()
+        transcript_resolves = [call for call in resolve.call_args_list if call.args[0] == transcript_path]
+
+    assert transcript_resolves == [mock.call(transcript_path)]
+    assert watched == [{transcript_path.resolve()} for _ in range(PULLS)]

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from core.repository import RepositoryQueries
 from dashboard.services.application_updates import ApplicationUpdateState
 from dashboard.services.notices import DashboardNotificationState
-from harness.services.usage import ApplicationUsageState
+from harness.services.usage_state import ApplicationUsageState
 from notify.presence import Presence
 from repository.contract import preferences
 from repository.contract.session_data import SessionDataRepository

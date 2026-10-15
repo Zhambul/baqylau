@@ -15,6 +15,11 @@ _.do_POST
 # Watchdog calls this method when it receives a file-system event.
 _.on_any_event
 
+# Uvicorn's server calls this method between its start and its stop, and
+# its protocols read the headers from this state.
+_.main_loop
+_.server_state
+
 # Pydantic reads these observed harness fields during JSON validation.
 # They preserve the strict foreign record contract, even without a projection.
 _.old_cwd
@@ -641,3 +646,20 @@ _.window_open
 # A Claude SessionEnd hook reason is compared by value (`reason in CliGoesOnReason`).
 CliGoesOnReason.CLEAR
 CliGoesOnReason.RESUME
+
+# The Claude hook gateway and the hook installer compare event names by value
+# (`name in HookEvent`), and the installer writes each member by value.
+HookEvent.SESSION_START
+HookEvent.USER_PROMPT_SUBMIT
+HookEvent.SESSION_END
+HookEvent.PRE_TOOL_USE
+HookEvent.POST_TOOL_USE
+HookEvent.POST_TOOL_USE_FAILURE
+HookEvent.PERMISSION_REQUEST
+HookEvent.STOP
+HookEvent.STOP_FAILURE
+HookEvent.SUBAGENT_START
+HookEvent.SUBAGENT_STOP
+HookEvent.TASK_CREATED
+HookEvent.TASK_COMPLETED
+HookEvent.PRE_COMPACT

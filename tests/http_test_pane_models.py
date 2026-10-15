@@ -116,7 +116,7 @@ def raw_event_audits(
 class RunningDaemon:
     """Represent running daemon.
 
-    The daemon's real engine (api.server.build_server) on an ephemeral
+    The daemon's real engine (api.quiet_server.build_server) on an ephemeral
         port, with the shutdown verbs the tests always used.
     """
 

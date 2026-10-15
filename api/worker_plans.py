@@ -35,7 +35,7 @@ def plans(instances: Instances) -> tuple[WorkerPlan, ...]:
     notifier = worker_notifier.notifier(instances)
     return (
         WorkerPlan("baqylau-engine", engine.run, engine.stop, requires_join=True),
-        WorkerPlan("baqylau-usage", usage_state.run),
+        WorkerPlan("baqylau-usage", usage_state.run, usage_state.stop),
         WorkerPlan("baqylau-naming", naming_worker.run, naming_worker.stop),
         WorkerPlan("baqylau-notifier", notifier.run, notifier.stop),
     )

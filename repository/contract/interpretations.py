@@ -45,3 +45,11 @@ class InterpretationRepository(CanonicalFactReader, Protocol):
     def capture_prior_state(self, request: PriorStateRequest) -> CoreStateSnapshot:
         """Read a byte- and count-bounded scope prefix with checked history and coverage."""
         ...
+
+
+class JournalRetention(Protocol):
+    """Remove old debug journals and keep each verdict, source link, and fact."""
+
+    def remove_journals(self, completed_before: float, limit: int) -> int:
+        """Remove at most `limit` journals of the interpretations that completed before a time."""
+        ...

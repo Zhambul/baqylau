@@ -473,8 +473,15 @@ ORDER BY ts DESC LIMIT 20;
   `hook_event_id` re-sent with different bytes). The context carries the harness and
   payload size; the client swallowed the same failure, so both rows describe one event.
 - **Neither, and yet no `hook` raw events** — the harness never fired hooks at all
-  (check `~/.claude/settings.json` wiring points at `harness/impl/*/hooks/entry.py`),
+  (check `~/.claude/settings.json` wiring points at `client/claude_hook.py`; the
+  installer `harness/impl/claude_code/install.py` writes it),
   or the hooks ran under an environment where the repo path is wrong.
+- **No raw events for one Claude hook event only** — expected for each event
+  outside `HookEvent` (`harness/impl/claude_code/hooks/constants.py`): those
+  events give no fact, so the installer does not install them, and the gateway
+  answers such a delivery and records nothing (for example `PostToolBatch`,
+  `MessageDisplay`, `Notification`, `TeammateIdle`). Older rows of these events
+  stay in the store.
 
 ### The dashboard is unreachable, or needed several refreshes to load
 

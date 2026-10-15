@@ -59,7 +59,13 @@ PUBLISHED = (CLAUDE_HOOK, CLAUDE_STATUSLINE, CODEX_HOOK, TERMINAL_KEYS, TERMINAL
 LAUNCHED = (CLAUDE_OTEL, TERMINAL_PANE)
 
 
-CLIENT_NAMERS = frozenset(("terminal/pane_client.py", "harness/impl/claude_code/otel/launch.py"))
+# The installer writes the commands that Claude Code starts, so it names the
+# hook client and the status line shim that it removes.
+CLIENT_NAMERS = frozenset((
+    "terminal/pane_client.py",
+    "harness/impl/claude_code/otel/launch.py",
+    "harness/impl/claude_code/install.py",
+))
 
 
 TEXT_ENCODING = "utf-8"

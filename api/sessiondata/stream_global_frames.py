@@ -61,13 +61,15 @@ async def global_frame_loop(
 ) -> AsyncGenerator[str]:
     """Read changed data after a notice, with idle connection heartbeats; end with a reset after a view switch.
 
-    The caller must close this generator to release the subscription.
+    The caller must close this generator to release the subscription. While
+    the stream is open, the application state keeps its live parts (the plan
+    limits) fresh.
 
     Yields:
         Encoded application, session-data, or heartbeat frames.
 
     """
-    with application_updates.changes.subscribe() as changed:
+    with application_updates.changes.subscribe() as changed, application_preferences.watching():
         state = await initial_global_state(cursor, application_preferences, application_updates)
         state.view_revision = view_revision
         yield sse.sse_frame(APPLICATION_EVENT, application_mapper.global_application(state.application))  # noqa: ASYNC119 -- The caller closes this stream generator.

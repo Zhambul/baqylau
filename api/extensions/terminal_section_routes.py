@@ -38,10 +38,17 @@ def section_request(
         The checked request.
 
     """
-    session = sessions.read(SessionId(session_id))
-    facts = None if session is None else session.session
-    scope = None if facts is None else SessionScope(
-        session_id=facts.session_id, actor_id=facts.lead_actor_id, harness=facts.harness,
+    # Each pane asks every few seconds. The scope needs only the session row,
+    # so the read does not decode the facts of each actor of the session.
+    leads = sessions.lead_sessions((SessionId(session_id),))
+    scope = next(
+        (
+            SessionScope(
+                session_id=lead.session.session_id, actor_id=lead.session.lead_actor_id, harness=lead.session.harness,
+            )
+            for lead in leads
+        ),
+        None,
     )
     return SectionRequest(scope, pane, TerminalViewport(columns=columns, rows=rows))
 

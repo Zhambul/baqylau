@@ -18,7 +18,7 @@ from extensions.projection_pass import ProjectionPass
 from extensions.projection_rebuild import ProjectionRebuild
 from repository.contract.extension_observers import ExtensionObserverRepository
 from repository.contract.history_reprocessing import HistoryStores
-from repository.contract.interpretations import InterpretationRepository
+from repository.contract.interpretations import InterpretationRepository, JournalRetention
 
 
 @singleton
@@ -44,12 +44,13 @@ Observers = Annotated[
 
 @dataclass(frozen=True)
 class ExtensionPassSet:
-    """Group the engine's projection, rebuild, history, and observer passes."""
+    """Group the engine's projection, rebuild, history, and observer passes, and the journal retention."""
 
     projections: ProjectionPass
     rebuilds: ProjectionRebuild
     observers: ObserverPass
     histories: HistoryStores
+    journals: JournalRetention
 
 
 def extension_passes(
@@ -57,14 +58,17 @@ def extension_passes(
     rebuilds: provider_reprocessing.Rebuilds,
     observers: Observers,
     histories: provider_reprocessing.HistoryStoresDep,
+    journals: Annotated[JournalRetention, Depends(fact_providers.journal_retention)],
 ) -> ExtensionPassSet:
     """Group the engine's extension passes.
 
     Returns:
-        The projection, rebuild, history, and observer passes.
+        The projection, rebuild, history, and observer passes, and the journal retention.
 
     """
-    return ExtensionPassSet(projections=projections, rebuilds=rebuilds, observers=observers, histories=histories)
+    return ExtensionPassSet(
+        projections=projections, rebuilds=rebuilds, observers=observers, histories=histories, journals=journals,
+    )
 
 
 Passes = Annotated[ExtensionPassSet, Depends(extension_passes)]

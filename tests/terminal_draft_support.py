@@ -13,6 +13,7 @@ from domain import (
     workspace as workspace_models,
 )
 from harness.models.probe import TerminalInputState, TerminalSessionState
+from repository.contract.session_data import SessionLead
 
 if TYPE_CHECKING:
     from types import SimpleNamespace
@@ -86,6 +87,8 @@ class ReadModel:
         """Create the read model."""
         self.attention: tuple[SimpleNamespace, ...] = ()
         self.session_data: session_state.SessionData | None = None
+        # Reads that decode the facts of each actor of the session.
+        self.full_reads = 0
 
     def read(self, _session_id: domain_ids.SessionId) -> session_state.SessionData | None:
         """Return session data.
@@ -94,7 +97,17 @@ class ReadModel:
             The session data, if it exists.
 
         """
+        self.full_reads += 1
         return self.session_data
+
+    def lead_sessions(self, _session_ids: tuple[domain_ids.SessionId, ...]) -> tuple[SessionLead, ...]:
+        """Return the session row with no lead actor.
+
+        Returns:
+            The session row, if it exists.
+
+        """
+        return () if self.session_data is None else (SessionLead(self.session_data.session, None),)
 
     def pending_attention(self, _session_id: domain_ids.SessionId) -> tuple[SimpleNamespace, ...]:
         """Return pending attention.

@@ -33,14 +33,19 @@ class ProcessingSlice:
 def read_mixed(
     batch: ExtensionProcessingBatch, core: CoreInterpretation, work_queue: WorkQueue, stopped: Callable[[], bool],
     seconds: float = MIXED_SECONDS,
-) -> None:
+) -> bool:
     """Process at most one bounded page before reactions and runtime publication.
 
     This cooperative interval cannot interrupt a worker call or transaction.
     One completed original can exceed it. Timed yield starts only after
     the first original so that a slow page read cannot prevent progress.
+
+    Returns:
+        True when the page did work, so more input can wait.
+
     """
     interval = ProcessingSlice(monotonic() + seconds)
     completed = batch.interpret_pending(core, stopped, yield_requested=interval.expired)
     pending = not stopped() and completed > 0
     stage_continuation.continue_stage(work_queue, WorkKind.RAW, CONTINUATION_KEY, worked=pending)
+    return pending

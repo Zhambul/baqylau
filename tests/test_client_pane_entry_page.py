@@ -52,7 +52,7 @@ class _Daemon:
 
 
 class _Pane:
-    """Keep the model, and ignore the stream events."""
+    """Keep the model, ignore the stream events, and show each feed item."""
 
     def __init__(self) -> None:
         self.model = test_client_loading.load_shared("_model").SessionModel()
@@ -62,6 +62,15 @@ class _Pane:
 
     def deferred_repaint(self) -> None:
         """Ignore a deferred repaint."""
+
+    def shows_whole_feed(self, _model: object) -> bool:
+        """Show each feed item of each model.
+
+        Returns:
+            True.
+
+        """
+        return True
 
 
 def _connected(

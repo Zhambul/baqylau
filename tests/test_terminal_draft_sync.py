@@ -10,6 +10,8 @@ from domain import (
     composer,
     ids as domain_ids,
 )
+from domain.lifecycle import LifecycleState
+from domain.session_state import SessionData, SessionFacts
 from harness.models.probe import TerminalInputState, TerminalSessionState
 from tests import terminal_draft_support
 from tests.terminal_draft_service import service
@@ -126,3 +128,21 @@ def test_running_control_does_not_hold_snapshot() -> None:
         TerminalInputState("before", None),
     )
     assert snapshot.composer.draft == composer.ComposerDraft("before", "terminal", 1000)
+
+
+def test_snapshot_does_not_decode_each_actor() -> None:
+    """A session stream reads the snapshot each second, and the tasks are in the session row."""
+    read_model = terminal_draft_support.ReadModel()
+    read_model.session_data = SessionData(
+        SessionFacts(
+            TEST_SESSION_ID, domain_ids.HarnessName("codex"), LifecycleState.RUNNING, "/work", None,
+            domain_ids.ActorId("actor-one"),
+        ),
+        actors=(),
+        cursor=1,
+    )
+    states = terminal_draft_support.TerminalStates("")
+    application = service(states, terminal_draft_support.Workspaces(), [], read_model)
+
+    assert not application.snapshot(TEST_SESSION_ID).preferences.tasks_hidden
+    assert read_model.full_reads == 0

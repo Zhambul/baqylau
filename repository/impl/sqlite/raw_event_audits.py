@@ -7,6 +7,7 @@ joined — and it issued two queries per raw event plus two per canonical event.
 A five-thousand-event session was twenty thousand round trips; it is five here.
 Processing steps are bounded per journal and never carry their complete bodies.
 Older forensic databases without the journal tables keep their original read.
+The engine removes journals after one day, so an older raw event has no steps.
 """
 
 from __future__ import annotations
