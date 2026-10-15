@@ -40,6 +40,8 @@ def _with_attachment(line: str) -> str:
     record = json.loads(line)
     if record["event"]["type"] == "session.inbox.delivered":
         record["attachment_names"] = ["notes.txt"]
+        # OpenCode2 keeps a pasted prompt with a space at its end.
+        record["prompt"] = f"{record['prompt']} "
     return json.dumps(record)
 
 
@@ -67,7 +69,8 @@ def test_rewind_to_prompt_with_attachment(tmp_path: Path, monkeypatch: pytest.Mo
     """Find the prompt by its message ID, and put the native prompt back without the attachment lines.
 
     The feed shows each attachment as a line before the prompt text, and the
-    rewind menu sends that feed text.
+    rewind menu sends that feed text. The space that OpenCode2 adds at the
+    end of a pasted prompt does not come back.
     """
     request = _rewind_request(tmp_path)
     restored = _Restored()
@@ -80,6 +83,6 @@ def test_rewind_to_prompt_with_attachment(tmp_path: Path, monkeypatch: pytest.Mo
 
     result = rewind.ApplyRewindHandler()(request, context)
 
-    assert request.target_text == FEED_PROMPT
+    assert request.target_text == f"{FEED_PROMPT} "
     assert (result.status, result.restored_text) == (controls.ControlAcknowledgement.ACKNOWLEDGED, NATIVE_PROMPT)
     assert restored.texts == [NATIVE_PROMPT]

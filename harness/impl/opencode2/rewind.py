@@ -89,5 +89,7 @@ def _source(
             continue
         latest = record
         if record.event.details.inbox_id == request.target_message_id and record.prompt is not None:
-            prompt = record.prompt
+            # OpenCode2 keeps a pasted prompt with a space at its end, and the
+            # person did not write it. The delivery check ignores it too.
+            prompt = record.prompt.strip()
     return None if latest is None or prompt is None else (latest, prompt)

@@ -78,7 +78,7 @@ class OpenCodeComposer(HarnessComposer):
         placeholder = f"[Pasted ~{len(expected.strip().splitlines())} lines]"
         while time.monotonic() < deadline:
             state = self.read(composer_driver, window_id)
-            if state is not None and state.typed_text == expected:
+            if state is not None and state.typed_text == _shown(expected):
                 return
             if expand and state is not None and state.typed_text == placeholder:
                 # The native paste handler expands a matching adjacent paste
@@ -88,6 +88,20 @@ class OpenCodeComposer(HarnessComposer):
             time.sleep(POLL_SECONDS)
         message = "OpenCode2 draft did not match the requested text"
         raise ComposerError(message)
+
+
+def _shown(text: str) -> str:
+    """Return the text as the screen shows it.
+
+    A screen shows no space at the end of a line. OpenCode2 keeps the prompt
+    of a native message with a space at its end.
+
+    Returns:
+        The text with no space at a line end and no empty first or last line.
+
+    """
+    lines = (line.rstrip() for line in text.splitlines())
+    return "\n".join(lines).strip("\n")
 
 
 def _draft(screen: str | None) -> str | None:
