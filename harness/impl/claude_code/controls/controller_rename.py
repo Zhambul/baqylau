@@ -3,15 +3,14 @@
 
 import pathlib
 import time
+from dataclasses import dataclass
 
 from pydantic import ValidationError
 
 from harness.contract import ControlHandler
-from harness.impl.claude_code import composer_state
 from harness.impl.claude_code.canonical import records, transcript_titles as transcript
 from harness.impl.claude_code.controls import controller_commands as commands, controller_values as control_values
 from harness.models import controls as control_models
-from harness.services.terminal_driver import TerminalDriver
 
 
 def _title_record(source_reference: str, after_position: int, expected: str | None) -> bool:
@@ -41,12 +40,46 @@ def _title_matches(record: records.TitleRecord, expected: str | None) -> bool:
     return record.type == "agent-name" and expected_title
 
 
-def _rename_command(
+@dataclass(frozen=True)
+class _TitleWait:
+    """Wait for the title record that a typed rename command makes."""
+
+    typed: control_models.ControlResult
+    source_reference: str
+    position: int
+    expected: str | None
+
+    def __call__(self) -> control_models.ControlResult:
+        """Read the new transcript records until the title record comes.
+
+        Returns:
+            The typed result, or an indeterminate result when no title comes.
+
+        """
+        deadline = time.monotonic() + control_values.NATIVE_TITLE_CONFIRM_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            if self.position >= 0 and _title_record(self.source_reference, self.position, self.expected):
+                return self.typed
+            time.sleep(control_values.NATIVE_TEXT_CONFIRM_POLL_SECONDS)
+        return control_models.ControlResult(
+            self.typed.request_id,
+            control_models.ControlAcknowledgement.INDETERMINATE,
+            "Claude Code did not confirm the title",
+        )
+
+
+def _type_rename(
     request: control_models.ControlRequest,
     control_context: control_models.ControlContext,
     command: str,
     expected: str | None,
-) -> control_models.ControlResult:
+) -> control_models.ControlResult | _TitleWait:
+    """Type the rename command into the empty composer.
+
+    Returns:
+        The failure, or the wait for the title record.
+
+    """
     source_reference = control_context.session.source_reference
     try:
         position = pathlib.Path(source_reference).stat().st_size
@@ -55,41 +88,7 @@ def _rename_command(
     result = commands.send_command(request, control_context, command)
     if result.status != control_models.ControlAcknowledgement.ACKNOWLEDGED:
         return result
-    deadline = time.monotonic() + control_values.NATIVE_TITLE_CONFIRM_TIMEOUT_SECONDS
-    while time.monotonic() < deadline:
-        if position >= 0 and _title_record(source_reference, position, expected):
-            return result
-        time.sleep(control_values.NATIVE_TEXT_CONFIRM_POLL_SECONDS)
-    return control_models.ControlResult(
-        request.request_id,
-        control_models.ControlAcknowledgement.INDETERMINATE,
-        "Claude Code did not confirm the title",
-    )
-
-
-def _rename_in_empty_composer(
-    request: control_models.ControlRequest,
-    control_context: control_models.ControlContext,
-    command: str,
-    expected: str | None,
-) -> control_models.ControlResult:
-    window_id = control_context.terminal_window_id
-    if not commands.has_live_window(window_id):
-        return control_models.ControlResult(
-            request.request_id,
-            control_models.ControlAcknowledgement.REJECTED,
-            control_values.SESSION_NOT_LIVE_REASON,
-        )
-    refusal = composer_state.command_refusal(
-        TerminalDriver(control_context.terminal), window_id, "the /rename command was not typed",
-    )
-    if refusal is not None:
-        return control_models.ControlResult(
-            request.request_id,
-            control_models.ControlAcknowledgement.REJECTED,
-            refusal,
-        )
-    return _rename_command(request, control_context, command, expected)
+    return _TitleWait(result, source_reference, position, expected)
 
 
 class RenameSessionHandler(ControlHandler):
@@ -131,7 +130,9 @@ class RenameSessionHandler(ControlHandler):
                 request.request_id,
                 control_models.ControlAcknowledgement.ACKNOWLEDGED,
             )
-        return _rename_in_empty_composer(request, control_context, f"/rename {request.name}", request.name)
+        typed = _type_rename(request, control_context, f"/rename {request.name}", request.name)
+        # Claude Code writes the title record of a given name at once.
+        return typed if isinstance(typed, control_models.ControlResult) else typed()
 
 
 class AutoNameSessionHandler(ControlHandler):
@@ -154,4 +155,8 @@ class AutoNameSessionHandler(ControlHandler):
         if not isinstance(request, control_models.AutoNameSession):
             msg = "auto_name_session handler requires AutoNameSession"
             raise TypeError(msg)
-        return _rename_in_empty_composer(request, control_context, "/rename", None)
+        typed = _type_rename(request, control_context, "/rename", None)
+        if isinstance(typed, control_models.ControlResult):
+            return typed
+        # Claude Code asks its model for the title, and that takes seconds.
+        return control_models.TitleRequestedResult(request.request_id, typed.typed.status, confirm=typed)

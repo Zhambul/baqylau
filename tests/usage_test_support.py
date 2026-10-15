@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Provide usage service test fixtures."""
 
+from dataclasses import replace
 from decimal import Decimal
 from threading import Event
 
@@ -130,10 +131,11 @@ class ClockWake(Event):
 class CountingUsage(HarnessUsage):
     """Count the reads of one harness: each read starts one harness process."""
 
-    def __init__(self, harness: HarnessName, *, good: bool = True) -> None:
-        """Initialize the reader."""
+    def __init__(self, harness: HarnessName, *, good: bool = True, resets_at: float | None = None) -> None:
+        """Initialize the reader. Each read gives the same reset time of the limit window."""
         self.harness = harness
         self.good = good
+        self.resets_at = resets_at
         self.reads = 0
 
     def read(self) -> tuple[UsageRow, ...]:
@@ -147,7 +149,8 @@ class CountingUsage(HarnessUsage):
         return (
             UsageRow(
                 harness=self.harness, account_id=None, display_name=str(self.harness), switchable=False,
-                default_for_launch=False, plan=None, windows=(GOOD_WINDOW,) if self.good else (),
+                default_for_launch=False, plan=None,
+                windows=(replace(GOOD_WINDOW, resets_at=self.resets_at),) if self.good else (),
                 scheduling_score=None, scheduling_allowed=False, limit=None, authentication_error=None,
                 collection_error=None if self.good else "probe failed",
             ),

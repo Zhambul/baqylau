@@ -44,6 +44,41 @@ def test_cleared_goal_is_absent() -> None:
     )
 
 
+def test_change_with_no_objective_keeps_it() -> None:
+    """Keep the objective when a change names a new state and no objective.
+
+    A usage limit names no objective. Before, it removed the objective, so
+    the goal did not show.
+    """
+    goal_state = session_domain.work_state.GoalState
+    goal = folding.session_after(
+        *session_fixtures.alive(),
+        session_domain.event_work.GoalChanged(session_values.SHIP_PROMPT, goal_state.ACTIVE, None),
+        session_domain.event_work.GoalChanged(None, goal_state.USAGE_LIMITED, "rate_limit"),
+    ).goal
+    assert goal is not None
+    assert (goal.objective, goal.state, goal.reason) == (
+        session_values.SHIP_PROMPT, goal_state.USAGE_LIMITED, "rate_limit",
+    )
+
+
+@pytest.mark.parametrize("known_state", [None, session_domain.work_state.GoalState.COMPLETED])
+def test_change_with_no_objective_makes_no_goal(known_state: session_domain.work_state.GoalState | None) -> None:
+    """Change no goal with a change that has no objective when no goal is known or the goal is complete."""
+    known = (
+        ()
+        if known_state is None
+        else (session_domain.event_work.GoalChanged(session_values.SHIP_PROMPT, known_state, None),)
+    )
+    goal = folding.session_after(
+        *session_fixtures.alive(),
+        *known,
+        session_domain.event_work.GoalChanged(None, session_domain.work_state.GoalState.USAGE_LIMITED, "rate_limit"),
+    ).goal
+    goal_state = None if goal is None else goal.state
+    assert goal_state == known_state
+
+
 def test_list_fact_orders_tasks_and_decides_which() -> None:
     """Verify the list fact orders the tasks and decides which belong.
 

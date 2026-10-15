@@ -89,7 +89,10 @@ def _source(
             continue
         latest = record
         if record.event.details.inbox_id == request.target_message_id and record.prompt is not None:
-            # OpenCode2 keeps a pasted prompt with a space at its end, and the
-            # person did not write it. The delivery check ignores it too.
-            prompt = record.prompt.strip()
+            # OpenCode2 puts a space after the placeholder of a long paste, and
+            # keeps that space when it puts the pasted text in the prompt. The
+            # person did not write it. OpenCode2 itself removes the white space
+            # around a long paste, and keeps all other white space as the
+            # person wrote it. The delivery check ignores the space too.
+            prompt = record.prompt.removesuffix(" ")
     return None if latest is None or prompt is None else (latest, prompt)

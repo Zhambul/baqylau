@@ -28,7 +28,7 @@ _CREATE_SQL = (
     "created_at, updated_at) VALUES(?, ?, 'building', 0, ?, ?, ?)"
 )
 _SETTLE_SQL = (
-    "UPDATE history_reprocessings SET state=?, live_head=?, comparison=COALESCE(?, comparison), "
+    "UPDATE history_reprocessings SET state=?, comparison=COALESCE(?, comparison), "
     "diagnostic=?, updated_at=? WHERE history_revision=?"
 )
 
@@ -106,17 +106,15 @@ class SqliteHistoryReprocessingRepository:
     ) -> None:
         """Record a replayed, failed, or switch-requested candidate.
 
-        A switch request records the live head at that moment, and the switch
-        refuses if the session's live history changes after it.
+        A switch request keeps the live head of the time when the history was
+        made. The switch refuses if the session's live history changed after
+        that time, because the history does not have the new facts.
         """
         comparison = None if history_comparison is None else history_comparison.model_dump_json()
         with self.database.write(WorkKind.CANONICAL, notify_readers=False) as connection_handle:
-            stored = _row(connection_handle, history_revision)
-            live_head = stored.live_head
-            if reprocessing_state == ReprocessingState.SWITCHING:
-                live_head = history_checks.session_head(connection_handle, stored.session_id, DEFAULT_HISTORY)
+            _row(connection_handle, history_revision)
             connection_handle.execute(_SETTLE_SQL, (
-                reprocessing_state, live_head, comparison, diagnostic, time.time(), history_revision,
+                reprocessing_state, comparison, diagnostic, time.time(), history_revision,
             ))
 
     def switch(self, history_revision: str, folded_session: FoldedSession) -> HistoryReprocessing:

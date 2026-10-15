@@ -162,6 +162,8 @@ def test_owned_packages_never_use_raw() -> None:
         "engine/interpret/control_translator.py": {"translator_by_source"},
         "engine/interpret/liveness.py": {"_terminal_owners"},
         "engine/interpret/puller.py": {"identities", "_resolved"},
+        # The separate translator of each candidate history and harness.
+        "engine/interpret/replay.py": {"_translators"},
         "engine/interpret/source_positions.py": {"_by_source", "polled", "resume_from"},
         "engine/react/content_checks.py": {"EMPTY_BODY_SUSPECT"},
         "engine/react/loop_materialization.py": {ACTORS_REGISTRY, "known", "states"},
@@ -221,7 +223,13 @@ def test_owned_packages_never_use_raw() -> None:
             "without_removed_sources",
         },
         "harness/impl/codex/canonical/source_catalog.py": {"_directories", "_rollouts"},
-        "harness/impl/codex/canonical/source_groups.py": {"_paths_by_parent", "grouped_paths", "parent_by_path"},
+        "harness/impl/codex/canonical/source_groups.py": {
+            "_parents_by_thread",
+            "_paths_by_ancestor",
+            "grouped_paths",
+            "parent_by_path",
+            "parent_by_thread",
+        },
         "harness/impl/codex/canonical/sources.py": {"_child_parent_by_path", "_child_sources", "_sessions"},
         "harness/impl/codex/canonical/translator_core_values.py": {
             "ACTIVITY_CALLS",
@@ -229,7 +237,8 @@ def test_owned_packages_never_use_raw() -> None:
             "FILE_ACTIONS",
             "GOAL_STATES",
         },
-        "harness/impl/codex/canonical/translator_lifecycle_start.py": {
+        "harness/impl/codex/canonical/translator_lifecycle_start.py": {"result_calls"},
+        "harness/impl/codex/canonical/translator_lifecycle_state.py": {
             "_active_turns",
             "_call_records",
             "_collaboration_calls",
@@ -243,7 +252,6 @@ def test_owned_packages_never_use_raw() -> None:
             "_process_shells",
             "_sources_by_session",
             "_working_directories",
-            "result_calls",
         },
         "harness/impl/codex/canonical/translator_tool_models.py": {"direct_value", "requests_by_name", "string_fields"},
         "harness/impl/codex/continuity.py": {"_pending_by_window", "_resolved_by_session"},

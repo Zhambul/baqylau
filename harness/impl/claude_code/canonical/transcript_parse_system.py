@@ -18,6 +18,8 @@ from harness.impl.claude_code.canonical.transcript_model_core import (
 from harness.impl.claude_code.canonical.transcript_model_notifications import TranscriptRecord
 from harness.impl.claude_code.canonical.transcript_user_text import strip_recap_hint as _strip_recap_hint
 
+USAGE_LIMIT_RESET = "Usage limit reset"
+
 
 def _parse_system_record(line: str) -> TranscriptRecord | None:
     """Parse one native system record.
@@ -34,7 +36,7 @@ def _parse_system_record(line: str) -> TranscriptRecord | None:
     if system_record.subtype == "local_command" and isinstance(system_record.content, str):
         return _local_command_record(system_record.content)
     if isinstance(system_record.content, str):
-        return _cleared_goal_record(system_record.content)
+        return _goal_record(system_record.content)
     return None
 
 
@@ -61,9 +63,13 @@ def _local_command_record(content: str) -> SlashCommandTranscriptRecord | None:
     )
 
 
-def _cleared_goal_record(content: str) -> GoalTranscriptRecord | None:
+def _goal_record(content: str) -> GoalTranscriptRecord | None:
     cleared_prefix = "Goal cleared:"
-    if not content.startswith(cleared_prefix):
-        return None
-    objective = content[len(cleared_prefix) :].strip() or None
-    return GoalTranscriptRecord(objective, "cleared", None)
+    if content.startswith(cleared_prefix):
+        objective = content[len(cleared_prefix) :].strip() or None
+        return GoalTranscriptRecord(objective, "cleared", None)
+    if content.startswith(USAGE_LIMIT_RESET):
+        # Claude Code continues the work after a usage limit by itself. The
+        # record names no goal, so the known goal is active again.
+        return GoalTranscriptRecord(None, "active", None)
+    return None

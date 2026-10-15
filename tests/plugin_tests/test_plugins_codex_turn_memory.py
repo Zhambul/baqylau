@@ -25,6 +25,7 @@ NEXT_TURN = "turn-next"
 LOST_TURN = "turn-lost"
 FORK_TIME = "2026-09-14T03:00:00+00:00"
 FORK_MARGIN_SECONDS = 100
+PLAN_FACTS = (event_work.PlanProposed, event_work.PlanResolved)
 
 
 @pytest.mark.parametrize(
@@ -50,6 +51,29 @@ def test_next_turn_resolves_the_plan(tmp_path: Path, mode: str, state: outcomes.
     resolved = [event.payload for event in events if isinstance(event.payload, event_work.PlanResolved)]
     assert [plan.attention_id for plan in resolved] == [proposed[0].attention_id]
     assert [plan.state for plan in resolved] == [state]
+
+
+def test_rewind_page_turn_resolves_the_plan(tmp_path: Path) -> None:
+    """Resolve a plan when the next turn starts in the history page of a rewind.
+
+    Codex 0.156 continues a session in a page file after a rewind. Before,
+    the open plan was kept by file, so the turn start in the page did not
+    resolve it, and its card stayed until the session ended.
+    """
+    translator = CodexCanonicalTranslator()
+    first_file = lines.rollout_lines(tmp_path, [
+        lines.task_started(PLAN_TURN, PLAN_MODE),
+        lines.plan_completed(PLAN_TURN),
+        lines.task_complete(PLAN_TURN),
+    ])
+    (tmp_path / "page").mkdir()
+    page = lines.rollout_lines(tmp_path / "page", [lines.task_started(NEXT_TURN)])
+
+    events = _translated(translator, first_file) + _translated(translator, page)
+
+    plans = [event.payload for event in events if isinstance(event.payload, PLAN_FACTS)]
+    assert [type(plan) for plan in plans] == list(PLAN_FACTS)
+    assert plans[0].attention_id == plans[1].attention_id
 
 
 def test_restart_resolves_the_plan(tmp_path: Path) -> None:

@@ -6,13 +6,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from harness.impl.codex import ids_session_types
+from harness.impl.codex.canonical.source_catalog import codex_session_id
 
 
 @dataclass
 class ChildRollouts:
-    """Contain rollout paths for one parent session."""
+    """Contain the child rollout paths below one session, at each depth."""
 
-    parent_session_id: ids_session_types.CodexSessionId
+    ancestor_session_id: ids_session_types.CodexSessionId
     paths: tuple[str, ...]
 
 
@@ -43,23 +44,47 @@ def updated_pending_rollouts(
 def child_rollout_groups(
     parent_by_path: dict[str, ids_session_types.CodexSessionId],
 ) -> list[ChildRollouts]:
-    """Group all child paths by their parent session.
+    """Group each child path under each session above it in its parent chain.
+
+    A child agent can start its own child. The rollout of that grandchild
+    names the child as its parent, but it also works for the lead session
+    above the child.
 
     Returns:
-        Groups sorted by parent identifier, with paths sorted within each group.
+        Groups sorted by session identifier, with paths sorted within each group.
 
     """
-    grouped_paths = _paths_by_parent(parent_by_path)
+    grouped_paths = _paths_by_ancestor(parent_by_path)
     return [
-        ChildRollouts(group_parent_id, tuple(sorted(paths)))
-        for group_parent_id, paths in sorted(grouped_paths.items())
+        ChildRollouts(ancestor_session_id, tuple(sorted(paths)))
+        for ancestor_session_id, paths in sorted(grouped_paths.items())
     ]
 
 
-def _paths_by_parent(
+def _paths_by_ancestor(
     parent_by_path: dict[str, ids_session_types.CodexSessionId],
 ) -> dict[ids_session_types.CodexSessionId, list[str]]:
+    parent_by_thread = _parents_by_thread(parent_by_path)
     grouped_paths: dict[ids_session_types.CodexSessionId, list[str]] = {}
     for rollout_path, parent_session_id in parent_by_path.items():
-        grouped_paths.setdefault(parent_session_id, []).append(rollout_path)
+        for ancestor in _ancestors(parent_session_id, parent_by_thread):
+            grouped_paths.setdefault(ancestor, []).append(rollout_path)
     return grouped_paths
+
+
+def _parents_by_thread(
+    parent_by_path: dict[str, ids_session_types.CodexSessionId],
+) -> dict[ids_session_types.CodexSessionId, ids_session_types.CodexSessionId]:
+    return {codex_session_id(path): parent for path, parent in parent_by_path.items()}
+
+
+def _ancestors(
+    parent_session_id: ids_session_types.CodexSessionId,
+    parent_by_thread: dict[ids_session_types.CodexSessionId, ids_session_types.CodexSessionId],
+) -> list[ids_session_types.CodexSessionId]:
+    ancestors = [parent_session_id]
+    parent = parent_by_thread.get(parent_session_id)
+    while parent is not None and parent not in ancestors:
+        ancestors.append(parent)
+        parent = parent_by_thread.get(parent)
+    return ancestors

@@ -24,27 +24,6 @@ def has_live_window(window_id: WindowId | None) -> TypeGuard[WindowId]:
     return window_id is not None
 
 
-def control_result(
-    request: control_models.ControlRequest,
-    *,
-    succeeded: bool,
-    reason: str,
-) -> control_models.ControlResult:
-    """Build the result for a terminal action.
-
-    Returns:
-        An acknowledged result on success, or the failure reason.
-
-    """
-    return control_models.ControlResult(
-        request.request_id,
-        control_models.ControlAcknowledgement.ACKNOWLEDGED
-        if succeeded
-        else control_models.ControlAcknowledgement.INDETERMINATE,
-        None if succeeded else reason,
-    )
-
-
 def send_command(
     request: control_models.ControlRequest,
     control_context: control_models.ControlContext,
@@ -66,13 +45,28 @@ def send_command(
             control_values.SESSION_NOT_LIVE_REASON,
         )
     driver = TerminalDriver(control_context.terminal)
-    succeeded, _cleared_image = tui.type_command(driver, window_id, text)
+    try:
+        succeeded, _cleared_image = tui.type_command(driver, window_id, text)
+    except tui.ComposerRefusalError as refusal:
+        return control_models.ControlResult(
+            request.request_id,
+            control_models.ControlAcknowledgement.REJECTED,
+            str(refusal),
+        )
     if not succeeded:
-        return control_result(request, succeeded=False, reason="terminal command was not delivered")
+        return control_values.control_result(request, succeeded=False, reason="terminal command was not delivered")
     if not confirm:
         return control_models.CommandResult(request.request_id, control_models.ControlAcknowledgement.ACKNOWLEDGED)
+    return _confirmed_command(request, driver, window_id)
+
+
+def _confirmed_command(
+    request: control_models.ControlRequest,
+    terminal_driver: TerminalDriver,
+    window_id: WindowId,
+) -> control_models.CommandResult:
     try:
-        confirmation = confirmdialog.confirm(driver, window_id)
+        confirmation = confirmdialog.confirm(terminal_driver, window_id)
     except confirmdialog.ConfirmError as error:
         return control_models.CommandResult(
             request.request_id,

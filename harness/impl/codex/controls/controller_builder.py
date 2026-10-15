@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from harness.contract import ControlHandler, HarnessController
 from harness.impl.codex.controls.controller_dependencies import rewind_continuity
 from harness.impl.codex.controls.controller_handler_registry import HANDLERS
+from harness.impl.codex.controls.controller_interrupt import InterruptHandler
 from harness.impl.codex.controls.controller_rename_session import RenameSessionHandler
 from harness.impl.codex.controls.controller_send import SendTextHandler
 from harness.models import controls as control_models
@@ -37,6 +38,7 @@ def build_controller(
             title_repository,
         ),
         control_models.ControlName.RENAME_SESSION: RenameSessionHandler(title_repository),
+        control_models.ControlName.INTERRUPT: InterruptHandler(harness_runtime_config),
     }
     return HarnessController(handlers)
 

@@ -65,6 +65,7 @@ class HistoryReplay:
         self.sources = sources
         self.histories = history_stores.candidates
         self.sessions = history_stores.sessions
+        self.translators = engine_worker.interpreter.translation.replay_translators
 
     def build_pending(self) -> int:
         """Replay one bounded page of each building candidate, or settle a complete one.
@@ -73,36 +74,31 @@ class HistoryReplay:
             The number of replayed inputs, so the caller can continue the work.
 
         """
-        replayed = 0
-        translation = self.engine_worker.interpreter.translation
-        for candidate in self.histories.in_state(ReprocessingState.BUILDING):
-            originals = self.sessions.session_observations(
-                candidate.session_id, candidate.replay_cursor, history_pages.REPLAY_PAGE,
-            )
-            if not originals:
-                self._settle(candidate)
-                continue
-            try:
-                done = history_pages.replay_page(self.sources, translation, originals, candidate.history_revision)
-            except Exception:  # noqa: BLE001 -- One failed replay fails its candidate, never the live history.
-                self._release(candidate.session_id)
-                self.histories.settle(
-                    candidate.history_revision, ReprocessingState.FAILED,
-                    diagnostic=_diagnostic(REPLAY_FAILED_CODE, REPLAY_FAILED_MESSAGE),
-                )
-                continue
-            self.histories.advance(candidate.history_revision, done[-1].cursor)
-            replayed += len(done)
-        return replayed
+        building = self.histories.in_state(ReprocessingState.BUILDING)
+        return sum(self._build(candidate) for candidate in building)
 
     def switch(self, history_reprocessing: HistoryReprocessing) -> None:
-        """Fold the candidate and switch it; a refused switch returns the candidate to ready with its reason."""
-        folded = self.fold(history_reprocessing.session_id, history_reprocessing.history_revision)
+        """Fold the requested history and switch it.
+
+        A history that does not finish the session fails. For example, a
+        switch back moves the first candidate's facts to a new archive, and
+        its retired row keeps no facts. A history that can never have the live
+        input and facts fails. Another refused switch returns the history to
+        ready with its reason.
+        """
+        history_revision = history_reprocessing.history_revision
+        facts = self.sessions.session_facts(history_reprocessing.session_id, history_revision)
+        if _last_lifecycle(facts) != "session.finished":
+            self.histories.settle(
+                history_revision, ReprocessingState.FAILED, diagnostic=_diagnostic(UNFINISHED_CODE, UNFINISHED_MESSAGE),
+            )
+            return
+        folded = fold.fold_session(self.engine_worker.reaction_loop.dependencies, fold.core_events(facts))
         try:
-            self.histories.switch(history_reprocessing.history_revision, folded)
+            self.histories.switch(history_revision, folded)
         except ReprocessingRefusedError as error:
             self.histories.settle(
-                history_reprocessing.history_revision, ReprocessingState.READY,
+                history_revision, ReprocessingState.FAILED if error.stale else ReprocessingState.READY,
                 diagnostic=_diagnostic(SWITCH_REFUSED_CODE, str(error)),
             )
 
@@ -116,8 +112,38 @@ class HistoryReplay:
         facts = self.sessions.session_facts(session_id, history_revision)
         return fold.fold_session(self.engine_worker.reaction_loop.dependencies, fold.core_events(facts))
 
+    def _build(self, history_reprocessing: HistoryReprocessing) -> int:
+        """Replay one bounded page of one candidate, or settle it when it read every input.
+
+        Returns:
+            The number of replayed inputs.
+
+        """
+        history_revision = history_reprocessing.history_revision
+        originals = self.sessions.unread_observations(
+            history_reprocessing.session_id,
+            history_revision,
+            history_reprocessing.replay_cursor,
+            history_pages.REPLAY_PAGE,
+        )
+        if not originals:
+            self._settle(history_reprocessing)
+            return 0
+        core = self.translators.interpretation(history_revision)
+        try:
+            done = history_pages.replay_page(self.sources, core, originals, history_revision)
+        except Exception:  # noqa: BLE001 -- One failed replay fails its candidate, never the live history.
+            self.translators.release(history_revision)
+            self.histories.settle(
+                history_revision, ReprocessingState.FAILED,
+                diagnostic=_diagnostic(REPLAY_FAILED_CODE, REPLAY_FAILED_MESSAGE),
+            )
+            return 0
+        self.histories.advance(history_revision, done[-1].cursor)
+        return len(done)
+
     def _settle(self, history_reprocessing: HistoryReprocessing) -> None:
-        self._release(history_reprocessing.session_id)
+        self.translators.release(history_reprocessing.history_revision)
         session_id, history_revision = history_reprocessing.session_id, history_reprocessing.history_revision
         candidate_facts = self.sessions.session_facts(session_id, history_revision)
         comparison = self._compare(session_id, history_revision, len(candidate_facts))
@@ -137,11 +163,6 @@ class HistoryReplay:
             candidate_entries=len(candidate.entries),
             equal_entries=fold.equal_entries(live, candidate),
         )
-
-    def _release(self, session_id: SessionId) -> None:
-        services = self.engine_worker.interpreter.dependencies.services
-        for plugin in services.harnesses.plugins():
-            plugin.translator.release_session(session_id)
 
 
 def _last_lifecycle(facts: tuple[StoredCanonicalFact, ...]) -> str | None:

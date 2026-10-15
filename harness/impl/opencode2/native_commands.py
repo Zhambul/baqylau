@@ -9,9 +9,17 @@ is named here when a control drives it.
 
 The command goes in as a BRACKETED PASTE. The composer takes a paste as
 content, never as keystrokes, so a command cannot be read as a key sequence.
+
+The command goes only into a visible, EMPTY composer. The paste goes in at
+the cursor, so a draft "Add a test" becomes "Add a test/compact", and the
+native submit sends that text to the model as a prompt. A rewind puts the old
+prompt back as a draft, so this case is frequent. The draft is not cleared,
+because the person can still need it.
 """
 
+from harness.impl.opencode2.composer import OpenCodeComposer
 from harness.models import controls
+from harness.services.terminal_driver import TerminalDriver
 from terminal.models.input import TextInputMode, TextSubmitRequest
 from terminal.models.values import WindowId
 
@@ -29,9 +37,35 @@ def submit(control_context: controls.ControlContext, command: str) -> str | None
     window_id = control_context.terminal_window_id
     if window_id is None:
         return "session has no terminal"
+    refusal = composer_refusal(control_context, command)
+    if refusal is not None:
+        return refusal
     sent = control_context.terminal.input.submit_text(
         TextSubmitRequest(WindowId(str(window_id)), command, TextInputMode.PASTE),
     )
     if sent.succeeded:
         return None
     return sent.reason or f"native {command} was not submitted"
+
+
+def composer_refusal(control_context: controls.ControlContext, typed: str) -> str | None:
+    """Return why a control must not type into the composer now.
+
+    The rule is the same for a native command and for other text that a
+    control types, for example the discussion of a question.
+
+    Returns:
+        The reason, with `typed` as the name of the text, or None when the
+        composer is visible and empty.
+
+    """
+    window_id = control_context.terminal_window_id
+    state = None
+    if window_id is not None:
+        state = OpenCodeComposer().read(TerminalDriver(control_context.terminal), window_id)
+    action = f"{typed} was not typed"
+    if state is None:
+        return f"the OpenCode2 composer is not visible, so {action}"
+    if state.typed_text:
+        return f"the OpenCode2 composer has a draft, so {action}. Send or clear the draft, then try again"
+    return None

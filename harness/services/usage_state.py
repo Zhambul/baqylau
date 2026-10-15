@@ -96,6 +96,8 @@ class ApplicationUsageState:
         self.initial_delay_seconds = initial_delay_seconds
         self.refresh_seconds = refresh_seconds
         self.changed = changed
+        # The clock measures only the time since a request. The source measures
+        # the age of the rows in wall time.
         self.demand = UsageDemand(clock)
         self._lock = threading.Lock()
         self._rows: tuple[UsageRow, ...] = ()

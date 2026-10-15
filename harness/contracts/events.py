@@ -93,6 +93,15 @@ class HarnessTranslator(Protocol):
         """Release transient session state."""
         ...
 
+    def separate_translator(self) -> HarnessTranslator:
+        """Return a translator with the same settings that shares no session state with this one.
+
+        A history replay uses it. The user can resume a session while its
+        replay runs, so the replay must not change the live state of the
+        session, and the live translation must not change the replay's state.
+        """
+        ...
+
 
 class CoreTranslator(Protocol):
     """Translate raw events from Baqylau services."""

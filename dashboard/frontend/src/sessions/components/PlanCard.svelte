@@ -12,7 +12,12 @@
     $props();
 
   let choices = $state<readonly PlanChoice[]>([]);
-  let feedback = $state('');
+  // The view keeps the feedback: a tab switch ends this card.
+  const feedback = $derived(
+    view.planFeedback?.attentionId === entry.body.attentionId
+      ? view.planFeedback.text
+      : '',
+  );
   let loading = $state(true);
   let pending = $state(false);
   let failure = $state<string | null>(null);
@@ -109,6 +114,10 @@
     void submit(choice.digit, choice.feedback ? feedback : null);
   }
 
+  function changeFeedback(text: string): void {
+    view.planFeedback = { attentionId: entry.body.attentionId, text };
+  }
+
   function discuss(): void {
     void submit('dismiss', null);
   }
@@ -148,7 +157,7 @@
       {#if choices.some((choice) => choice.feedback)}
         <div class="planfb">
           <input
-            bind:value={feedback}
+            bind:value={() => feedback, changeFeedback}
             class="askother"
             placeholder="feedback for requested changes…"
           />

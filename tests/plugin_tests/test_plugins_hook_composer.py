@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import pytest
 
 from domain.ids import (
     WindowId,
@@ -20,9 +20,6 @@ from tests.plugin_tests.hook_composer_support import (
     clipboard_has_no_image,
     submission_marker_is_visible,
 )
-
-if TYPE_CHECKING:
-    import pytest
 
 EXPECTED_ENTER_ATTEMPTS = 2
 
@@ -73,19 +70,19 @@ def test_type_command_confirms_attachment_prompt(
 
 
 def test_type_command_rejects_screen(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify type command rejects a screen without a composer."""
+    """Verify type command refuses a screen without a composer, and types nothing."""
     monkeypatch.setattr(
         claude_tui,
         "poll_until",
         lambda _driver, _window, _predicate, _timeout: ("working", False),
     )
-    driver = support_terminal.SubmitProbeDriver(sticky=1)
+    terminal = FakeTerminal(screen_text="working")
+    driver = TerminalDriver(terminal.plugin())
 
-    ok, cleared = claude_tui.type_command(driver, WindowId(fixture.WINDOW_FIRST_ID), fixture.HELLO)
+    with pytest.raises(claude_tui.ComposerRefusalError, match="not visible, so the message was not typed"):
+        claude_tui.type_command(driver, WindowId(fixture.WINDOW_FIRST_ID), fixture.HELLO)
 
-    assert ok is False
-    assert cleared is False
-    assert not driver.box
+    assert terminal.inserted == terminal.submitted == []
 
 
 def test_claude_clear_input_removes_each_restored() -> None:

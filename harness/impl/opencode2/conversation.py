@@ -59,12 +59,10 @@ def _selection(native_model: NativeModel) -> tuple[EventPayload, ...]:
         references.ModelReference(model_name, model_name),
         work_state.ModelChangeReason.REPORTED_BY_HARNESS,
     )
-    if native_model.variant is None:
-        return (changed,)
-    return (
-        changed,
-        event_session.EffortChanged(None, native_model.variant, work_state.EffortChangeReason.REPORTED_BY_HARNESS),
-    )
+    # A step gives its model and its variant together. A model with no effort
+    # values has no variant, and the effort of the model before it must go.
+    effort = native_model.variant or event_session.NO_EFFORT
+    return (changed, event_session.EffortChanged(None, effort, work_state.EffortChangeReason.REPORTED_BY_HARNESS))
 
 
 def _prompt(native_record: NativeRecord) -> tuple[EventPayload, ...]:

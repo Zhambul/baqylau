@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from harness.impl.codex import commands
 from harness.impl.codex.controls import composer, composer_state
 from harness.impl.codex.controls.controller_results import (
     RolloutPosition,
@@ -42,6 +43,7 @@ class SendState:
 def queue_active_message(
     request: control_models.SendText,
     control_context: control_models.ControlContext,
+    configuration_directory: str,
 ) -> control_models.ControlResult | control_models.MessageDeliveryResult:
     """Submit a message while the session is active.
 
@@ -51,12 +53,15 @@ def queue_active_message(
     the message replaces the draft, as an idle send does. Codex does not queue
     a slash command: it runs it at once or refuses it, and it writes no prompt
     record. So a queue fact for it stays for ever, and the control refuses it.
+    A message that starts with a path is a prompt, so Codex queues it.
 
     Returns:
         A queued delivery result on success, or a rejected control result.
 
     """
-    refusal = BUSY_COMMAND_REASON if _slash_command(request) else _queue_refusal(control_context)
+    refusal = (
+        BUSY_COMMAND_REASON if _slash_command(request, configuration_directory) else _queue_refusal(control_context)
+    )
     if refusal is not None:
         return control_models.ControlResult(
             request.request_id, control_models.ControlAcknowledgement.REJECTED, refusal,
@@ -69,8 +74,12 @@ def queue_active_message(
     return control_models.MessageDeliveryResult(submission.request_id, control_models.MessageDeliveryStatus.QUEUED)
 
 
-def _slash_command(request: control_models.SendText) -> bool:
-    return not request.attachments and request.text.strip().startswith("/")
+def _slash_command(request: control_models.SendText, configuration_directory: str) -> bool:
+    # Codex sends a text whose first word is not a command name as a prompt,
+    # for example a text that starts with a path such as `/Users/me/app.py`.
+    first_word = next(iter(request.text.split()), "")
+    names = {f"/{command.name}" for command in commands.slash_commands("", configuration_directory)}
+    return not request.attachments and first_word in names
 
 
 def _queue_refusal(control_context: control_models.ControlContext) -> str | None:

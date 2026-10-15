@@ -14,7 +14,7 @@ import time
 
 from domain.ids import WindowId
 from harness.impl.claude_code import suggestion_screen
-from harness.impl.claude_code.composer_state import read_composer_state
+from harness.impl.claude_code.composer_state import command_refusal, read_composer_state
 from harness.impl.claude_code.controls import clipboard_image
 from harness.impl.claude_code.controls.paste_pieces import paste_pieces
 from harness.impl.claude_code.controls.screen_driver import poll_until
@@ -26,6 +26,10 @@ from harness.impl.claude_code.controls.screen_protocols import CommandScreenDriv
 # Real Claude Code sessions exceed three seconds under concurrent live load;
 # keep the wait bounded, but allow the verified command path to reach the box.
 COMPOSER_READY_TIMEOUT_S = 10.0
+
+
+class ComposerRefusalError(Exception):
+    """Tell why no text went into the composer: it has a draft, or it is not visible."""
 
 
 def type_command(
@@ -75,18 +79,28 @@ def type_command(
         Attachment delivery uses `ensure_submit`, which sends the bounded Enter
         retry budget for that case.
 
+        The text goes only into a visible, EMPTY composer. A draft would join
+        the text, and Claude Code would get both as one prompt ("half a
+        message/model opus"). A caller that owns the draft (a web send) clears
+        it first.
+
     Returns:
         Type command.
 
+    Raises:
+        ComposerRefusalError: If the composer is not visible or has a draft,
+            so nothing was typed.
+
     """
-    _screen, ready = poll_until(
+    poll_until(
         command_screen_driver,
         win,
         suggestion_screen.composer_visible,
         COMPOSER_READY_TIMEOUT_S,
     )
-    if not ready:
-        return False, False
+    refusal = command_refusal(command_screen_driver, win, text)
+    if refusal is not None:
+        raise ComposerRefusalError(refusal)
     with clipboard_image.image_set_aside() as clip:
         if not _paste_and_submit(command_screen_driver, win, text):
             return False, clip

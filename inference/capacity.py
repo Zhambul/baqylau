@@ -16,8 +16,9 @@ FULL_CAPACITY = Decimal(100)
 def remaining_capacity(
     harness: HarnessName,
     rows: tuple[UsageRow, ...],
+    now: float,
 ) -> Decimal:
-    """Return the most constrained capacity for one harness.
+    """Return the most constrained capacity for one harness at the wall time ``now``.
 
     Returns:
         Most constrained capacity for one harness.
@@ -27,9 +28,13 @@ def remaining_capacity(
     if any(row.authentication_error for row in matching_rows):
         return EMPTY_CAPACITY
     # A model window limits only the large model that it names, and the small
-    # model is not one of them.
+    # model is not one of them. The rows can be from before the reset of a
+    # window, because no one reads them while no view shows them.
     windows = tuple(
-        window for row in matching_rows for window in row.windows if window.scope == UsageWindowScope.ACCOUNT
+        window
+        for row in matching_rows
+        for window in row.windows
+        if window.scope == UsageWindowScope.ACCOUNT and not window.has_reset(now)
     )
     if not windows:
         return FULL_CAPACITY

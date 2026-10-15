@@ -96,7 +96,7 @@ def switch_history(
     before any change, so a refusal changes nothing.
     """
     session_id = history_reprocessing.session_id
-    history_checks.require_switchable(connection_handle, session_id, history_reprocessing.live_head)
+    history_checks.require_switchable(connection_handle, history_reprocessing)
     archive = _archive_live(connection_handle, history_reprocessing)
     _replace_read_model(connection_handle, session_id, folded_session)
     head = history_checks.session_head(connection_handle, session_id, DEFAULT_HISTORY)

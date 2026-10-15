@@ -1,0 +1,8 @@
+{"meta": "aworker-one", "document": {"agentType": "worker", "description": "Work", "name": "worker", "taskKind": "in_process_teammate", "teamName": "session-one"}}
+{"file": "lead", "record": {"type": "user", "uuid": "p1", "promptId": "prompt-one", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Start a worker."}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "a1", "message": {"id": "m1", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "call-one", "name": "Agent", "input": {"description": "Work", "name": "worker", "team_name": "session-one", "prompt": "Do the work."}}]}}}
+{"file": "lead", "record": {"type": "user", "uuid": "r1", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call-one", "content": "Spawned successfully."}]}, "toolUseResult": {"status": "teammate_spawned", "agentId": "aworker-one", "agent_id": "aworker-one", "name": "worker", "teammate_id": "worker@session-one", "team_name": "session-one"}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "e1", "message": {"id": "me1", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": "end_turn", "content": [{"type": "text", "text": "The worker runs."}]}}}
+{"hook": {"hook_event_name": "Stop", "prompt_id": "prompt-one"}}
+{"file": "lead", "record": {"type": "user", "uuid": "i1", "promptId": "p-idle-i1", "message": {"role": "user", "content": "Another Claude session sent a message:\n<teammate-message teammate_id=\"worker\" color=\"blue\">\n{\"type\": \"idle_notification\", \"from\": \"worker\", \"timestamp\": \"2026-10-15T12:00:00.000Z\", \"idleReason\": \"available\", \"result\": \"first worker done\"}\n</teammate-message>"}}}
+{"tick": true}

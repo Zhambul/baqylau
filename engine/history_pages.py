@@ -11,8 +11,6 @@ from __future__ import annotations
 from time import monotonic
 from typing import TYPE_CHECKING
 
-from engine.interpret.replay import ReplayInterpretation
-
 if TYPE_CHECKING:
     from extensions.interpretation_contract import CoreInterpretation
     from extensions.models.observations import StoredObservation
@@ -24,17 +22,16 @@ REPLAY_SECONDS = 1.0
 
 def replay_page(
     sources: ExtensionProcessingBatch,
-    translation: CoreInterpretation,
+    core: CoreInterpretation,
     originals: tuple[StoredObservation, ...],
     history_revision: str,
 ) -> tuple[StoredObservation, ...]:
-    """Replay the inputs of one page with the live translation until the page time ends.
+    """Replay the inputs of one page with the candidate's core interpretation until the page time ends.
 
     Returns:
         The replayed inputs, in their order.
 
     """
-    core = ReplayInterpretation(translation)
     deadline = monotonic() + REPLAY_SECONDS
     replayed: list[StoredObservation] = []
     for original in originals:

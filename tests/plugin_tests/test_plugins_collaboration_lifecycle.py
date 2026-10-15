@@ -64,6 +64,32 @@ def test_codex_collaboration_controls_map_only(tmp_path: Path) -> None:
 
 def test_codex_actor_message_correlation_survives(tmp_path: Path) -> None:
     """Verify codex actor message correlation survives translator restart."""
+    message = _sent_message(tmp_path, fixture.ENCRYPTED)
+
+    assert message.recipient_actor_id == domain_ids.ActorId(fixture.CHILD_ONE_ID)
+    # The text comes from the call the backwards scan recovered, so a restart
+    # loses the correlation AND the words together, or neither.
+    assert text_of(message.content) == fixture.ENCRYPTED
+
+
+def test_codex_encrypted_message_shows_a_note(tmp_path: Path) -> None:
+    """Show a short note, not the token, for a message that Codex encrypted.
+
+    Codex multi-agent v2 encrypts the message of each `send_message` call.
+    Before, the feed showed the long token as the message to the sub-agent.
+    """
+    encrypted_text = (
+        "gAAAAABqcuc8JgwTrzW20K5KxSvxjMlBTuj4K_zUecProtLCfG3JQ_uPNu7NzvR9TFAXgtZ-"
+        "XGZrVHwTe_dr9zvSO2sBOvABdpusnaU="
+    )
+
+    message = _sent_message(tmp_path, encrypted_text)
+
+    assert message.recipient_actor_id == domain_ids.ActorId(fixture.CHILD_ONE_ID)
+    assert text_of(message.content) == "(encrypted message)"
+
+
+def _sent_message(tmp_path: Path, sent_text: str) -> event_conversation.MessageCreated:
     call = (
         json.dumps(
             {
@@ -73,7 +99,7 @@ def test_codex_actor_message_correlation_survives(tmp_path: Path) -> None:
                     fixture.NAME_FIELD: "send_message",
                     fixture.ARGUMENTS_FIELD: json.dumps({
                         fixture.TARGET_FIELD: fixture.ROOT_WEATHER_PATH,
-                        fixture.MESSAGE_FIELD: fixture.ENCRYPTED,
+                        fixture.MESSAGE_FIELD: sent_text,
                     }),
                     fixture.CALL_ID_FIELD: "send-one",
                 },
@@ -106,15 +132,10 @@ def test_codex_actor_message_correlation_survives(tmp_path: Path) -> None:
         ),
         source_name=str(rollout_path),
     )
-
-    message = payloads(
+    return payloads(
         CodexCanonicalTranslator().translate(activity),
         event_conversation.MessageCreated,
     )[0].payload
-    assert message.recipient_actor_id == domain_ids.ActorId(fixture.CHILD_ONE_ID)
-    # The text comes from the call the backwards scan recovered, so a restart
-    # loses the correlation AND the words together, or neither.
-    assert text_of(message.content) == fixture.ENCRYPTED
 
 
 def test_codex_child_abort_cancels_only_its() -> None:

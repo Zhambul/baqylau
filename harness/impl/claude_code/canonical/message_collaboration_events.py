@@ -107,18 +107,19 @@ def monitor_event(
 ) -> list[dependencies.event_base.CanonicalEvent[dependencies.event_base.EventPayload]]:
     """Translate a status update for a monitored shell.
 
+    The record names the event, and its position orders the events: a
+    restarted daemon gives each event the same name and the same order.
+
     Returns:
         A shell progress event, or no events if the monitor has no shell.
 
     """
-    task_id = claude_ids.ClaudeCodeShellId(record.task)
-    armed_shell = tool_calls.monitor_shell(source.raw_event, task_id)
+    armed_shell = tool_calls.recorded_monitor_shell(source.raw_event, claude_ids.ClaudeCodeShellId(record.task))
     if armed_shell is None:
         return []
-    ordinal = tool_calls.next_monitor_ordinal(source.raw_event, task_id)
     payload = event_shell.ShellProgressed(
         armed_shell,
-        ordinal,
+        int(source.raw_event.source_position),
         dependencies.outcomes.ProgressStream.STATUS,
         dependencies.support.content(record.event),
         dependencies.outcomes.OutputMode.APPEND,
@@ -126,7 +127,7 @@ def monitor_event(
     draft = dependencies.raw_event_builders.CanonicalEventDraft(
         SHELL_EVENT_CATEGORY,
         str(armed_shell),
-        f"progress:status:{ordinal}",
+        f"progress:status:{source.native_identity}",
         payload,
         occurred_at=source.occurred_at,
     )
@@ -159,16 +160,12 @@ def _monitor_output_finished(
     tool_calls: dependencies.toolcalls.ToolCallSemantics,
 ) -> dependencies.event_base.CanonicalEvent[dependencies.event_base.EventPayload] | None:
     # A stream-ended notice names the shell directly. An expiry notice names only
-    # the task, so the arm the translator saw resolves it.
+    # the task, so the arm resolves it.
     shell_id = (
         claude_ids.shell_id_from_claude_code_call(record.operation_id)
         if record.operation_id
-        else tool_calls.monitor_shell(source.raw_event, record.task)
+        else tool_calls.recorded_monitor_shell(source.raw_event, claude_ids.ClaudeCodeShellId(record.task))
     )
-    if shell_id is None:
-        # A restarted daemon did not see the arm, so the transcript gives the Monitor call.
-        call_id = transcript.monitor_call(source.raw_event.source_name, claude_ids.ClaudeCodeShellId(record.task))
-        shell_id = None if call_id is None else claude_ids.shell_id_from_claude_code_call(call_id)
     if shell_id is None:
         return None
     payload = event_shell.ShellOutputFinished(shell_id, background_outcome(record.status))

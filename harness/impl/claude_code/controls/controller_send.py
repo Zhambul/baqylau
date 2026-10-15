@@ -67,7 +67,11 @@ def deliver_native_text(
         transcript_position = 0
     except OSError:
         return NativeTextDelivery(None, "Claude Code transcript could not be read")
-    if not _type_native_text(terminal_driver, window_id, message, ensure_submit=ensure_submit):
+    try:
+        typed = _type_native_text(terminal_driver, window_id, message, ensure_submit=ensure_submit)
+    except operations.tui.ComposerRefusalError as refusal:
+        return NativeTextDelivery(None, str(refusal))
+    if not typed:
         return NativeTextDelivery(None, "terminal message was not delivered")
     native_state = _wait_for_native_text_state(source_reference, transcript_position, message)
     if native_state is None:

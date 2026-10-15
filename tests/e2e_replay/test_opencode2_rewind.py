@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Rewind an OpenCode2 session to a prompt that has attachments."""
+"""Rewind an OpenCode2 session to a native prompt."""
 
 from __future__ import annotations
 
@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 SESSION_ID = "ses_rewindAttachment"
 NATIVE_PROMPT = '"Only say Hi. Do not use tools."'
 FEED_PROMPT = f"[Attachment: notes.txt]\n{NATIVE_PROMPT}"
+# Two short lines that the person typed. Typed text and a short paste keep
+# their white space in the native prompt.
+INDENTED_PROMPT = "    retries: 3\nExplain this YAML line."
 
 
 class _Restored:
@@ -36,24 +39,22 @@ class _Restored:
         self.texts.append(text)
 
 
-def _with_attachment(line: str) -> str:
+def _changed_prompt(line: str, changes: dict[str, object]) -> str:
     record = json.loads(line)
     if record["event"]["type"] == "session.inbox.delivered":
-        record["attachment_names"] = ["notes.txt"]
-        # OpenCode2 keeps a pasted prompt with a space at its end.
-        record["prompt"] = f"{record['prompt']} "
+        record.update(changes)
     return json.dumps(record)
 
 
-def _rewind_request(tmp_path: Path) -> controls.ApplyRewind:
-    """Replay a prompt with an attachment, and ask to rewind to it as the rewind menu does.
+def _rewind_request(tmp_path: Path, changes: dict[str, object]) -> controls.ApplyRewind:
+    """Replay a changed prompt, and ask to rewind to it as the rewind menu does.
 
     Returns:
         The rewind request with the message ID and the feed text of the prompt.
 
     """
     fixture = replay_support.fixture_lines("audit_opencode2_greeting.jsonl", SESSION_ID)
-    lines = [_with_attachment(line) for line in fixture]
+    lines = [_changed_prompt(line, changes) for line in fixture]
     entries = json.loads(replay_support.replay(tmp_path, SESSION_ID, lines).entries)["items"]
     messages = [entry["body"] for entry in entries if entry["type"] == "message"]
     body = next(message for message in messages if message["role"] == "user")
@@ -64,6 +65,25 @@ def _rewind_request(tmp_path: Path) -> controls.ApplyRewind:
     )
 
 
+def _rewind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: controls.ApplyRewind,
+) -> tuple[controls.RewindResult, list[str]]:
+    """Rewind, and keep the text that goes back in the composer.
+
+    Returns:
+        The rewind result and the restored texts.
+
+    """
+    restored = _Restored()
+    monkeypatch.setattr(rewind, "_restore", restored.restore)
+    session = Session(
+        request.session_id, domain_ids.ActorId(f"{SESSION_ID}:lead"), str(tmp_path / f"{SESSION_ID}.jsonl"),
+        str(tmp_path),
+    )
+    context = support_controls.control_context(session, FakeTerminal().plugin())
+    return rewind.ApplyRewindHandler()(request, context), restored.texts
+
+
 # Harness limit: opencode2 only. The OpenCode2 rewind control finds the native prompt in the native log.
 def test_rewind_to_prompt_with_attachment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Find the prompt by its message ID, and put the native prompt back without the attachment lines.
@@ -72,17 +92,22 @@ def test_rewind_to_prompt_with_attachment(tmp_path: Path, monkeypatch: pytest.Mo
     rewind menu sends that feed text. The space that OpenCode2 adds at the
     end of a pasted prompt does not come back.
     """
-    request = _rewind_request(tmp_path)
-    restored = _Restored()
-    monkeypatch.setattr(rewind, "_restore", restored.restore)
-    session = Session(
-        request.session_id, domain_ids.ActorId(f"{SESSION_ID}:lead"), str(tmp_path / f"{SESSION_ID}.jsonl"),
-        str(tmp_path),
-    )
-    context = support_controls.control_context(session, FakeTerminal().plugin())
+    # OpenCode2 keeps a pasted prompt with a space at its end.
+    request = _rewind_request(tmp_path, {"attachment_names": ["notes.txt"], "prompt": f"{NATIVE_PROMPT} "})
 
-    result = rewind.ApplyRewindHandler()(request, context)
+    result, restored = _rewind(tmp_path, monkeypatch, request)
 
     assert request.target_text == f"{FEED_PROMPT} "
     assert (result.status, result.restored_text) == (controls.ControlAcknowledgement.ACKNOWLEDGED, NATIVE_PROMPT)
-    assert restored.texts == [NATIVE_PROMPT]
+    assert restored == [NATIVE_PROMPT]
+
+
+# Harness limit: opencode2 only. The OpenCode2 rewind control finds the native prompt in the native log.
+def test_rewind_keeps_the_indent_of_a_prompt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Put back the white space that the person wrote at the start of the prompt."""
+    request = _rewind_request(tmp_path, {"prompt": INDENTED_PROMPT})
+
+    result, restored = _rewind(tmp_path, monkeypatch, request)
+
+    assert (result.status, result.restored_text) == (controls.ControlAcknowledgement.ACKNOWLEDGED, INDENTED_PROMPT)
+    assert restored == [INDENTED_PROMPT]

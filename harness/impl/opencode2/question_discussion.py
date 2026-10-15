@@ -3,6 +3,7 @@
 
 import time
 
+from harness.impl.opencode2 import native_commands
 from harness.models import controls
 from terminal.models.input import KeySendRequest, TextInputMode, TextSubmitRequest
 from terminal.models.values import WindowId
@@ -27,6 +28,13 @@ def discuss(
         return _failed(answer_question, closed.reason or "OpenCode2 question did not close")
     if not answer_question.discussion:
         return controls.ControlResult(answer_question.request_id, controls.ControlAcknowledgement.ACKNOWLEDGED)
+    # The draft comes back when the question closes, and the paste would join it.
+    refusal = native_commands.composer_refusal(control_context, "the discussion")
+    if refusal is not None:
+        # The question is closed already, so the gesture did change the session.
+        return controls.ControlResult(
+            answer_question.request_id, controls.ControlAcknowledgement.INDETERMINATE, refusal,
+        )
     sent = control_context.terminal.input.submit_text(TextSubmitRequest(
         window_id, answer_question.discussion, TextInputMode.PASTE,
     ))

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import replace
+from typing import Self
 
 from domain import event_shell, ids as domain_ids, outcomes, records as domain_records
 from harness.contract import HarnessTranslator
@@ -106,6 +107,15 @@ class _ClaudeTurnStamping(_ClaudeTranslatorState, HarnessTranslator):
             if key[0] == session_id:
                 self._pending_compactions.pop(key, None)
         self._reported_outputs = {shell for shell in self._reported_outputs if shell.session_id != session_id}
+
+    def separate_translator(self) -> Self:
+        """Return a new translator with no session state.
+
+        Returns:
+            The new translator.
+
+        """
+        return type(self)()
 
     def _translate_stamped(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
         observed_turn = self._turns.current(raw_event)

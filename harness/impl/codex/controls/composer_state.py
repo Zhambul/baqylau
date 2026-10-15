@@ -2,7 +2,7 @@
 """Parse the visible Codex prompt composer state."""
 
 from harness.impl.codex.controls import dialog_screen_state
-from harness.impl.codex.controls.screen_lines import footer_rows, last_prompt_marker
+from harness.impl.codex.controls.screen_lines import footer_rows, footer_start, last_prompt_marker
 
 EMPTY_PROMPT = "Ask Codex to do anything"
 # The footer words of each Codex dialog: a command approval, a picker and a
@@ -42,12 +42,11 @@ def typed(screen: str | None) -> str | None:
     first_line = lines[marker].lstrip()[1:].strip()
     if EMPTY_PROMPT in first_line:
         return ""
-    body = [first_line]
-    for line in lines[marker + 1 :]:
-        if not line.strip():
-            break
-        body.append(line.strip())
-    return "\n".join(body).strip()
+    # The draft rows go down to the footer, the last block of rows. Codex
+    # keeps the blank rows between paragraphs, so a blank row is not the end.
+    below = lines[marker + 1 :]
+    rows = (row.strip() for row in below[: footer_start(below)])
+    return "\n".join((first_line, *rows)).strip()
 
 
 def visible(screen: str | None) -> bool:

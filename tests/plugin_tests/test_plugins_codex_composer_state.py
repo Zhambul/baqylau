@@ -68,3 +68,24 @@ def test_draft_like_a_dialog_is_the_composer(draft: str) -> None:
 
     assert composer_state.visible(screen)
     assert composer_state.holds(screen, draft)
+
+
+TWO_PARAGRAPH_SCREEN = f"""• Done.
+
+{PROMPT_MARKER} Rename the parser module to reader.
+
+  Then update every import and run the tests.
+
+  ? for shortcuts"""
+
+
+def test_draft_paragraphs_are_read_to_the_footer() -> None:
+    """Read each paragraph of the draft, and not the footer.
+
+    Before, the read stopped at the first blank row. Codex keeps the blank
+    rows between paragraphs, so the web composer got only the first
+    paragraph, and a web send cleared the full terminal draft.
+    """
+    assert composer_state.typed(TWO_PARAGRAPH_SCREEN) == (
+        "Rename the parser module to reader.\n\nThen update every import and run the tests."
+    )

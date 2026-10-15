@@ -18,15 +18,23 @@ from tests.plugin_tests.support_events import payloads, raw_event
 from tests.plugin_tests.support_hooks import armed_monitor, monitor_notification
 from tests.plugin_tests.support_values import text_of
 
+FIRST_POSITION = 100
+SECOND_POSITION = 200
+
 
 def test_claude_repeated_monitor_arm_keeps_event() -> None:
-    """Verify claude repeated monitor arm keeps the event ordinal."""
+    """Verify claude repeated monitor arm keeps the event order.
+
+    The position of the record orders the events, so a new arm or a
+    restarted daemon gives the same order.
+    """
     translator = ClaudeCanonicalTranslator()
     armed_monitor(translator)
     first = translator.translate(
         monitor_notification(
             "tick-before-repeated-arm",
             '<task-id>bmfwjr03l</task-id><summary>Monitor event: "ticks"</summary><event>tick-1</event>',
+            position=FIRST_POSITION,
         ),
     )
     armed_monitor(translator)
@@ -34,23 +42,24 @@ def test_claude_repeated_monitor_arm_keeps_event() -> None:
         monitor_notification(
             "tick-after-repeated-arm",
             '<task-id>bmfwjr03l</task-id><summary>Monitor event: "ticks"</summary><event>tick-2</event>',
+            position=SECOND_POSITION,
         ),
     )
 
     first_event = payloads(first, shell_events.ShellProgressed)[0]
     second_event = payloads(second, shell_events.ShellProgressed)[0]
-    assert first_event.payload.ordinal == 0
-    assert second_event.payload.ordinal == 1
+    assert first_event.payload.ordinal == FIRST_POSITION
+    assert second_event.payload.ordinal == SECOND_POSITION
     assert first_event.event_id != second_event.event_id
 
 
 def test_claude_monitor_event_for_unknown_task() -> None:
     """Verify claude monitor event for an unknown task is dropped not invented.
 
-    The per-event notification names only the TASK id, so an event whose arm
-        this translator never saw — a daemon restarted mid-watch — cannot be placed.
-        Dropping it loses one line; inventing an operation would put a monitor on the
-        tab that nothing ever armed.
+    The per-event notification names only the TASK id. When neither the
+        translator nor the transcript has the Monitor call of the task, the event
+        cannot be placed. Dropping it loses one line; inventing an operation would
+        put a monitor on the tab that nothing ever armed.
     """
     translation = ClaudeCanonicalTranslator().translate(
         monitor_notification(

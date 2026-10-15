@@ -3,6 +3,7 @@
 
 from harness.impl.codex.canonical import (
     translator_actor_events as translator_actor_events,
+    translator_cancelled_shells as translator_cancelled_shells,
     translator_conversation_events as translator_conversation_events,
     translator_core_values as translator_core_values,
     translator_general_events as translator_general_events,

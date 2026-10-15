@@ -56,6 +56,11 @@ class ModelChanged(EventPayload):
     reason: ModelChangeReason
 
 
+# The effort of a model that has no effort values. A change to it clears the
+# effort of the model before it.
+NO_EFFORT = ""
+
+
 @dataclass(frozen=True)
 class EffortChanged(EventPayload):
     """Record an effort change and its cause."""

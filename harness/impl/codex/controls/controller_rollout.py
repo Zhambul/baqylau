@@ -7,7 +7,7 @@ import pathlib
 
 from pydantic import ValidationError
 
-from harness.impl.codex.canonical import rollout, source_catalog
+from harness.impl.codex.canonical import rollout, source_catalog, source_pages
 from harness.impl.codex.canonical.records import (
     ChatRecord,
     RolloutRecord,
@@ -23,13 +23,20 @@ def source_positions(
     *,
     discover: bool = True,
 ) -> tuple[RolloutPosition, ...]:
-    """Read the current end position of each known rollout file.
+    """Read the current end position of each rollout file that can show an answer.
+
+    With `discover`, read each rollout, because Codex 0.149 continues a rewind
+    in a new session. Without it, read only the files of this session: its
+    first file and its later history pages.
 
     Returns:
         The positions, with zero for files that cannot be read.
 
     """
-    paths = {*rollouts.paths(), source_reference} if discover else {source_reference}
+    if discover:
+        paths = {*rollouts.paths(), source_reference}
+    else:
+        paths = set(source_pages.session_files(rollouts, source_reference))
     positions: list[RolloutPosition] = []
     for path in paths:
         try:

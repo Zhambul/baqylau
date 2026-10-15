@@ -41,6 +41,7 @@ OUR_PACKAGES = architecture_packages.owned_packages()
 AUDIT_RECORD_FLOOR = frozenset((
     "dashboard/cli_lifecycle.py",
     "core/clipboard.py",
+    "harness/impl/claude_code/agent_sidecar.py",
     "notify/channels/retraction.py",
     "notify/channels/telegram_alert.py",
     "notify/channels/webpush_fanout.py",
@@ -149,7 +150,9 @@ def test_audit_floor_is_only_for_writers_with_no() -> None:
     injected, and it exists for writers that genuinely cannot be handed one: the
     CLI verb that audits a spawn before the daemon exists, and free functions deep
     enough that passing a recorder would mean growing a parameter on every caller
-    between here and there. Everything else — the interpreter, the control
+    between here and there. The Claude sidecar read is one: a source catalog, a
+    source read, a translation and a hook read a sidecar, and none of them holds
+    a recorder. Everything else — the interpreter, the control
     service, the pane commands, the notifier, every route — takes the node.
 
     Each entry is a decision, not a leftover. A new importer means either a class

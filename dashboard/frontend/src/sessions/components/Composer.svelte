@@ -11,7 +11,6 @@
   import AttachmentButton from '../../attachments/AttachmentButton.svelte';
   import AttachmentStrip from '../../attachments/AttachmentStrip.svelte';
   import {
-    AttachmentTrayState,
     filesFromClipboard,
     hasDraggedFiles,
   } from '../../attachments/attachment-tray.svelte';
@@ -31,7 +30,6 @@
 
   const appState = getAppState();
   const ipad = isIPad();
-  const attachmentTray = new AttachmentTrayState();
   let textarea = $state<HTMLTextAreaElement>();
   let composer = $state<HTMLElement>();
   let slashMenu = $state<{ handleKey: (event: KeyboardEvent) => boolean }>();
@@ -104,7 +102,7 @@
       : null,
   );
   const shownFailure = $derived(
-    attachmentTray.failure ?? failure ?? unconfirmedNotice,
+    view.attachmentTray.failure ?? failure ?? unconfirmedNotice,
   );
 
   $effect(() => {
@@ -160,7 +158,6 @@
     mounted = false;
     window.removeEventListener('pagehide', persistDraft);
     flushDraft();
-    attachmentTray.clear();
   });
 
   function dispatchDraft(text: string): void {
@@ -246,14 +243,14 @@
   async function submit(): Promise<void> {
     dictation?.stop();
     const text = draft.trim();
-    const attachments = attachmentTray.attachments;
+    const attachments = view.attachmentTray.attachments;
     if (
       sending ||
       !usable ||
       (text.trim().length === 0 && attachments.length === 0)
     )
       return;
-    if (attachmentTray.pending) {
+    if (view.attachmentTray.pending) {
       failure = 'attachment still uploading; one moment…';
       return;
     }
@@ -304,7 +301,7 @@
       edited = false;
       pendingRemote = null;
       draft = '';
-      attachmentTray.clear();
+      view.attachmentTray.clear();
     } catch (error) {
       view.settlePendingPrompt(requestId, 'dropped', 'send-failed');
       reportClientFailure(view.sessionId, 'send', error, text.length);
@@ -367,7 +364,7 @@
       edited = false;
       pendingRemote = null;
       draft = '';
-      attachmentTray.clear();
+      view.attachmentTray.clear();
       appState.showToast(
         'done',
         'resuming session',
@@ -388,7 +385,7 @@
     const files = filesFromClipboard(event);
     if (files.length === 0) return;
     event.preventDefault();
-    void attachmentTray.pasteFiles(
+    void view.attachmentTray.pasteFiles(
       files,
       view.sessionId,
       view.uploadLimit,
@@ -408,11 +405,11 @@
     const files = event.dataTransfer.files;
     if (files.length === 0) return;
     event.preventDefault();
-    void attachmentTray.addFiles(files, view.sessionId, view.uploadLimit);
+    void view.attachmentTray.addFiles(files, view.sessionId, view.uploadLimit);
   }
 
   function pickFiles(files: FileList): void {
-    void attachmentTray.addFiles(files, view.sessionId, view.uploadLimit);
+    void view.attachmentTray.addFiles(files, view.sessionId, view.uploadLimit);
   }
 
   function dictationFailure(message: string): void {
@@ -541,7 +538,7 @@
   ondrop={drop}
 >
   {#if view.harness?.supportsAttachments === true}
-    <AttachmentStrip tray={attachmentTray} />
+    <AttachmentStrip tray={view.attachmentTray} />
   {/if}
   <textarea
     bind:this={textarea}
@@ -581,7 +578,8 @@
     type="button"
     disabled={!usable ||
       sending ||
-      (draft.trim().length === 0 && attachmentTray.attachments.length === 0)}
+      (draft.trim().length === 0 &&
+        view.attachmentTray.attachments.length === 0)}
     onclick={submit}
   >
     {sending

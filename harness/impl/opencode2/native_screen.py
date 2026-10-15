@@ -27,6 +27,20 @@ def is_composer_footer(line: str) -> bool:
     return line.lstrip().startswith(("┃  Build ·", "┃  Plan ·"))
 
 
+def without_white_space(shown: str) -> str:
+    """Remove all white space from a text that the native composer shows.
+
+    The native composer wraps a long line at a word or in a long word, and the
+    screen shows a tab as spaces and no space at a line end. Only the other
+    characters are the same in the text and on the screen.
+
+    Returns:
+        The text with no white space.
+
+    """
+    return "".join(shown.split())
+
+
 def text(control_context: controls.ControlContext) -> str:
     """Read what the owned terminal shows now.
 

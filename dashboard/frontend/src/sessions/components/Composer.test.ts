@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { uploadAttachment } from '../../api/attachments';
 import { sendText } from '../../api/controls';
 import { launchSession } from '../../api/new-session';
 import { saveComposerDraft } from '../../api/session-preferences';
@@ -9,6 +10,7 @@ import { translateSessionSnapshot } from '../../api/translators/session-data';
 import { AppState } from '../../app/app-state.svelte';
 import { type RequestId, sessionId } from '../../app/domain-ids';
 import type { MessageSendOutcome } from '../../controls/model';
+import type { SessionCapabilities } from '../../harnesses/model';
 import { wireSession, wireSnapshot } from '../../test/session-fixture';
 import { SessionViewState } from '../session-view-state.svelte';
 import Composer from './Composer.svelte';
@@ -18,10 +20,29 @@ const appState = new AppState('#/');
 vi.mock('../../app/app-context', () => ({ getAppState: () => appState }));
 vi.mock('../../api/new-session', () => ({ launchSession: vi.fn() }));
 vi.mock('../../api/controls', () => ({ sendText: vi.fn() }));
+vi.mock('../../api/attachments', () => ({
+  uploadAttachment: vi.fn(),
+  resolveClipboardFiles: vi.fn(() => Promise.resolve([])),
+}));
 vi.mock('../../api/session-preferences', () => ({
   saveComposerDraft: vi.fn(() => Promise.resolve()),
   saveComposerDraftOnExit: vi.fn(() => true),
 }));
+
+const CAPABILITIES: SessionCapabilities = {
+  send: true,
+  interrupt: true,
+  background: true,
+  close: true,
+  rename: true,
+  autoname: true,
+  rewind: true,
+  compact: true,
+  model: true,
+  effort: true,
+  answer: true,
+  plan: true,
+};
 
 function parkedView(): SessionViewState {
   return sessionView(false);
@@ -40,20 +61,7 @@ function sessionView(live: boolean): SessionViewState {
   });
   view.session = snapshot.session;
   view.live = live;
-  view.capabilities = {
-    send: true,
-    interrupt: true,
-    background: true,
-    close: true,
-    rename: true,
-    autoname: true,
-    rewind: true,
-    compact: true,
-    model: true,
-    effort: true,
-    answer: true,
-    plan: true,
-  };
+  view.capabilities = CAPABILITIES;
   return view;
 }
 
@@ -200,5 +208,64 @@ describe('session composer', () => {
       expect(screen.getByRole('button', { name: 'send' })).toBeVisible();
     });
     expect(screen.getByRole('textbox')).toHaveValue('');
+  });
+
+  it('sends a file that the person attached before a tab switch', async () => {
+    appState.connection = 'connected';
+    vi.mocked(saveComposerDraft).mockResolvedValue(true);
+    vi.mocked(uploadAttachment).mockResolvedValue({
+      localPath: '/uploads/shot.png',
+      displayName: 'shot.png',
+      mediaType: 'image/png',
+      isImage: true,
+    });
+    vi.mocked(sendText).mockImplementation((_session, id) =>
+      Promise.resolve({
+        kind: 'message-delivery',
+        requestId: id,
+        status: 'sent',
+      }),
+    );
+    const view = sessionView(true);
+    vi.spyOn(view, 'uploadLimit', 'get').mockReturnValue(10_000_000);
+    view.harness = {
+      name: 'claude-code',
+      displayName: 'claude',
+      launchable: true,
+      defaultForLaunch: true,
+      supportsAttachments: true,
+      supportsAccounts: false,
+      supportsTerminalInput: true,
+      supportsReadableCompactionContext: false,
+      requiresInitialMessage: false,
+      capabilities: CAPABILITIES,
+    };
+    const user = userEvent.setup();
+    const mirror = render(Composer, { props: { view } });
+    const picker =
+      mirror.container.querySelector<HTMLInputElement>('input[type=file]');
+    if (picker === null) throw new Error('The composer has no file input.');
+    await user.upload(
+      picker,
+      new File(['png'], 'shot.png', { type: 'image/png' }),
+    );
+    // With no text, only a ready file turns the send button on.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'send' })).toBeEnabled();
+    });
+
+    // The jobs tab ends the composer; the mirror tab makes a new one.
+    mirror.unmount();
+    render(Composer, { props: { view } });
+    await user.type(screen.getByRole('textbox'), 'look at this');
+    await user.click(screen.getByRole('button', { name: 'send' }));
+
+    await waitFor(() => {
+      expect(sendText).toHaveBeenCalledOnce();
+    });
+    const attachments = vi.mocked(sendText).mock.calls[0]?.[3] ?? [];
+    expect(attachments.map((attachment) => attachment.localPath)).toEqual([
+      '/uploads/shot.png',
+    ]);
   });
 });

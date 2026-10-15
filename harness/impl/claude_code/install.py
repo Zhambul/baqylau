@@ -12,6 +12,7 @@ starts that command.
 
 from __future__ import annotations
 
+import io
 import os
 import shlex
 import sys
@@ -34,6 +35,9 @@ if TYPE_CHECKING:
     from harness.impl.claude_code.settings_models import HookGroups
 
 HOOK_CLIENT = "claude_hook.py"
+# The hook client of each baqylau folder has a path that ends with these
+# parts. A hook of another tool can use the same file name in a different folder.
+OWN_HOOK_PATH = Path(clients.path(HOOK_CLIENT)).parts[-2:]
 STATUS_LINE_SHIM = "claude_statusline.py"
 # The hook client reads only the standard library, and each hook starts a new
 # interpreter: -S does not import `site`, and -I does not read the environment.
@@ -86,20 +90,30 @@ def installed_hooks(
 def direct_status_line(status_line: StatusLine) -> StatusLine:
     """Run the configured status line command without the old shim.
 
+    Claude Code gives the command to a shell. Only the interpreter and the shim
+    go away. The text after the shim stays exactly as it is, so that the shell
+    expands `~`, `$HOME` and redirections as it did before.
+
     Returns:
         The status line with the command that the shim ran, or the same status line.
 
     """
+    text = io.StringIO(status_line.command)
+    words = shlex.shlex(text, posix=True)
+    words.whitespace_split = True
     try:
-        words = shlex.split(status_line.command)
+        for word in words:
+            if Path(word).name == STATUS_LINE_SHIM:
+                break
     except ValueError:
         return status_line
-    names = [Path(word).name for word in words]
-    if STATUS_LINE_SHIM not in names[:-1]:
+    # The lexer reads one character at a time, so the text that it did not read
+    # is the text after the shim. With no shim, it read all the text.
+    own_command = text.read().lstrip()
+    if not own_command:
         return status_line
-    shim = names.index(STATUS_LINE_SHIM)
     direct = status_line.model_copy()
-    direct.command = shlex.join(words[shim + 1:])
+    direct.command = own_command
     return direct
 
 
@@ -118,7 +132,7 @@ def _without_own_hook(hook_group: HookGroup) -> HookGroup:
     kept.hooks = tuple(
         hook_handler
         for hook_handler in hook_group.hooks
-        if Path(hook_handler.command.rstrip("'\" ")).name != HOOK_CLIENT
+        if Path(hook_handler.command.rstrip("'\" ")).parts[-2:] != OWN_HOOK_PATH
     )
     return kept
 

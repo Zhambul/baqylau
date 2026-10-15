@@ -54,7 +54,7 @@ FILE_ACCESS_ALLOWLIST = project_dependencies.MappingProxyType({
     "harness/impl/claude_code/canonical/sources.py": "transcripts and task files, read as evidence",
     "harness/impl/claude_code/canonical/messages.py": "a child actor's meta.json sidecar, read as evidence",
     "harness/impl/claude_code/controls/controller.py": "reads the transcript tail to confirm an interrupt landed",
-    "harness/impl/claude_code/model.py": "the agent meta.json sidecar beside a transcript",
+    "harness/impl/claude_code/agent_sidecar.py": "the agent meta.json sidecar beside a transcript",
     "harness/impl/claude_code/slashcmds.py": "your .claude/commands and skills",
     "harness/impl/claude_code/hooks/foreground.py": "creates the tee file a command writes its output into",
     "harness/impl/claude_code/settings_models.py": "the Claude Code settings that the hook installer writes",

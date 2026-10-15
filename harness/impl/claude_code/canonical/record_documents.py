@@ -45,9 +45,9 @@ class AgentMetaFile(BaseModel):
         arrived with Claude Code 2.1.269 (observed 2026-09-12), and a teammate's
         `spawnedAgentType` was observed 2026-10-13, and Claude Code 2.1.300
         added `launchedWithDefaults` (observed 2026-10-15). They are listed
-        because this model FORBIDS an unknown field, and a sidecar it refuses
-        takes down every source of its session: the lead transcript stops being
-        read too, and the subagent never becomes an actor.
+        because this model FORBIDS an unknown field. A sidecar that it refuses
+        goes to the audit, and its subagent stays unread until the model knows
+        the field (`agent_sidecar.sidecar_meta`).
     """
 
     model_config = FOREIGN

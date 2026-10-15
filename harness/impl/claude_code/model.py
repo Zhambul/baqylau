@@ -21,14 +21,9 @@
 #   own default (docs: high on Opus 4.8/4.6 / Sonnet 5 / Sonnet 4.6 / Fable 5,
 #   xhigh on Opus 4.7). A session-only `/effort` isn't persisted, so it can't
 #   be seen here.
-import time
 from enum import StrEnum
-from pathlib import Path
-
-from pydantic import ValidationError
 
 from core import env as environment
-from domain.ids import ActorId
 from harness.impl.claude_code.canonical import records
 
 # How much of a transcript's tail session_model() scans for the last assistant
@@ -36,8 +31,6 @@ from harness.impl.claude_code.canonical import records
 # long sessions.
 STANDARD_CONTEXT_WINDOW = 200_000
 LARGE_CONTEXT_WINDOW = 1_000_000
-METADATA_READ_ATTEMPTS = 6
-METADATA_RETRY_SECONDS = 0.05
 
 
 class ClaudeCodeModel(StrEnum):
@@ -173,55 +166,3 @@ def context_used(usage: records.MessageUsage) -> int:
             counts.cache_read_input_tokens,
         )
     )
-
-
-def agent_meta(
-    tpath: str,
-    agent_id: ActorId,
-    *,
-    wait: bool = True,
-) -> records.AgentMetaFile:
-    """Return the agent meta.
-
-    The agent's meta.json sidecar can come a short time after the subagent
-        starts, so the read tries again for a short time. Carries
-        `customAgentType` — the DEFINITION's name, which for a teammate differs from
-        its short display type (agentType "container" vs def "task-container") — and
-        its configured `model`. An empty AgentMetaFile when it never appears.
-
-        With `wait=False`, the read occurs one time. Claude Code writes the
-        sidecar after the SubagentStart hook returns, so a wait in the hook
-        only holds the hook.
-
-    Returns:
-        Agent meta.
-
-    """
-    base = tpath.removesuffix(".jsonl")
-    metadata_path = Path(base) / "subagents" / f"agent-{agent_id}.meta.json"
-    for _ in range(METADATA_READ_ATTEMPTS if wait else 1):
-        metadata, retry = _read_agent_meta(metadata_path)
-        if metadata is not None:
-            return metadata
-        if retry:
-            time.sleep(METADATA_RETRY_SECONDS)
-        else:
-            break
-    return records.AgentMetaFile()
-
-
-def _read_agent_meta(metadata_path: Path) -> tuple[records.AgentMetaFile | None, bool]:
-    try:
-        with metadata_path.open(encoding="utf-8") as source:
-            return records.AgentMetaFile.model_validate_json(source.read()), False
-    except FileNotFoundError:
-        # A missing file can appear after the subagent starts.
-        return None, True
-    except ValidationError as error:
-        # A partial JSON document can become valid after its writer finishes.
-        if any(detail["type"] != "json_invalid" for detail in error.errors()):
-            raise
-        return None, True
-    except OSError:
-        # Permissions and missing mounts do not improve during a short retry.
-        return None, False

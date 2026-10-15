@@ -80,20 +80,22 @@ class ClaudeTeammateIdleRawEventSource(harness_contract.HarnessRawEventSource):
         if not isinstance(record, transcript.TeammateIdleTranscriptRecord):
             return ()
         events = []
-        for actor_id, index in self._notification_positions(record).items():
+        for actor_id, index in self._notification_positions(line, record).items():
             events.append(self._idle_event(line, actor_id, index))
         return tuple(events)
 
     def _notification_positions(
         self,
+        line: file_tail.CompleteLine,
         record: transcript.TeammateIdleTranscriptRecord,
     ) -> dict[domain_ids.ActorId, int]:
         positions: dict[domain_ids.ActorId, int] = {}
         for index, notification in enumerate(record.notifications):
-            native_actor_id = transcript.teammate_actor_id(
+            native_actor_id = transcript.idle_teammate_actor_id(
                 self.source_path,
+                str(line.position),
                 notification.from_,
-            ) or claude_ids.ClaudeCodeActorId(notification.from_)
+            )
             positions[claude_ids.actor_id_from_claude_code(native_actor_id)] = index
         return positions
 

@@ -66,11 +66,16 @@ class TextTranscriptRecord:
 
 @dataclass(frozen=True)
 class PromptTranscriptRecord:
-    """Represent prompt transcript record."""
+    """Represent prompt transcript record.
+
+    A local prompt is a bash mode command or its output. Claude Code sends
+    no model request for it, so it opens no turn.
+    """
 
     text: str
     meta: bool = False
     interrupted: bool = False
     queued: bool = False
     resumed: bool = False
+    local: bool = False
     kind: TranscriptKind = TranscriptKind.PROMPT

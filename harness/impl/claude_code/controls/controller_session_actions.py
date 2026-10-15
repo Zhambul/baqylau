@@ -2,10 +2,9 @@
 """Own Claude Code session actions."""
 
 from harness.contract import ControlHandler
-from harness.impl.claude_code.controls import rewindmenu, screen_driver as screen_drive
-from harness.impl.claude_code.controls.controller_commands import control_result
+from harness.impl.claude_code.controls import rewindmenu, screen_driver as screen_drive, tui
 from harness.impl.claude_code.controls.controller_interrupt import InterruptHandler
-from harness.impl.claude_code.controls.controller_values import SESSION_NOT_LIVE_REASON
+from harness.impl.claude_code.controls.controller_values import SESSION_NOT_LIVE_REASON, control_result
 from harness.impl.claude_code.controls.rewind_models import MenuError, RewindRequest
 from harness.models import controls as control_models
 from harness.services.terminal_driver import TerminalDriver
@@ -87,6 +86,12 @@ class ApplyRewindHandler(ControlHandler):
                 TerminalDriver(control_context.terminal),
                 window_id,
                 RewindRequest(request.target_text, request.mode, request.newer_prompt_count + 1),
+            )
+        except tui.ComposerRefusalError as refusal:
+            return control_models.RewindResult(
+                request.request_id,
+                control_models.ControlAcknowledgement.REJECTED,
+                str(refusal),
             )
         except MenuError as error:
             return control_models.RewindResult(

@@ -15,6 +15,7 @@ from harness.models import (
     control_outcomes,
     control_plan_choices,
     control_session,
+    control_title_request,
 )
 
 AnswerDecision = control_enums.AnswerDecision
@@ -40,6 +41,7 @@ InterruptResult = control_outcomes.InterruptResult
 MessageDeliveryResult = control_outcomes.MessageDeliveryResult
 PlanDecisionResult = control_outcomes.PlanDecisionResult
 RewindResult = control_outcomes.RewindResult
+TitleRequestedResult = control_title_request.TitleRequestedResult
 PlanChoice = control_plan_choices.PlanChoice
 PlanChoicesResult = control_plan_choices.PlanChoicesResult
 ApplyRewind = control_session.ApplyRewind

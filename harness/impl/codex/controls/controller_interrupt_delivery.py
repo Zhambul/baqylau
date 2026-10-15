@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import pathlib
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -18,6 +17,7 @@ from terminal.models.values import WindowId as NativeWindowId
 
 if TYPE_CHECKING:
     from domain.ids import WindowId
+    from harness.impl.codex.controls.controller_results import RolloutPosition
     from harness.models import controls as control_models
 
 WORKING_MARK = "esc to interrupt"
@@ -29,18 +29,20 @@ class _InterruptDelivery:
     corroborated: bool
 
 
-def _deliver_interrupt(control_context: control_models.ControlContext, window_id: WindowId) -> _InterruptDelivery:
-    source_reference = control_context.session.source_reference
-    position = _source_position(source_reference)
+def _deliver_interrupt(
+    control_context: control_models.ControlContext,
+    window_id: WindowId,
+    positions: tuple[RolloutPosition, ...],
+) -> _InterruptDelivery:
     native_window_id = NativeWindowId(str(window_id))
     if not _interrupt_key_delivered(control_context, native_window_id):
         return _InterruptDelivery(delivered=False, corroborated=False)
-    if _interrupt_corroborated(source_reference, position):
+    if _interrupt_corroborated(positions):
         return _InterruptDelivery(delivered=True, corroborated=True)
     if not _still_working(control_context, window_id):
         return _InterruptDelivery(delivered=True, corroborated=False)
     _interrupt_key_delivered(control_context, native_window_id)
-    return _InterruptDelivery(delivered=True, corroborated=_interrupt_corroborated(source_reference, position))
+    return _InterruptDelivery(delivered=True, corroborated=_interrupt_corroborated(positions))
 
 
 def _still_working(control_context: control_models.ControlContext, window_id: WindowId) -> bool:
@@ -55,17 +57,10 @@ def _interrupt_key_delivered(control_context: control_models.ControlContext, win
     return control_context.terminal.input.send_key(KeySendRequest(window_id, "escape")).succeeded
 
 
-def _source_position(source_reference: str) -> int:
-    try:
-        return pathlib.Path(source_reference).stat().st_size
-    except OSError:
-        return -1
-
-
-def _interrupt_corroborated(source_reference: str, position: int) -> bool:
+def _interrupt_corroborated(positions: tuple[RolloutPosition, ...]) -> bool:
     deadline = time.monotonic() + INTERRUPT_CONFIRMATION_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
         time.sleep(0.1)
-        if position >= 0 and rollout_abort_state(source_reference, position)[0]:
+        if any(rollout_abort_state(position.path, position.position)[0] for position in positions):
             return True
     return False

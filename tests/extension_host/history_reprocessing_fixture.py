@@ -43,14 +43,8 @@ class HistoryCase:
             The stage for one pass.
 
         """
-        plugin = self.pipeline.core.plugin
-        harnesses = SimpleNamespace(plugins=lambda: (plugin,))
         worker = SimpleNamespace(
-            interpreter=SimpleNamespace(
-                translation=self.pipeline.core.phase,
-                dependencies=SimpleNamespace(services=SimpleNamespace(harnesses=harnesses)),
-            ),
-            reaction_loop=self.loop,
+            interpreter=SimpleNamespace(translation=self.pipeline.core.phase), reaction_loop=self.loop,
         )
         stores = HistoryStores(
             candidates=self.histories, sessions=session_history.SqliteSessionHistoryReader(self.database),

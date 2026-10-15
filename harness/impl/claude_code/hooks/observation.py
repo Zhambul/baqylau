@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from domain.ids import ActorId, SessionId
-from harness.impl.claude_code import model
+from harness.impl.claude_code import agent_sidecar
 from harness.impl.claude_code.hooks import errors
 from harness.impl.claude_code.ids import (
     ClaudeCodeActorId,
@@ -117,10 +117,10 @@ def _hook_source_type(
     source_reference: str,
     hook_actors: HookActors,
 ) -> str:
-    if (
-        hook_payload.hook_event_name == "SubagentStart"
-        and hook_actors.native_actor_id
-        and model.agent_meta(source_reference, hook_actors.actor_id, wait=False).task_kind == "in_process_teammate"
-    ):
+    if hook_payload.hook_event_name != "SubagentStart" or not hook_actors.native_actor_id:
+        return "hook"
+    # A sidecar that the model refuses gives no meta, and the hook is a plain hook.
+    meta = agent_sidecar.agent_meta(source_reference, hook_actors.actor_id, wait=False)
+    if meta is not None and meta.task_kind == "in_process_teammate":
         return "teammate_hook"
     return "hook"

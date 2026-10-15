@@ -6,6 +6,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
+from harness.impl.opencode2 import native_screen
 from terminal.models.input import KeySendRequest
 from terminal.models.viewport import ScreenReadRequest
 
@@ -96,6 +97,6 @@ def _ready(screen: str | None, prompt: str) -> bool:
     if MODEL_FOOTER not in screen:
         return False
     # Screen wrapping can split a long word without a space in the draft.
-    visible = "".join(screen.replace("┃", " ").split())
+    visible = native_screen.without_white_space(screen.replace("┃", " "))
     expected = " ".join(prompt.split())[-PROMPT_TAIL_LENGTH:]
-    return "".join(expected.split()) in visible
+    return native_screen.without_white_space(expected) in visible

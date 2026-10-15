@@ -64,7 +64,8 @@ class ActorWriter(contract.SessionDataWriter):
         if isinstance(payload, event_session.ModelChanged):
             return self._change_model(aggregate_state, actor, event, payload)
         if isinstance(payload, event_session.EffortChanged):
-            state = aggregate_state.with_actor(replace(actor, effort=payload.current))
+            effort = None if payload.current == event_session.NO_EFFORT else payload.current
+            state = aggregate_state.with_actor(replace(actor, effort=effort))
         else:
             state = aggregate_state
         return state

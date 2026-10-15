@@ -256,7 +256,13 @@ class _ToolCallAssignments(_ToolCallMemory):
             native_actor_id = runtime_dependencies.ids.ClaudeCodeActorId(
                 str(tool_response.external_agent_id or tool_response.agent_id or ""),
             )
-            if tool_response.status == "teammate_spawned" and tool_response.name:
+            # An older Claude Code names a teammate only by its name. A name
+            # can come again, so the agent that the result names wins.
+            if (
+                tool_response.status == "teammate_spawned"
+                and tool_response.name
+                and not tool_response.external_agent_id
+            ):
                 native_actor_id = runtime_dependencies.transcript.teammate_actor_id(
                     raw_event.source_name,
                     tool_response.name,

@@ -17,6 +17,7 @@ import { readSession } from '../api/session-data';
 import { SessionStream } from '../api/session-stream';
 import type { SessionStreamDelta } from '../api/stream-decoder';
 import type { AppState, LoadState } from '../app/app-state.svelte';
+import { AttachmentTrayState } from '../attachments/attachment-tray.svelte';
 import type {
   ActorId,
   ClientId,
@@ -136,6 +137,9 @@ export class SessionViewState {
   // not change it: a late row of an old fact can have a high row, and the
   // stream must send the late rows below that row.
   private entryCursor: number | null = null;
+  // The canonical cursor of the first entry page while the view does not
+  // have that page. The next read of older rows reads it.
+  private firstPageAt: number | null = null;
   // The request ids that the server queue showed. From then on, the server
   // queue owns the queued prompt, also when the harness gives it back.
   private readonly serverQueuedRequests = new SvelteSet<string>();
@@ -143,6 +147,14 @@ export class SessionViewState {
     const signal = this.streamSignal;
     if (signal === null || signal.aborted) return;
     this.connect(this.cursor, signal);
+  });
+  // A failed snapshot read waits, then reads the snapshot again. The stream
+  // does not start without the snapshot cursor: from cursor 0 it sends each
+  // entry of the session again.
+  private readonly snapshotRecovery = new StreamRecovery(() => {
+    const signal = this.streamSignal;
+    if (signal === null || signal.aborted) return;
+    void this.initialize(signal);
   });
   private readonly pendingActions = new SvelteMap<
     string,
@@ -186,6 +198,13 @@ export class SessionViewState {
   // jobs tab, the monitors tab and the running slots know a shell only from
   // its start row, so the view keeps these rows, newest first.
   pushedShellRows = $state<readonly Entry[]>([]);
+  // Input that the person did not send yet. A tab switch ends the composer
+  // and the plan card, so this input stays in the view.
+  readonly attachmentTray = new AttachmentTrayState();
+  planFeedback = $state<{
+    readonly attentionId: string;
+    readonly text: string;
+  } | null>(null);
 
   readonly shellFolds = $derived(
     foldShellEntries(
@@ -259,6 +278,7 @@ export class SessionViewState {
 
   async initialize(signal: AbortSignal): Promise<void> {
     this.loadState = 'loading';
+    this.loadFailure = null;
     let snapshot: SessionSnapshot;
     try {
       snapshot = await readSession(this.sessionId, signal);
@@ -266,12 +286,14 @@ export class SessionViewState {
       if (cancelled(signal)) return;
       this.loadState = 'failed';
       this.loadFailure = message(error);
-      this.connect(0, signal);
+      this.streamSignal = signal;
+      this.snapshotRecovery.disconnected();
       return;
     }
     if (cancelled(signal)) return;
     this.applySnapshot(snapshot);
 
+    this.firstPageAt = snapshot.cursor;
     try {
       const page = await readEntryPage(this.sessionId, {
         at: snapshot.cursor,
@@ -282,12 +304,15 @@ export class SessionViewState {
       const actorId = this.scopedActorId;
       const entries =
         actorId === null ? page.items : entriesForActor(page.items, actorId);
+      this.firstPageAt = null;
       this.entries = initialEntriesNewestFirst(entries);
       this.oldestCursor = page.hasMore ? page.oldestCursor : null;
       this.entryCursor = highestRow(null, page.items);
     } catch (error) {
       if (cancelled(signal)) return;
       this.loadFailure = message(error);
+      // The feed shows this failure with a retry, which reads the first page.
+      this.olderFailure = this.loadFailure;
     }
 
     await Promise.all([
@@ -303,6 +328,8 @@ export class SessionViewState {
   destroy(): void {
     this.lifetime.abort();
     this.streamRecovery.destroy();
+    this.snapshotRecovery.destroy();
+    this.attachmentTray.clear();
     this.streamSignal = null;
     this.stream?.close();
     this.stream = null;
@@ -315,26 +342,36 @@ export class SessionViewState {
 
   async loadOlder(want = HISTORY_FETCH): Promise<void> {
     const signal = this.lifetime.signal;
-    if (this.loadingOlder || this.oldestCursor === null || cancelled(signal))
-      return;
+    // Without the first page, read it at the snapshot cursor.
+    let position: { at: number } | { before: number } | null =
+      this.firstPageAt !== null
+        ? { at: this.firstPageAt }
+        : this.oldestCursor !== null
+          ? { before: this.oldestCursor }
+          : null;
+    if (this.loadingOlder || position === null || cancelled(signal)) return;
     this.loadingOlder = true;
     this.olderFailure = null;
     const startedVisible = this.visibleFeedCount;
     let requestSize = HISTORY_FETCH;
     let tries = 0;
     let gained = 0;
-    let before = this.oldestCursor;
     try {
       // The try limit only ends a call that shows new rows. A call that adds
       // nothing visible, for example in the feed of one agent, leaves the
       // sentinel in view, and the browser does not call the observer again.
       while (tries < HISTORY_REQUEST_TRIES || gained === 0) {
         const page = await readEntryPage(this.sessionId, {
-          before,
+          ...position,
           limit: requestSize,
           signal,
         });
         if (cancelled(signal)) return;
+        if ('at' in position) {
+          // As after a first page in initialize, the stream starts after its rows.
+          this.firstPageAt = null;
+          this.entryCursor = highestRow(this.entryCursor, page.items);
+        }
         const actorId = this.scopedActorId;
         const entries =
           actorId === null ? page.items : entriesForActor(page.items, actorId);
@@ -346,7 +383,7 @@ export class SessionViewState {
           break;
         }
         this.oldestCursor = page.oldestCursor;
-        before = page.oldestCursor;
+        position = { before: page.oldestCursor };
         if (gained >= want) break;
         const blocksPerVisible =
           gained > 0 ? requestSize / gained : HISTORY_REQUEST_LIMIT;
@@ -709,6 +746,7 @@ export class SessionViewState {
           this.pushedShellRows = [];
           this.oldestCursor = null;
           this.entryCursor = null;
+          this.firstPageAt = null;
           void this.initialize(signal);
         },
         invalid: (error) => {

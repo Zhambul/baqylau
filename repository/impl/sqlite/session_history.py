@@ -33,10 +33,14 @@ def session_rows_sql(table: str, key: str) -> str:
     )
 
 
-_SESSION_RAW_SQL = (
-    f"SELECT * FROM raw_events WHERE id IN ({session_rows_sql('raw_events', 'id')}) "  # noqa: S608 -- Fixed SQL.
-    "AND id>? ORDER BY id LIMIT ?"
+# One session's raw input after a row id that one history has no verdict for.
+# It takes the session id two times, the row id, and the history revision.
+UNREAD_INPUT = (
+    f"FROM raw_events WHERE id IN ({session_rows_sql('raw_events', 'id')}) "  # noqa: S608 -- Fixed SQL.
+    "AND id>? AND NOT EXISTS (SELECT 1 FROM interpretations AS verdict WHERE verdict.history_revision=? "
+    "AND verdict.raw_event_id=raw_events.raw_event_id)"
 )
+_SESSION_RAW_SQL = f"SELECT * {UNREAD_INPUT} ORDER BY id LIMIT ?"
 _SESSION_FACTS_SQL = (
     "SELECT * FROM canonical_events WHERE history_revision=? "  # noqa: S608 -- Fixed SQL.
     f"AND cursor IN ({session_rows_sql('canonical_events', 'cursor')}) ORDER BY cursor"
@@ -50,17 +54,22 @@ class SqliteSessionHistoryReader:
         """Store the database handle."""
         self.database = database
 
-    def session_observations(
-        self, session_id: SessionId, after_cursor: int, limit: int,
+    def unread_observations(
+        self, session_id: SessionId, history_revision: str, after_cursor: int, limit: int,
     ) -> tuple[StoredObservation, ...]:
-        """Read every original input of one session, of all its actors, in arrival order.
+        """Read the original input of one session, of all its actors, that one history has no verdict for.
+
+        A replay that stops after an input commits and before it records its
+        page end starts the page again, and an input with a verdict cannot
+        get a second one.
 
         Returns:
-            At most the limit, after the arrival cursor.
+            At most the limit, after the arrival cursor, in arrival order.
 
         """
+        arguments = (session_id, session_id, after_cursor, history_revision, limit)
         with self.database.read() as connection_handle:
-            rows = connection_handle.execute(_SESSION_RAW_SQL, (session_id, session_id, after_cursor, limit)).fetchall()
+            rows = connection_handle.execute(_SESSION_RAW_SQL, arguments).fetchall()
         return tuple(observation_codec.stored_observation(row) for row in rows)
 
     def session_facts(self, session_id: SessionId, history_revision: str) -> tuple[StoredCanonicalFact, ...]:

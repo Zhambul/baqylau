@@ -42,8 +42,8 @@ def fixture_lines(name: str, session_id: str) -> list[str]:
     return (FIXTURES / name).read_text(encoding=ENCODING).replace(FIXTURE_SESSION, session_id).splitlines()
 
 
-def replay(directory: Path, session_id: str, lines: list[str]) -> Replay:
-    """Write a native log, register it with its last record, and read it.
+def replay(directory: Path, session_id: str, lines: list[str], *, hook: int = -1) -> Replay:
+    """Write a native log, register it with one record (the last record if no other), and read it.
 
     Returns:
         The application and the feed of the session as the API sends it.
@@ -53,7 +53,7 @@ def replay(directory: Path, session_id: str, lines: list[str]) -> Replay:
         log.writelines(f"{line}\n" for line in lines)
     provider_graph = opencode2_support.application(directory)
     with http_test_assets.running_server(provider_graph) as server:
-        register(server, lines[-1])
+        register(server, lines[hook])
         opencode2_support.drain(provider_graph)
         opencode2_support.drain(provider_graph)
         entries = http_test_controls.get(server, f"/sessionData/{session_id}/entries").body.raw.decode()

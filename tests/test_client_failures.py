@@ -116,3 +116,15 @@ def test_client_says_how_to_use_it_and_refuses() -> None:
         )
         assert completed.returncode == 1, name
         assert b"usage:" in completed.stderr, name
+
+
+def test_statusline_stops_quietly_on_closed_pipe() -> None:
+    """The status line command gets the default SIGPIPE action, as when Claude Code starts it.
+
+    Python ignores SIGPIPE, and an ignored signal stays ignored after exec. Then
+    `yes` gets a write error when `head` closes the pipe, and it shows that error.
+    """
+    completed = run_client(CLAUDE_STATUSLINE, ["/bin/sh", "-c", "yes | head -1"])
+
+    assert completed.stdout == b"y\n"
+    assert completed.stderr == b""

@@ -29,7 +29,7 @@ def _direct_tool_start_events(
 
 
 class _ToolCallMonitors(_ToolCallAssignments):
-    """Track monitor shells and event ordinals."""
+    """Track monitor shells."""
 
     def monitor_armed(
         self,
@@ -37,12 +37,8 @@ class _ToolCallMonitors(_ToolCallAssignments):
         task_id: runtime_dependencies.ids.ClaudeCodeShellId,
         shell_id: domain_dependencies.ids.ShellId,
     ) -> None:
-        """Return the monitor armed."""
-        key = raw_event.session_id, task_id
-        existing = self.monitors.get(key)
-        if existing is not None and existing.shell_id == shell_id:
-            return
-        self.monitors[key] = runtime_dependencies.tool_state_models.MonitorState(
+        """Remember the shell of the Monitor that armed a task."""
+        self.monitors[raw_event.session_id, task_id] = runtime_dependencies.tool_state_models.MonitorState(
             raw_event.session_id,
             task_id,
             shell_id,
@@ -62,30 +58,29 @@ class _ToolCallMonitors(_ToolCallAssignments):
         monitor = self.monitors.get((raw_event.session_id, task_id))
         return monitor.shell_id if monitor else None
 
-    def next_monitor_ordinal(
+    def recorded_monitor_shell(
         self,
         raw_event: runtime_dependencies.raw_events.RawEvent,
         task_id: runtime_dependencies.ids.ClaudeCodeShellId,
-    ) -> int:
-        """Return the next monitor ordinal.
+    ) -> domain_dependencies.ids.ShellId | None:
+        """Return the shell of the Monitor that armed a task, for a transcript record.
 
-        The position of the next event of this monitor, counted from zero.
-
-                Part of the event's identity, not decoration: `stable_event_id` is built
-                from the subject and the phase, so two events of one monitor recorded
-                under the same phase would collapse into one row (measured — six ticks
-                became one canonical event that way).
+        A restarted daemon did not see the arm, so the transcript of the
+        record gives the Monitor call. The arm is then kept for the next events.
 
         Returns:
-            Next monitor ordinal.
+            The shell identifier, or None if no Monitor call armed the task.
 
         """
-        monitor = self.monitors.get((raw_event.session_id, task_id))
-        if monitor is None:
-            return 0
-        ordinal = monitor.event_count
-        monitor.event_count += 1
-        return ordinal
+        shell_id = self.monitor_shell(raw_event, task_id)
+        if shell_id is not None:
+            return shell_id
+        call_id = runtime_dependencies.transcript.monitor_call(raw_event.source_name, task_id)
+        if call_id is None:
+            return None
+        shell_id = runtime_dependencies.ids.shell_id_from_claude_code_call(call_id)
+        self.monitor_armed(raw_event, task_id, shell_id)
+        return shell_id
 
     def monitor_finished(
         self, raw_event: runtime_dependencies.raw_events.RawEvent, shell_id: domain_dependencies.ids.ShellId,

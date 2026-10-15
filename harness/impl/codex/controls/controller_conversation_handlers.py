@@ -18,7 +18,7 @@ CONVERSATION_HANDLERS = MappingProxyType({
         rewind_continuity,
         title.titles,
     ),
-    control_models.ControlName.INTERRUPT: InterruptHandler(),
+    control_models.ControlName.INTERRUPT: InterruptHandler(DEFAULT_RUNTIME_CONFIG),
     control_models.ControlName.CLOSE_SESSION: CloseSessionHandler(),
     control_models.ControlName.RENAME_SESSION: RenameSessionHandler(title.titles),
     control_models.ControlName.COMPACT: CompactHandler(),

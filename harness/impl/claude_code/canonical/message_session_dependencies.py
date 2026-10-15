@@ -4,8 +4,6 @@
 import os as os
 import pathlib as pathlib
 
-from pydantic import ValidationError as ValidationError
-
 from domain import (
     event_actor as event_actor,
     event_base as event_base,

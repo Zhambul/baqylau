@@ -3,7 +3,12 @@
 
 A read starts a harness process. While no session of the harness runs here, its
 account changes slowly, so its good value stays current for a longer time. A
-failed read waits longer after each failure.
+failed read waits longer after each failure. A limit window that resets after
+the read makes the value old at once.
+
+The age of a value is in wall time, as in the caches of the harnesses. On
+macOS, monotonic time stops while the computer sleeps, so it does not make the
+rows from before a sleep old.
 """
 
 import math
@@ -49,9 +54,21 @@ class HarnessReading:
             The rows of the harness.
 
         """
-        if now - self.read_at >= self._wait(running=running):
+        if not self._current_at(now, running=running):
             self._collect(now)
         return self.rows
+
+    def _current_at(self, now: float, *, running: bool) -> bool:
+        # A negative age means that the wall clock went back.
+        if not 0 <= now - self.read_at < self._wait(running=running):
+            return False
+        # A reset that was already in the past at the read does not count, so
+        # rows that keep a past reset time do not start a read at each request.
+        return not any(
+            window.has_reset(now) and not window.has_reset(self.read_at)
+            for row in self.rows
+            for window in row.windows
+        )
 
     def _wait(self, *, running: bool) -> float:
         if self.failures:
@@ -82,7 +99,10 @@ class HarnessUsageReader(UsageSource):
         running_harnesses: RunningHarnesses,
         clock: Callable[[], float],
     ) -> None:
-        """Keep one reading for each harness that reports plan limits."""
+        """Keep one reading for each harness that reports plan limits.
+
+        ``clock`` gives the wall time in seconds.
+        """
         self.running_harnesses = running_harnesses
         self.clock = clock
         self.readings = tuple(

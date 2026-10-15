@@ -1,0 +1,3 @@
+{"file": "lead", "record": {"type": "user", "uuid": "u5", "parentUuid": "s2", "promptId": "prompt-three", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Find my task."}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "u6", "parentUuid": "u5", "message": {"id": "m2", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "Found it."}], "stop_reason": "end_turn"}}}
+{"hook": {"hook_event_name": "Stop", "prompt_id": "prompt-three"}}

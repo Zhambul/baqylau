@@ -51,6 +51,10 @@ _.server_port
 # sqlite3.Connection attribute — set to shape rows, never read by us.
 _.row_factory
 
+# shlex.shlex reads this attribute when it splits a command into shell words
+# (the status line in harness/impl/claude_code/install.py).
+_.whitespace_split
+
 # SQLite reads each PackageValues tuple by position in catalog executemany.
 # These named fields document those columns; the driver does not use attributes.
 PackageValues.issue_code

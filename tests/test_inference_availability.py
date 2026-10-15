@@ -26,6 +26,7 @@ TEST_SESSION_ID = "session-one"
 MODEL_PROMPT = "name this"
 ACCOUNT_USED_PERCENT = Decimal(10)
 FULL_PERCENT = Decimal(100)
+NOW = 1_800_000_000.0
 FOUR_ATTEMPTS_SECONDS = 4 * runner.PROVIDER_ATTEMPT_TIMEOUT_SECONDS + 1
 
 
@@ -121,4 +122,4 @@ def test_large_model_window_keeps_small_model() -> None:
         model_name="sonnet",
     )
     rows = (replace(row, windows=(*row.windows, sonnet_week)),)
-    assert remaining_capacity(CLAUDE_CODE_HARNESS, rows) == FULL_PERCENT - ACCOUNT_USED_PERCENT
+    assert remaining_capacity(CLAUDE_CODE_HARNESS, rows, NOW) == FULL_PERCENT - ACCOUNT_USED_PERCENT

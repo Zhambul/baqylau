@@ -74,11 +74,13 @@ def deliver_hook(
     return response.reply
 
 
-def monitor_notification(uuid: str, body: str) -> raw_event_models.RawEvent:
+def monitor_notification(uuid: str, body: str, position: int = 10) -> raw_event_models.RawEvent:
     """Build a queued monitor notification record.
 
+    A queued record has no uuid, so its position in the transcript names it.
+
     Returns:
-        The raw transcript event with the supplied identity and message body.
+        The raw transcript event with the supplied identity, message body, and position.
 
     """
     return raw_event(
@@ -90,6 +92,7 @@ def monitor_notification(uuid: str, body: str) -> raw_event_models.RawEvent:
         harness=CLAUDE_CODE_HARNESS,
         source_type=fixture.TRANSCRIPT_SOURCE,
         raw_event_id=uuid,
+        source_position=str(position),
     )
 
 

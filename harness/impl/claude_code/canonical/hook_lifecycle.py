@@ -160,7 +160,10 @@ def _stop_failure_events(
     events = [
         turn_finished(raw_event, turn_semantics, native_identity, Outcome.FAILED),
     ]
-    if hook.error == "rate_limit":
+    # Only the lead works toward the session goal, so the usage limit of a
+    # subagent does not change it. The change names no objective: the goal
+    # keeps its objective.
+    if hook.error == "rate_limit" and raw_event.parent_actor_id is None:
         events.append(
             event(
                 raw_event,

@@ -188,6 +188,13 @@ class _CodexToolResultTranslator(_CodexToolCallTranslator):
             # A command that matches no open command is another command, for
             # example one that a script builds at run time.
             shell_id = self._only_pending_exec_shell(context.source_key)
+        if context.record.turn:
+            # A stop does not stop the process of a command. Its later item
+            # belongs to the shell that the stop cancelled.
+            turn_calls = self._turn_exec_calls(context.source_key, context.record.turn)
+            shell_id = shell_id or finish_dependencies.translator_cancelled_shells.cancelled_shell(
+                context, turn_calls, self._finished_shell_outcomes,
+            )
         if shell_id is None:
             return typing.cast("_CodexShellResultTranslator", self)._synthetic_completed_shell(context)  # noqa: SLF001 -- The cast still refers to self.
         self._process_shells[context.source_key, context.record.process_id] = shell_id
@@ -820,8 +827,9 @@ class _CodexRecordTailTranslator(_CodexSelectionTranslator):
         if isinstance(record, dependencies.record_canonical_namespaces.record_interaction_records.AskRecord):
             return [self._question_asked(source, record)]
         if isinstance(record, dependencies.record_canonical_namespaces.record_interaction_records.PlanRecord):
-            # The next turn start of this source resolves the plan.
-            self._open_plans[source.source_key] = finish_dependencies.translator_plan_events.plan_attention_id(
+            # The next turn start of this thread resolves the plan.
+            owner = finish_dependencies.translator_plan_events.plan_owner(source)
+            self._open_plans[owner] = finish_dependencies.translator_plan_events.plan_attention_id(
                 source, record,
             )
             return [finish_dependencies.translator_plan_events.plan_event(source, record)]

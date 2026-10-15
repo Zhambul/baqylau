@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, override
 
 from domain.event_work import GoalChanged
 from domain.session_state import SessionGoal
+from domain.work_state import GoalState
 from engine.sessiondata.contract import AggregateState, SessionDataWriter
 
 if TYPE_CHECKING:
@@ -15,7 +16,12 @@ if TYPE_CHECKING:
 
 
 class GoalWriter(SessionDataWriter):
-    """Write the session objective and its native-independent state."""
+    """Write the session objective and its native-independent state.
+
+    A change with no objective is a new state of the known goal, for example
+    a usage limit. It keeps the objective. It changes no goal when no goal is
+    known or the goal is complete.
+    """
 
     @override
     def write(
@@ -32,12 +38,18 @@ class GoalWriter(SessionDataWriter):
         payload = canonical_event.payload
         if not isinstance(payload, GoalChanged) or aggregate_state.session is None:
             return aggregate_state
-        if payload.state == "cleared":
+        if payload.state == GoalState.CLEARED:
             return replace(aggregate_state, session=replace(aggregate_state.session, goal=None))
+        objective = payload.objective
+        if objective is None:
+            known = aggregate_state.session.goal
+            if known is None or known.objective is None or known.state == GoalState.COMPLETED:
+                return aggregate_state
+            objective = known.objective
         return replace(
             aggregate_state,
             session=replace(
                 aggregate_state.session,
-                goal=SessionGoal(payload.objective, payload.state, payload.reason),
+                goal=SessionGoal(objective, payload.state, payload.reason),
             ),
         )

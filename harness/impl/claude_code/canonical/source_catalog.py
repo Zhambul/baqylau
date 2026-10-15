@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from domain import ids as domain_ids
 from harness import contract as harness_contract
-from harness.impl.claude_code import ids as claude_ids, model
+from harness.impl.claude_code import agent_sidecar, ids as claude_ids
 from harness.impl.claude_code.canonical import (
     fork_history,
     task_sources,
@@ -137,7 +137,13 @@ def _child_source(
     # when its meta file is there.
     if actor_id is None or not child_path.with_suffix(META_SUFFIX).exists():
         return None
-    meta = model.agent_meta(session.source_reference, actor_id)
+    meta = agent_sidecar.agent_meta(session.source_reference, actor_id)
+    # The model refuses the meta file, so it is not known if the child is a
+    # fork. The child stays unread, and the lead and the other children
+    # continue. A source that a restart builds after a model update reads the
+    # child from the start.
+    if meta is None:
+        return None
     role = "teammate" if meta.task_kind == "in_process_teammate" else "child"
     # A subagent that another subagent started names its caller.
     parent_actor_id = (

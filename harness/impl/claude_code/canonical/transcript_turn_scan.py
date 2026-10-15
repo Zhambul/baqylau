@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from harness.impl.claude_code.canonical import records
 from harness.impl.claude_code.canonical.transcript_assignment_scan import _binary_lines
+from harness.impl.claude_code.canonical.transcript_model_commands import SlashCommandTranscriptRecord
 from harness.impl.claude_code.canonical.transcript_model_core import PromptTranscriptRecord
 from harness.impl.claude_code.canonical.transcript_model_notifications import AncestryLine
 from harness.impl.claude_code.canonical.transcript_parser import parse_line
@@ -29,7 +30,10 @@ def prompt_turn_before(
     before_position: str,
     parent_uuid: str | None,
 ) -> AncestryLine | None:
-    """Find the prompt ancestor of a response after an application restart.
+    """Find the prompt ancestor of a response that has no open turn.
+
+    The ancestor is a prompt, a task notification, or a slash command. A
+    slash command opens no turn, so the first answer to it names its turn.
 
     Returns:
         The prompt record that opened the turn of the response.
@@ -67,7 +71,11 @@ def _ancestry_line(line: bytes) -> AncestryLine | None:
         parsed = parse_line(line.decode())
     except (UnicodeDecodeError, ValidationError):
         parsed = None
-    is_prompt = is_task_prompt(document) or (isinstance(parsed, PromptTranscriptRecord) and not parsed.meta)
+    is_prompt = (
+        is_task_prompt(document)
+        or (isinstance(parsed, PromptTranscriptRecord) and not parsed.meta)
+        or isinstance(parsed, SlashCommandTranscriptRecord)
+    )
     return AncestryLine(document.uuid, document.parent_uuid, is_prompt, document.prompt_id)
 
 

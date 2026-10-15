@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Translate Claude Code child session records."""
 
+from harness.impl.claude_code import agent_sidecar
 from harness.impl.claude_code.canonical import (
     message_session_dependencies as dependencies,
     message_subject_values as subject_values,
@@ -72,16 +73,5 @@ def _agent_metadata(raw_event: raw_events.RawEvent) -> records.AgentMetaFile:
     if raw_event.source_type not in {"child_transcript", "child_replay", "teammate_transcript"}:
         return records.AgentMetaFile()
     metadata_path = dependencies.pathlib.Path(raw_event.source_name).with_suffix(".meta.json")
-    try:
-        return _read_agent_metadata(metadata_path)
-    except OSError:
-        return records.AgentMetaFile()
-    except dependencies.ValidationError as error:
-        if any(detail["type"] != "json_invalid" for detail in error.errors()):
-            raise
-        return records.AgentMetaFile()
-
-
-def _read_agent_metadata(metadata_path: dependencies.pathlib.Path) -> records.AgentMetaFile:
-    metadata_text = metadata_path.read_text(encoding="utf-8")
-    return records.AgentMetaFile.model_validate_json(metadata_text)
+    # A sidecar that the model refuses gives no name, but the actor starts.
+    return agent_sidecar.sidecar_meta(metadata_path, wait=False) or records.AgentMetaFile()

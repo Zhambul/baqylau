@@ -1,0 +1,4 @@
+{"file": "lead", "record": {"type": "user", "uuid": "u5", "parentUuid": "s2", "promptId": "prompt-three", "message": {"role": "user", "content": "<command-name>/review</command-name>\n            <command-message>review</command-message>\n            <command-args>the branch</command-args>"}}}
+{"file": "lead", "record": {"type": "user", "uuid": "u6", "parentUuid": "u5", "promptId": "prompt-three", "isMeta": true, "message": {"role": "user", "content": "Review the change in this branch: the branch"}}}
+{"file": "lead", "record": {"type": "assistant", "uuid": "u7", "parentUuid": "u6", "message": {"id": "m2", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "The change is good."}], "stop_reason": "end_turn"}}}
+{"hook": {"hook_event_name": "Stop", "prompt_id": "prompt-three"}}

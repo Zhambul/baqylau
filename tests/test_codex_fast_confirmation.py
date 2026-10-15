@@ -8,17 +8,40 @@ import pytest
 
 from harness.impl.codex.canonical import rollout, source_catalog
 from harness.impl.codex.controls import controller_rollout, controller_rollout_modes, controller_values
+from harness.impl.codex.controls.controller_results import RolloutPosition
+
+SESSION = "01a0dbf0-53f0-7cd3-9c04-d6c517eb26e2"
+OTHER_ROLLOUT = "rollout-01a0dbf0-0000-7000-8000-000000000000.jsonl"
 
 
 def test_normal_send_does_not_scan_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Take only the target session's initial position."""
-    source = tmp_path / "session.jsonl"
-    source.write_text("old input\n")
+    """Take only the positions of the target session's files: its first file and its history pages.
+
+    Codex 0.156 continues a session in a page file after a rewind. Before,
+    a normal send read only the first file, so it did not see a prompt that
+    Codex wrote into the page.
+    """
+    first_file = tmp_path / f"rollout-{SESSION}.jsonl"
+    page = tmp_path / f"rollout-{SESSION}_01a0dbf0-6b31-77f0.jsonl"
+    listed = _written((first_file, page, tmp_path / OTHER_ROLLOUT))
     catalog = source_catalog.RolloutCatalog(str(tmp_path))
-    monkeypatch.setattr(catalog, "paths", Mock(side_effect=AssertionError("Unrelated history was scanned")))
-    positions = controller_rollout.source_positions(catalog, str(source), discover=False)
-    assert len(positions) == 1
-    assert positions[0].position == source.stat().st_size
+    monkeypatch.setattr(catalog, "paths", Mock(return_value=listed))
+    positions = controller_rollout.source_positions(catalog, str(first_file), discover=False)
+    assert _read_sizes(positions) == _sizes((first_file, page))
+
+
+def _written(paths: tuple[Path, ...]) -> tuple[str, ...]:
+    for written in paths:
+        written.write_text(f"{written.name}\n")
+    return tuple(str(path) for path in paths)
+
+
+def _sizes(paths: tuple[Path, ...]) -> list[tuple[str, int]]:
+    return sorted((str(path), path.stat().st_size) for path in paths)
+
+
+def _read_sizes(positions: tuple[RolloutPosition, ...]) -> list[tuple[str, int]]:
+    return sorted((position.path, position.position) for position in positions)
 
 
 def test_confirmation_stops_at_prompt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

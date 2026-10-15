@@ -111,6 +111,9 @@ from harness.impl.claude_code.canonical.transcript_model_notifications import (
 )
 from harness.impl.claude_code.canonical.transcript_parser import parse_line as parse_line
 from harness.impl.claude_code.canonical.transcript_result_text import result_text as result_text
+from harness.impl.claude_code.canonical.transcript_teammate_scan import (
+    idle_teammate_actor_id as idle_teammate_actor_id,
+)
 from harness.impl.claude_code.canonical.transcript_teammates import (
     AGENT_SUBDIR as AGENT_SUBDIR,
     teammate_actor_id as teammate_actor_id,

@@ -545,4 +545,65 @@ describe('session view state', () => {
 
     expect(view.live).toBe(false);
   });
+
+  it('reads the snapshot again after a failed read, and does not stream the whole session', async () => {
+    vi.useFakeTimers();
+    vi.mocked(readSession)
+      .mockRejectedValueOnce(new Error('Failed to fetch'))
+      .mockResolvedValue(
+        translateSessionSnapshot({ ...wireSnapshot(), cursor: 500 }),
+      );
+    const opened = openedSources();
+    const view = sessionView();
+
+    await view.initialize(new AbortController().signal);
+
+    // A stream without the snapshot cursor sends each entry of the session.
+    expect(opened).toHaveLength(0);
+    expect(view.loadState).toBe('failed');
+
+    await vi.advanceTimersByTimeAsync(4_000);
+
+    expect(readSession).toHaveBeenCalledTimes(2);
+    expect(view.loadState).toBe('ready');
+    expect(opened).toHaveLength(1);
+    expect(streamPosition(opened[0]).get('after_cursor')).toBe('500');
+    view.destroy();
+  });
+
+  it('shows a failed first page, and its retry reads the first page', async () => {
+    vi.mocked(readSession).mockResolvedValue(
+      translateSessionSnapshot({ ...wireSnapshot(), cursor: 500 }),
+    );
+    vi.mocked(readEntryPage)
+      .mockRejectedValueOnce(new Error('Request failed: 503'))
+      .mockResolvedValue({
+        items: [...entries(139, 40)].reverse(),
+        oldestCursor: 100,
+        hasMore: true,
+      });
+    const opened = openedSources();
+    const view = sessionView();
+    await view.initialize(new AbortController().signal);
+
+    // The feed shows this failure and its retry button.
+    expect(view.olderFailure).toBe('Request failed: 503');
+    expect(view.entries).toEqual([]);
+
+    await view.loadOlder();
+
+    expect(vi.mocked(readEntryPage).mock.calls[1]?.[1]).toMatchObject({
+      at: 500,
+    });
+    expect(view.olderFailure).toBeNull();
+    expect(view.entries.at(0)?.cursor).toBe(139);
+    expect(view.oldestCursor).not.toBeNull();
+
+    // A drop after the retry: the stream starts after the rows of the first page.
+    vi.useFakeTimers();
+    opened.at(-1)?.onerror?.();
+    vi.advanceTimersByTime(4_000);
+
+    expect(streamPosition(opened.at(-1)).get('after_entry')).toBe('139');
+  });
 });

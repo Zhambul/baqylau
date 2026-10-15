@@ -41,10 +41,11 @@ def _notifications_by_actor(
 ]:
     notifications = {}
     for notification in record.notifications:
-        native_actor_id = transcript.teammate_actor_id(
+        native_actor_id = transcript.idle_teammate_actor_id(
             source.raw_event.source_name,
+            source.raw_event.source_position,
             notification.from_,
-        ) or claude_ids.ClaudeCodeActorId(notification.from_)
+        )
         resolved_actor_id = claude_ids.actor_id_from_claude_code(native_actor_id)
         notifications[resolved_actor_id] = (native_actor_id, notification)
     return notifications

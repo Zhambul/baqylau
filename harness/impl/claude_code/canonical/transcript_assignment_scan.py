@@ -97,11 +97,12 @@ def _response_matches_actor(
     actor_id: ClaudeCodeActorId,
     teammate_name: str,
 ) -> bool:
-    response_actor_ids = {
-        str(response.external_agent_id or ""),
-        str(response.teammate_id or ""),
-    }
-    actor_matches = str(actor_id) in response_actor_ids
+    # A later teammate can take the name of a teammate that stopped. So a
+    # result that names its agent matches only that agent. An older Claude
+    # Code names only the teammate name.
+    if response.external_agent_id:
+        return response.external_agent_id == actor_id
+    actor_matches = bool(response.teammate_id) and response.teammate_id == actor_id
     name_matches = bool(teammate_name) and response.name == teammate_name
     return actor_matches or name_matches
 

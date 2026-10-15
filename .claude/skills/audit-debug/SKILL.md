@@ -285,7 +285,9 @@ reference, `content` = `opened` / `closed`, written by
 
 `errors.func` values worth knowing: `interpreter (tick)` / `(source read)` /
 `(source construction)` / `(resume positions)` / `(output expiry)` — the interpreter's
-own contained failures, each naming the step; **`reactions (<step>)`** — the reaction
+own contained failures, each naming the step; **`claude_code (agent sidecar refused)`**
+— one subagent's meta file has a key that the model does not know, so only that
+child is not read (see the empty assignment card shape); **`reactions (<step>)`** — the reaction
 loop's, where `<step>` is `tick`, `session data` (a WRITER threw, so the read model did
 not advance for that fact), `harness lookup`, or the class name of the failing reaction
 or applied-actor listener; `<harness> hook (deliver)` — a hook that
@@ -586,6 +588,14 @@ identity is derived from the tool-use-id, so every notification for one agent
 collapses onto ONE event — and the store keeps the FIRST WRITER without comparing
 bodies. A first stop that carried no result text therefore decides the rendering
 permanently, and a later notification that did carry text is deduplicated away.
+
+**First, rule out a refused sidecar.** If the child shows no activity at all,
+look for `errors.func = 'claude_code (agent sidecar refused)'` with the session
+id. A new Claude Code version can add a key that the strict `AgentMetaFile`
+model refuses. The refusal stops only that child: its transcript stays unread,
+and its read position does not move. Add the key to the model and restart the
+daemon. The rebuilt source then reads the child from the start, so no reprocess
+is necessary.
 
 Which of the two it was, in one query:
 

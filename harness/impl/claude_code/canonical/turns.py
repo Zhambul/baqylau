@@ -5,6 +5,9 @@ Claude Code announces no turn boundary of its own: its Stop hook says a turn
 ENDED and nothing at all says one began, so every fact it reports used to carry
 no turn. The user's PROMPT is the boundary — a turn is the answer to something
 somebody asked — so a prompt opens one and everything until the Stop rides it.
+A slash command and a bash mode command are different: they open no turn,
+because they can run locally and get no answer. The first answer to a command
+opens its turn.
 
 Kept per actor because a subagent's turns are its own, and per session because
 one translator serves every session in the process.

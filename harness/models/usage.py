@@ -54,6 +54,17 @@ class UsageWindow:
     scope: UsageWindowScope
     model_name: str | None
 
+    def has_reset(self, moment: float) -> bool:
+        """Return True when the window resets at or before the wall time of the moment.
+
+        After its reset, the used percent of the window is no longer true.
+
+        Returns:
+            True when the reset time is known and not after the moment.
+
+        """
+        return self.resets_at is not None and self.resets_at <= moment
+
 
 @dataclass(frozen=True)
 class UsageBlock:

@@ -52,7 +52,7 @@ def test_replay_page_ends_at_its_time(tmp_path: Path, monkeypatch: pytest.Monkey
 
 
 def test_replay_runs_no_reaction(tmp_path: Path) -> None:
-    """A replay runs no reaction, keeps the live history, and releases the translator's session state."""
+    """A replay runs no reaction and keeps the live history."""
     case = fixture.a_case(tmp_path)
     live = case.facts()
     reaction = case.pipeline.core.reaction
@@ -62,8 +62,6 @@ def test_replay_runs_no_reaction(tmp_path: Path) -> None:
 
     assert reaction.react.call_count == reactions
     assert case.facts() == live
-    plugin = case.pipeline.core.plugin
-    plugin.translator.release_session.assert_called_with(case.session_id)
 
 
 def test_switch_promotes_the_candidate(tmp_path: Path) -> None:

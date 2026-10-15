@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from domain import ids as domain_ids
 from harness import contract as harness_contract, file_tail
-from harness.impl.claude_code import ids as claude_ids, model
+from harness.impl.claude_code import agent_sidecar, ids as claude_ids
 from harness.impl.claude_code.canonical import fork_history, transcript, transcript_sources
 from harness.models import raw_events as raw_event_models
 
@@ -68,7 +68,7 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
         """
         raw_events: list[raw_event_models.RawEvent] = []
         for line in self.tail.read(after_position, self.event_batch_size):
-            contexts = self._actor_contexts(line.content)
+            contexts = self._actor_contexts(line)
             for index, actor_context in enumerate(contexts):
                 raw_events.append(self._raw_event(line, actor_context, index, len(contexts)))
         return tuple(raw_events)
@@ -98,18 +98,21 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
             source_identity=self.source_identity,
         )
 
-    def _actor_contexts(self, line: bytes) -> tuple[transcript_sources.ActorContext, ...]:
+    def _actor_contexts(self, line: file_tail.CompleteLine) -> tuple[transcript_sources.ActorContext, ...]:
         try:
-            record = transcript.parse_line(line.decode(TEXT_ENCODING))
+            record = transcript.parse_line(line.content.decode(TEXT_ENCODING))
         except (UnicodeDecodeError, ValidationError):
             record = None
         if isinstance(record, transcript.TeammateIdleTranscriptRecord):
             contexts = []
             for notification in record.notifications:
-                native_actor_id = transcript.teammate_actor_id(
+                # The translation resolves the name in the same way, so the
+                # raw event and its translation agree on the teammate.
+                native_actor_id = transcript.idle_teammate_actor_id(
                     self.source_path,
+                    str(line.position),
                     notification.from_,
-                ) or claude_ids.ClaudeCodeActorId(notification.from_)
+                )
                 context = transcript_sources.ActorContext(
                     claude_ids.actor_id_from_claude_code(native_actor_id),
                     self.context.lead_actor_id,
@@ -118,7 +121,7 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
                     contexts.append(context)
             if contexts:
                 return tuple(contexts)
-        return (self._actor_context(line, record=record),)
+        return (self._actor_context(line.content, record=record),)
 
     def _actor_context(
         self,
@@ -178,7 +181,12 @@ def _made_tool_call(
     position = transcript_sources.tool_call_position(child_path, call_id)
     if position is None:
         return False
-    spawn_call_id = fork_history.spawn_call_id(model.agent_meta(source_reference, actor_id))
+    meta = agent_sidecar.agent_meta(source_reference, actor_id)
+    if meta is None:
+        # The model refuses the meta file, so the owner is not known. The
+        # line stays with the lead.
+        return False
+    spawn_call_id = fork_history.spawn_call_id(meta)
     if spawn_call_id is None:
         return True
     return not fork_history.ForkHistory(str(child_path), spawn_call_id).copied(position)

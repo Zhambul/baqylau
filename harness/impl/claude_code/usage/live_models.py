@@ -20,7 +20,7 @@ class LiveUsage:
 
 @dataclass(frozen=True)
 class LiveUsageCollection:
-    """Hold the last valid usage and one permanent error."""
+    """Hold the last valid usage, or the error of a read that has no valid usage."""
 
     usage: LiveUsage | None
     error: str | None

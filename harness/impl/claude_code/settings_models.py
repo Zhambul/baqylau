@@ -7,6 +7,7 @@ holds the person's own keys and is written back whole.
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -66,12 +67,17 @@ def write_settings(path: Path, claude_settings: ClaudeSettings) -> None:
 
     A running Claude Code session reads this file when it changes, so it must
     never see a half-written document. The keys that were not changed are
-    written as they were read.
+    written as they were read. A settings file that is a symbolic link stays a
+    link, because the new document goes in the place of the file that the link
+    names. The new document keeps the mode of the old file.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
-        "w", encoding=TEXT_ENCODING, dir=path.parent, delete=False, suffix=".tmp",
+        "w", encoding=TEXT_ENCODING, dir=target.parent, delete=False, suffix=".tmp",
     ) as pending:
         pending.write(f"{claude_settings.model_dump_json(indent=2, exclude_unset=True)}\n")
         staged = Path(pending.name)
-    staged.replace(path)
+    if target.exists():
+        shutil.copymode(target, staged)
+    staged.replace(target)

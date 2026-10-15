@@ -9,6 +9,7 @@ from harness.impl.codex.controls import controller_interrupt_delivery
 from harness.impl.codex.controls.controller_interrupt import InterruptHandler
 from harness.models import controls as control_models
 from harness.models.session import Session
+from harness.runtime import HarnessRuntimeConfig
 from tests.fake_terminal import FakeTerminal
 from tests.plugin_tests import control_state_values, support_controls
 
@@ -41,7 +42,7 @@ def test_second_escape_only_while_codex_works(
     )
     terminal = FakeTerminal(screen_text=screen)
 
-    outcome = InterruptHandler()(
+    outcome = InterruptHandler(HarnessRuntimeConfig("codex", tmp_path / "codex-home"))(
         control_models.Interrupt(session.session_id, control_state_values.PRIMARY_REQUEST),
         support_controls.control_context(session, terminal.plugin(), lead_active=True),
     )

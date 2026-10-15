@@ -18,6 +18,7 @@ from harness.impl.codex import launcher as codex_launcher
 from harness.models.launch import LaunchRequest
 from terminal.models.values import SESSION_WINDOW_TAG, WindowProcess
 from tests.fake_terminal import FakeTerminal, window
+from tests.harness_names import OPENCODE_HARNESS
 from tests.plugin_tests import vocabulary as fixture
 from tests.plugin_tests.support_launch import CLAUDE_CODE_HARNESS, CODEX_HARNESS, _test_launcher
 
@@ -29,6 +30,8 @@ LOGIN_TEXT_PROMPT = 'the launch says "Select login method:" after an update; fin
 RESUMED_SESSION = SessionId(fixture.SESSION_ONE_ID)
 CLAUDE_RESUME = (fixture.CLAUDE, "--dangerously-skip-permissions", "--resume", fixture.SESSION_ONE_ID)
 CODEX_RESUME = (fixture.CODEX_HARNESS, "resume", fixture.SESSION_ONE_ID, "-C", fixture.WORK_PATH)
+OPENCODE_RESUME = ("opencode", "--standalone", "--session", fixture.SESSION_ONE_ID, "--prompt", fixture.HELLO)
+RESUMES = ((CLAUDE_CODE_HARNESS, CLAUDE_RESUME), (CODEX_HARNESS, CODEX_RESUME), (OPENCODE_HARNESS, OPENCODE_RESUME))
 
 
 @pytest.fixture(autouse=True)
@@ -68,7 +71,7 @@ def test_claude_main_screen_confirms_the_launch(prompt: str) -> None:
     assert (launched.status, launched.window_id) == (fixture.STARTED, fixture.WINDOW_TWO_ID)
 
 
-@pytest.mark.parametrize(("harness", "command"), [(CLAUDE_CODE_HARNESS, CLAUDE_RESUME), (CODEX_HARNESS, CODEX_RESUME)])
+@pytest.mark.parametrize(("harness", "command"), RESUMES)
 def test_second_resume_is_refused(harness: HarnessName, command: tuple[str, ...]) -> None:
     """Refuse a second resume while a window runs the CLI of the session, also before its tag."""
     process = WindowProcess(process_id=1, command=command)
@@ -82,7 +85,24 @@ def test_second_resume_is_refused(harness: HarnessName, command: tuple[str, ...]
     assert not terminal.opened_tabs
 
 
-@pytest.mark.parametrize(("harness", "command"), [(CLAUDE_CODE_HARNESS, CLAUDE_RESUME), (CODEX_HARNESS, CODEX_RESUME)])
+@pytest.mark.parametrize("harness", [CLAUDE_CODE_HARNESS, CODEX_HARNESS, OPENCODE_HARNESS])
+def test_tagged_live_session_resume_is_refused(harness: HarnessName) -> None:
+    """Refuse a resume of a session that a tagged window runs.
+
+    Before, the OpenCode2 launcher had no such check, and it opened a second
+    OpenCode2 process for the live session.
+    """
+    tagged = window(fixture.WINDOW_TWO_ID, tags={SESSION_WINDOW_TAG: fixture.SESSION_ONE_ID})
+    terminal = FakeTerminal(windows=[tagged])
+    request = LaunchRequest(fixture.WORK_PATH, fixture.HELLO, None, None, None, RESUMED_SESSION)
+
+    refused = _test_launcher(harness, terminal).launch(request)
+
+    assert (refused.status, refused.reason) == (fixture.REJECTED, "session is already live")
+    assert not terminal.opened_tabs
+
+
+@pytest.mark.parametrize(("harness", "command"), RESUMES)
 def test_resume_after_the_cli_moved_on(harness: HarnessName, command: tuple[str, ...]) -> None:
     """Allow a resume when the CLI that resumed the session now shows another session.
 

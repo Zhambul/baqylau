@@ -31,7 +31,7 @@ def translate_prompt(
         return outcomes.interrupted_prompt_events(source, prompt_message)
     if record.resumed:
         return outcomes.resumed_prompt_events(source, prompt_message, semantics.turns)
-    if prompt_message.role != messaging.MessageRole.USER:
+    if prompt_message.role != messaging.MessageRole.USER or record.local:
         return [prompt_message.created]
     return outcomes.user_prompt_events(source, prompt_message, semantics.turns)
 

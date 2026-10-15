@@ -85,6 +85,15 @@ class FixedTranslator:
         """Process release session."""
         self.released.append(session_id)
 
+    def separate_translator(self) -> FixedTranslator:
+        """Return this translator, because its fixed result does not depend on session state.
+
+        Returns:
+            This translator.
+
+        """
+        return self
+
 
 class FixedSources:
     """Represent fixed sources."""

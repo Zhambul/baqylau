@@ -27,7 +27,6 @@ from engine.sessiondata.actor_status_work import (
     _finished_turn_actor,
     _is_finished_work,
     _is_new_actor,
-    _is_prompt,
     _status_after_work_settled,
 )
 
@@ -79,7 +78,9 @@ def _early_status_actor(
 ) -> actor_state.ActorFacts | None:
     if isinstance(payload, event_session.SessionStarted) or _is_new_actor(payload, actor):
         return replace(actor, status=actor_state.ActorStatus.IDLE)
-    if isinstance(payload, event_conversation.TurnStarted) or _is_prompt(payload):
+    # The turn start, not the prompt, starts the work. A prompt can open no
+    # turn, for example a local command that sends no model request.
+    if isinstance(payload, event_conversation.TurnStarted):
         return replace(actor, status=actor_state.ActorStatus.THINKING)
     if isinstance(payload, event_conversation.ReasoningCreated):
         return replace(actor, status=actor_state.ActorStatus.WORKING)

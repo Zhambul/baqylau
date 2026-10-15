@@ -7,14 +7,14 @@ from baqylau_extension_api.models import content, events, scopes
 
 from audit.failures import FailureContext
 from domain import event_base, event_session, ids, records
-from engine.interpret import consistency, dependencies, extension_mapping, snapshots
+from engine.interpret import dependencies, extension_mapping, replay, snapshots, translation_steps as steps
 from extensions.interpretation_contract import CoreInterpretation
 from extensions.models.interpretation_steps import CoreActivityStep, CoreLifecycleStep
 from extensions.models.interpretations import InterpretationOutcome
 from extensions.models.observations import StoredObservation
 from extensions.models.processing_input import observation_scope
-from harness.contract import CanonicalEventReaction, CoreTranslator, HarnessPlugin
-from harness.models import raw_events, translation_stages as stages
+from harness.contract import CanonicalEventReaction, HarnessPlugin
+from harness.models import raw_events
 
 TRANSLATION_BATCH_SIZE = 500
 # A locked database makes one write wait 10 s, and the lock can stay for about
@@ -35,6 +35,8 @@ class TranslationPhase(CoreInterpretation):
         self.dependencies = interpreter_dependencies
         self.terminal_snapshots = terminal_snapshot_cache
         self.audit_failure = audit_failure
+        # A candidate history's replay keeps separate translators between its pages.
+        self.replay_translators = replay.ReplayTranslators(interpreter_dependencies.services)
 
     def translate(self) -> int:
         """Translate one batch of raw events.
@@ -51,35 +53,24 @@ class TranslationPhase(CoreInterpretation):
         return len(batch)
 
     def translate_lifecycle(self, raw_event: raw_events.RawEvent) -> CoreLifecycleStep:
-        """Record required output against original bytes without a worker content copy.
+        """Record required output with the live translators.
 
         Returns:
             Required facts and a byte reference to the immutable stored input.
 
         """
-        plugin = self.dependencies.services.harnesses.plugin(raw_event.harness)
-        translator = self.dependencies.services.core_translators.get(raw_event.source_type, plugin.translator)
-        translation = _translate_safely(translator, raw_event, stages.TranslationStage.LIFECYCLE)
-        return extension_mapping.lifecycle_step(raw_event, translation, plugin.harness_info.plugin_version)
+        return steps.lifecycle_step(self.dependencies.services, steps.live_translator, raw_event)
 
     def translate_input(
         self, raw_event: raw_events.RawEvent, source: events.RawInput, bundle: content.ContentBundle,
     ) -> CoreActivityStep:
-        """Translate selected activity without an early canonical write.
+        """Translate selected activity with the live translators.
 
         Returns:
             Recorded source content and a checked core translation decision.
 
         """
-        plugin = self.dependencies.services.harnesses.plugin(raw_event.harness)
-        translator = self.dependencies.services.core_translators.get(raw_event.source_type, plugin.translator)
-        translation, facts = extension_mapping.public_translation(raw_event, _translate_safely(
-            translator, extension_mapping.source_input(raw_event, source, bundle), stages.TranslationStage.ACTIVITY,
-        ))
-        return CoreActivityStep(
-            source=source, content_snapshot=bundle, translator_version=plugin.harness_info.plugin_version,
-            decision=translation.decision, reason=translation.reason, facts=facts,
-        )
+        return steps.activity_step(self.dependencies.services, steps.live_translator, raw_event, source, bundle)
 
     def accept_interpretation(
         self, original: StoredObservation, outcome: InterpretationOutcome,
@@ -148,41 +139,12 @@ def _react(
             return
 
 
-def _translate_safely(
-    core_translator: CoreTranslator,
-    raw_event: raw_events.RawEvent,
-    translation_stage: stages.TranslationStage = stages.TranslationStage.COMPLETE,
-) -> raw_events.TranslationResult:
-    try:
-        translation = _checked_stage(core_translator, raw_event, translation_stage)
-    except Exception as error:  # noqa: BLE001 - Store plugin failure as a translation decision.
-        translation = raw_events.TranslationResult(
-            (),
-            records.RecordedTranslationDecision.TRANSLATION_FAILED,
-            f"{type(error).__name__}: {error}",
-        )
-    else:
-        translation = consistency.checked(raw_event, translation)
-    return translation
-
-
-def _checked_stage(
-    core_translator: CoreTranslator, raw_event: raw_events.RawEvent, translation_stage: stages.TranslationStage,
-) -> raw_events.TranslationResult:
-    translation = core_translator.translate(raw_event, translation_stage=translation_stage)
-    if stages.select_result(translation, translation_stage) != translation:
-        message = "core translator returned facts outside its selected pass"
-        raise ValueError(message)
-    return translation
-
-
 def _translate_one(
     interpreter_dependencies: dependencies.InterpreterDependencies, raw_event: raw_events.RawEvent,
 ) -> tuple[HarnessPlugin, records.TranslationOutcome]:
-    plugin = interpreter_dependencies.services.harnesses.plugin(raw_event.harness)
-    translator = interpreter_dependencies.services.core_translators.get(raw_event.source_type, plugin.translator)
+    plugin, translator = steps.selected_translator(interpreter_dependencies.services, steps.live_translator, raw_event)
     outcome = interpreter_dependencies.repositories.canonical_events.record_translation(
-        raw_event, plugin.harness_info.plugin_version, _translate_safely(translator, raw_event),
+        raw_event, plugin.harness_info.plugin_version, steps.translate_safely(translator, raw_event),
         interpreter_dependencies.runtime.clock(),
     )
     return plugin, outcome

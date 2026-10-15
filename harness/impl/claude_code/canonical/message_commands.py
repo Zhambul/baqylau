@@ -52,6 +52,12 @@ def slash_command(
 ) -> list[event_base.CanonicalEvent[event_base.EventPayload]]:
     """Translate a slash command.
 
+    A command record opens no turn. Many commands run locally and send no
+    model request, for example `/advisor` or `/login`. No answer and no Stop
+    hook close a turn of such a command. A command that sends a model request
+    gets its turn from its first answer (`answer_turn_events`). That turn has
+    the name of the prompt id of the command.
+
     Returns:
         The command events.
 
@@ -61,21 +67,14 @@ def slash_command(
     if name in {"clear", "compact", "rename"}:
         return []
     if name in SELECTION_COMMANDS:
-        # A picker form carries no argument and runs no model turn; its output
-        # record reports the choice separately. An invalid argument runs no
-        # turn either.
+        # A picker form carries no argument; its output record reports the
+        # choice separately. An invalid argument makes no selection.
         return (
             _selection_command_events(source, name, selection, semantics)
             if _is_selection_command(name, selection)
             else []
         )
-    command_event, role = _prompt_command_event(source, record)
-    if role == messaging.MessageRole.USER:
-        return [
-            *prompt_turn(source, semantics.turns),
-            command_event,
-        ]
-    return [command_event]
+    return [_prompt_command_event(source, record)]
 
 
 def command_output(
@@ -110,7 +109,7 @@ def _selection_command_events(
 def _prompt_command_event(
     source: message_models.TranscriptSource,
     record: transcript.SlashCommandTranscriptRecord,
-) -> tuple[event_base.CanonicalEvent[event_base.EventPayload], messaging.MessageRole]:
+) -> event_base.CanonicalEvent[event_base.EventPayload]:
     role = messaging.MessageRole.USER if source.raw_event.parent_actor_id is None else messaging.MessageRole.PARENT
     message_id = dependencies.ids.message_id_from_claude_code(
         dependencies.ids.ClaudeCodeMessageId(source.native_identity),
@@ -128,7 +127,7 @@ def _prompt_command_event(
         ),
         occurred_at=source.occurred_at,
     )
-    return dependencies.support.event(source.raw_event, draft), role
+    return dependencies.support.event(source.raw_event, draft)
 
 
 def _slash_selection_event(

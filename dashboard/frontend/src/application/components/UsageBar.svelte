@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { minuteClock } from '../../shared/browser/minute-clock';
+
   let {
     label,
     percent,
@@ -23,7 +25,7 @@
     readonly prefix: string;
     readonly value: string;
   } {
-    const remaining = epochSeconds - Date.now() / 1_000;
+    const remaining = epochSeconds - minuteClock();
     if (remaining <= 0) return { prefix: 'resets ', value: 'now' };
     if (remaining < 60) return { prefix: 'resets in ', value: '<1m' };
     const days = Math.trunc(remaining / 86_400);

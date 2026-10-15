@@ -4,7 +4,7 @@
 from dataclasses import dataclass, replace
 
 from domain.ids import WindowId
-from harness.contract import HarnessLauncher
+from harness.contract import HarnessLauncher, window_runs_session
 from harness.impl.opencode2 import attachments, launch_config, launch_startup, launch_variant
 from harness.impl.opencode2.plugin_info import DEFAULT_MODEL_ID
 from harness.models.launch import LaunchRequest, LaunchResult, LaunchStatus
@@ -14,6 +14,8 @@ from terminal.launch import launch_tab_request
 from terminal.models.tabs import EnvironmentVariable
 
 DEFAULT_PORT = "8377"
+SESSION_OPTION = "--session"
+RESUME_OPTIONS = frozenset((SESSION_OPTION, "-s"))
 
 
 @dataclass
@@ -35,6 +37,8 @@ class OpenCodeLauncher(HarnessLauncher):
             return LaunchResult(
                 LaunchStatus.REJECTED, reason="OpenCode2 account selection is not supported",
             )
+        if self._already_live(launch_request):
+            return LaunchResult(LaunchStatus.REJECTED, reason="session is already live")
         launch_request = replace(launch_request, initial_text=attachments.prompt(
             launch_request.initial_text, launch_request.attachments,
         ))
@@ -57,6 +61,12 @@ class OpenCodeLauncher(HarnessLauncher):
             if reason is not None:
                 return LaunchResult(LaunchStatus.REJECTED, reason=reason)
         return LaunchResult(LaunchStatus.STARTED, window_id=WindowId(str(opened.window_id)))
+
+    def _already_live(self, launch_request: LaunchRequest) -> bool:
+        session_id = launch_request.resume_session_id
+        return session_id is not None and window_runs_session(
+            self.terminal.metadata.windows(), session_id, RESUME_OPTIONS,
+        )
 
     def _session_environment(self, launch_request: LaunchRequest) -> tuple[EnvironmentVariable, ...]:
         return (*self.environment, *self._settings(), EnvironmentVariable(
@@ -88,7 +98,7 @@ class OpenCodeLauncher(HarnessLauncher):
     def _arguments(self, launch_request: LaunchRequest) -> tuple[str, ...]:
         arguments = ["--standalone"]
         if launch_request.resume_session_id is not None:
-            arguments.extend(("--session", launch_request.resume_session_id))
+            arguments.extend((SESSION_OPTION, launch_request.resume_session_id))
         if launch_request.initial_text:
             arguments.extend(("--prompt", launch_request.initial_text))
         return tuple(arguments)

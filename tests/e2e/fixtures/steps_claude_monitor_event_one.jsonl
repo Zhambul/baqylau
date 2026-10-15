@@ -1,0 +1,2 @@
+{"file": "lead", "record": {"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-10-15T12:00:00.000Z", "sessionId": "session-one", "content": "<task-notification>\n<task-id>bmonitor</task-id>\n<summary>Monitor event: \"watch the log\"</summary>\n<event>ERROR one</event>\n</task-notification>"}}
+{"tick": true}

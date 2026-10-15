@@ -3,13 +3,11 @@
 
 from pathlib import Path
 
-from pydantic import ValidationError
-
+from harness.impl.claude_code import agent_sidecar
 from harness.impl.claude_code.canonical import records
 from harness.impl.claude_code.ids import ClaudeCodeActorId
 
 AGENT_SUBDIR = "subagents"
-TEXT_ENCODING = "utf-8"
 TEAMMATE_TASK_KIND = "in_process_teammate"
 
 
@@ -21,11 +19,7 @@ def teammate_meta(path: str, actor_id: ClaudeCodeActorId) -> records.AgentMetaFi
 
     """
     metadata_path = _metadata_directory(path) / f"agent-{actor_id}.meta.json"
-    try:
-        with metadata_path.open(encoding=TEXT_ENCODING) as source:
-            return records.AgentMetaFile.model_validate_json(source.read())
-    except OSError:
-        return records.AgentMetaFile()
+    return agent_sidecar.sidecar_meta(metadata_path, wait=False) or records.AgentMetaFile()
 
 
 def teammate_actor_id(path: str, teammate_name: str) -> ClaudeCodeActorId | None:
@@ -83,9 +77,5 @@ def _teammate_metadata_match(
 
 
 def _teammate_metadata(metadata_path: Path) -> records.AgentMetaFile | None:
-    try:
-        with metadata_path.open(encoding=TEXT_ENCODING) as source:
-            metadata = records.AgentMetaFile.model_validate_json(source.read())
-    except (OSError, ValidationError):
-        return None
-    return metadata if metadata.task_kind == TEAMMATE_TASK_KIND else None
+    metadata = agent_sidecar.sidecar_meta(metadata_path, wait=False)
+    return metadata if metadata is not None and metadata.task_kind == TEAMMATE_TASK_KIND else None

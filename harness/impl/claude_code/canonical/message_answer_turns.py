@@ -30,8 +30,9 @@ def answer_turn_events(
 ) -> list[event_base.CanonicalEvent[event_base.EventPayload]]:
     """Open a turn for an answer that no prompt opened.
 
-    Claude Code also answers input that opens no turn here: a monitor event, a
-    teammate or peer message, or the notification of a subagent. The first
+    Claude Code also answers input that opens no turn here: a slash command, a
+    monitor event, a teammate or peer message, or the notification of a
+    subagent. The first
     record of such an answer opens its turn. The turn has the name that its
     prompt gives when no turn of the actor used that name, and else the name
     of the record. The synthetic "No response requested." reply ends no turn,

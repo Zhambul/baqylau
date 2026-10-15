@@ -29,7 +29,16 @@ class ReprocessingState(StrEnum):
 
 
 class ReprocessingRefusedError(RuntimeError):
-    """Refuse reprocessing or a switch outside the safe V1 boundary, with the reason."""
+    """Refuse reprocessing or a switch outside the safe V1 boundary, with the reason.
+
+    A stale refusal is for all time: the history does not have all the live
+    input and facts of the session, so it can never become live.
+    """
+
+    def __init__(self, message: str, *, stale: bool = False) -> None:
+        """Keep the reason and whether the refusal is for all time."""
+        super().__init__(message)
+        self.stale = stale
 
 
 class HistoryComparison(BaseModel):
@@ -92,10 +101,10 @@ class HistoryReprocessingRepository(Protocol):
 class SessionHistoryReader(Protocol):
     """Read one session's input and facts across all its actor scopes."""
 
-    def session_observations(
-        self, session_id: SessionId, after_cursor: int, limit: int,
+    def unread_observations(
+        self, session_id: SessionId, history_revision: str, after_cursor: int, limit: int,
     ) -> tuple[StoredObservation, ...]:
-        """Read every original input of one session, of all its actors, in arrival order."""
+        """Read the original input of one session, of all its actors, that one history has no verdict for."""
         ...
 
     def session_facts(self, session_id: SessionId, history_revision: str) -> tuple[StoredCanonicalFact, ...]:

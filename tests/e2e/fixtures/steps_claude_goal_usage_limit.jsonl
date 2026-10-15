@@ -1,0 +1,4 @@
+{"file": "lead", "record": {"type": "user", "uuid": "u0", "promptId": "prompt-one", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Work."}}}
+{"file": "lead", "record": {"type": "attachment", "uuid": "a1", "parentUuid": "u0", "timestamp": "2026-10-14T02:00:00.000Z", "attachment": {"type": "goal_status", "met": false, "sentinel": true, "condition": "continue until all of the tasks are done"}}}
+{"hook": {"hook_event_name": "SessionStart", "source": "startup"}}
+{"hook": {"hook_event_name": "StopFailure", "error": "rate_limit", "prompt_id": "prompt-one", "last_assistant_message": "You've hit your session limit · resets 1:40pm (Asia/Makassar)"}}

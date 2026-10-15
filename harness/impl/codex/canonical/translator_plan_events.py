@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from harness.impl.codex.canonical import translator_dependencies as dependencies
@@ -12,6 +13,28 @@ if TYPE_CHECKING:
 
 # The collaboration mode of a Codex turn that still plans.
 PLAN_MODE = "plan"
+
+
+@dataclass(frozen=True)
+class PlanOwner:
+    """Identify the thread that owns an open plan."""
+
+    session_id: dependencies.translator_type_dependencies.ids.SessionId
+    actor_id: dependencies.translator_type_dependencies.ids.ActorId
+
+
+def plan_owner(record_source: RecordSource) -> PlanOwner:
+    """Name the thread whose next turn start resolves its proposed plan.
+
+    Codex 0.156 continues a session in a later history page after a rewind,
+    so the next turn can start in another file than the plan. The thread is
+    the same, so the open plan is kept by session and actor, not by file.
+
+    Returns:
+        The session and the actor of the record.
+
+    """
+    return PlanOwner(record_source.raw_event.session_id, record_source.raw_event.actor_id)
 
 
 def plan_event(

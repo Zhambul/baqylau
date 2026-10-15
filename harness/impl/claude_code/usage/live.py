@@ -107,18 +107,32 @@ def _resolve_live_probe(
             live_models.LiveUsageCollection(None, None, probe.failure.message), None, RETRY_SECONDS,
         )
     if probe.failure is not None and probe.failure.recoverable:
-        if last_good is not None and now - last_good.captured_at > STALE_SECONDS:
-            last_good = None
-        return live_models.LiveResolution(
-            live_models.LiveUsageCollection(last_good, None),
-            last_good,
-            RETRY_SECONDS,
-        )
+        return _recoverable_resolution(last_good, now, probe.failure.message)
     message = "Claude usage failed" if probe.failure is None else probe.failure.message
     return live_models.LiveResolution(
         live_models.LiveUsageCollection(None, message),
         None,
         PERMANENT_FAILURE_SECONDS,
+    )
+
+
+def _recoverable_resolution(
+    last_good: live_models.LiveUsage | None,
+    now: float,
+    message: str,
+) -> live_models.LiveResolution:
+    # With no recent good value, the failure is the result: a row with no
+    # windows and no error looks like an account with no usage.
+    if last_good is None or now - last_good.captured_at > STALE_SECONDS:
+        return live_models.LiveResolution(
+            live_models.LiveUsageCollection(None, message),
+            None,
+            RETRY_SECONDS,
+        )
+    return live_models.LiveResolution(
+        live_models.LiveUsageCollection(last_good, None),
+        last_good,
+        RETRY_SECONDS,
     )
 
 

@@ -23,9 +23,9 @@ def test_claude_slash_model_command_turn_is_state() -> None:
     # Three raw transcript records (the caveat, the envelope, the echoed
     # stdout) collapse into ONE canonical fact: the model change itself. No
     # prompt bubble either — the dashboard's own model-change block shows the
-    # switch, so echoing "/model opus" as a second, redundant message would
-    # just duplicate it (and, with nothing to close the turn, permanently
-    # stick the tab on "thinking" — see tabstate.py).
+    # switch, so echoing "/model opus" as a second message would only show it
+    # again. No slash command opens a turn: its first answer opens the turn,
+    # and a local command has no answer.
     """Verify claude slash model command turn is the state change not a prompt bubble."""
     events = _slash_turn_events()
     assert not any(isinstance(event.payload, event_conversation.MessageCreated) for event in events)

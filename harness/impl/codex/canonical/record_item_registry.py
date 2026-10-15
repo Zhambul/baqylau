@@ -49,6 +49,7 @@ class ItemCompletedType(StrEnum):
     CONTEXT_COMPACTION = "ContextCompaction"
     EXTENSION = "Extension"
     IMAGE_VIEW = "ImageView"
+    WEB_SEARCH = "WebSearch"
 
 
 ITEM_COMPLETED_ITEMS: Mapping[ItemCompletedType, type[ItemCompletedItem]] = MappingProxyType({
@@ -64,6 +65,7 @@ ITEM_COMPLETED_ITEMS: Mapping[ItemCompletedType, type[ItemCompletedItem]] = Mapp
     ItemCompletedType.CONTEXT_COMPACTION: CoveredItem,
     ItemCompletedType.EXTENSION: CoveredItem,
     ItemCompletedType.IMAGE_VIEW: CoveredItem,
+    ItemCompletedType.WEB_SEARCH: CoveredItem,
 })
 
 

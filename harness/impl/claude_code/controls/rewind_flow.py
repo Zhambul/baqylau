@@ -25,15 +25,15 @@ NO_CHANGE_DETAIL = " — no code changes to revert at that checkpoint"
 
 
 def open_menu(rewind_context: RewindContext) -> None:
-    """Clear the composer and open its rewind menu.
+    """Open the rewind menu from an empty composer.
+
+    The composer is not cleared: a draft stays, and `tui.type_command`
+    refuses to type "/rewind" after it.
 
     Raises:
         MenuError: If the command fails or the menu does not open.
 
     """
-    rewind_context.screen_driver.send_key(rewind_context.window_id, "ctrl+u")
-    rewind_context.screen_driver.send_key(rewind_context.window_id, "ctrl+k")
-    rewind_context.sleep(rewind_navigation.POLL_SECONDS)
     delivered, _clipboard_cleared = tui.type_command(rewind_context.screen_driver, rewind_context.window_id, "/rewind")
     if not delivered:
         message = "send"

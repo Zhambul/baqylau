@@ -20,8 +20,12 @@ def test_started_session_is_idle_and_finished_one() -> None:
     )
 
 
-def test_prompt_or_turn_start_is_thinking() -> None:
-    """Verify a prompt or a turn start is thinking and reasoning is working."""
+def test_turn_start_is_thinking_not_prompt() -> None:
+    """Verify a turn start is thinking, a prompt alone is not, and reasoning is working.
+
+    A prompt can open no turn, for example a local command that sends no
+    model request.
+    """
     assert session_fixtures.status_after(session_domain.event_conversation.TurnStarted(None)) == "thinking"
     assert (
         session_fixtures.status_after(
@@ -33,7 +37,7 @@ def test_prompt_or_turn_start_is_thinking() -> None:
                 None,
             ),
         )
-        == "thinking"
+        == "idle"
     )
     assert (
         session_fixtures.status_after(

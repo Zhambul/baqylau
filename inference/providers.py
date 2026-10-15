@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
@@ -101,7 +102,7 @@ class ProviderSelector:
                 ),
                 None,
             )
-        capacity = remaining_capacity(candidate.harness, rows)
+        capacity = remaining_capacity(candidate.harness, rows, time.time())
         if capacity <= 0:
             return CandidateAssessment(
                 provider_state.CapacityUnavailable(

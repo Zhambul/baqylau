@@ -49,7 +49,9 @@ class SendTextHandler(models.contract.ControlHandler):
         if not operations.controller_results.has_live_window(window_id):
             return operations.controller_results.session_not_live(request)
         if control_context.lead_active:
-            return operations.controller_send_state.queue_active_message(request, control_context)
+            return operations.controller_send_state.queue_active_message(
+                request, control_context, str(self.runtime.configuration_directory),
+            )
         terminal_driver = models.terminal_driver.TerminalDriver(control_context.terminal)
         clear_error = operations.controller_send_state.clear_composer(terminal_driver, window_id)
         if clear_error is not None:

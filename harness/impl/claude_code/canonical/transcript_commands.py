@@ -12,6 +12,7 @@ COMMAND_STANDARD_OUTPUT = re.compile(
 COMMAND_CAVEAT = re.compile(r"^\s*<local-command-caveat>")
 COMMAND_OPEN = re.compile(r"^\s*<command-(?:message|name|args)>")
 BARE_COMPACT_COMMAND = re.compile(r"/compact(?:\s+([\s\S]*))?", re.IGNORECASE)
+BASH_MODE = re.compile(r"^\s*<bash-(?:input|stdout|stderr)>")
 
 
 def command_wrapper(content: str) -> tuple[str, str]:
@@ -88,3 +89,16 @@ def command_standard_output_text(content: str) -> str | None:
     """
     match = COMMAND_STANDARD_OUTPUT.match(content)
     return None if match is None else match.group("text")
+
+
+def bash_mode(content: str) -> bool:
+    """Return whether the text is a bash mode command or its output.
+
+    A person runs a command in bash mode with `!`. Claude Code runs it
+    locally and sends no model request.
+
+    Returns:
+        True for a bash mode command or its output.
+
+    """
+    return BASH_MODE.match(content) is not None

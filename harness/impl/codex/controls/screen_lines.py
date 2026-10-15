@@ -34,10 +34,27 @@ def footer_rows(screen: str) -> str:
     lines = screen.splitlines()
     marker = last_prompt_marker(lines)
     below = lines if marker is None else lines[marker + 1 :]
-    block: list[str] = []
-    for line in reversed(below):
-        if line.strip():
-            block.append(line)
-        elif block:
-            break
-    return "\n".join(reversed(block))
+    footer = below[footer_start(below) :]
+    return "\n".join(row for row in footer if row.strip())
+
+
+def footer_start(rows: list[str]) -> int:
+    """Return the index of the first row of the last block of rows.
+
+    A block is a group of rows that are not blank. Blank rows after the last
+    block are not in it.
+
+    Returns:
+        The index of the first row of the last block, or the number of rows
+        when all rows are blank.
+
+    """
+    end = len(rows)
+    while end > 0 and not rows[end - 1].strip():
+        end -= 1
+    if end == 0:
+        return len(rows)
+    start = end
+    while start > 0 and rows[start - 1].strip():
+        start -= 1
+    return start

@@ -50,6 +50,15 @@ class BuggyTranslator:
         """Record the released session identifier."""
         self.released_session_id = session_id
 
+    def separate_translator(self) -> BuggyTranslator:
+        """Return a new translator that fails in the same way.
+
+        Returns:
+            The new translator.
+
+        """
+        return BuggyTranslator()
+
 
 class BrokenSource:
     """Raise an unexpected failure for each source read."""

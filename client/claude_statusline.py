@@ -12,7 +12,14 @@ from __future__ import annotations
 
 import contextlib
 import os
+import signal
 import sys
+
+# Python ignores these signals when it starts, and an ignored signal stays
+# ignored after exec. The command must get the default action, as it does when
+# Claude Code starts it. If not, a pipeline such as `git log | head -1` writes
+# "Broken pipe" errors.
+DEFAULT_SIGNALS = (signal.SIGPIPE, signal.SIGXFSZ)
 
 
 def main() -> None:
@@ -25,6 +32,8 @@ def main() -> None:
     """
     command = sys.argv[1:]
     if command:
+        for signal_number in DEFAULT_SIGNALS:
+            signal.signal(signal_number, signal.SIG_DFL)
         with contextlib.suppress(OSError):
             os.execvp(command[0], command)  # noqa: S606 -- The person configured this command; no shell is used.
     sys.stdin.buffer.read()

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from domain import (
@@ -82,6 +84,54 @@ def test_claude_goal_status_is_canon_goal_state() -> None:
     assert payloads(cleared, event_work.GoalChanged)[0].payload == event_work.GoalChanged(
         fixture.SUCCESS_MESSAGE, work_state.GoalState.CLEARED, None,
     )
+
+
+@pytest.mark.parametrize("subagent", [False, True])
+def test_claude_usage_limit_of_lead_only(*, subagent: bool) -> None:
+    """Verify only a usage limit of the lead changes the session goal.
+
+    The change names no objective, so the goal keeps its objective.
+    """
+    stop_failure = raw_event(
+        {
+            fixture.HOOK_EVENT_NAME_FIELD: "StopFailure",
+            "error": "rate_limit",
+            "prompt_id": "prompt-one",
+        },
+        harness=CLAUDE_CODE_HARNESS,
+        source_type=fixture.HOOK_SOURCE,
+        raw_event_id="usage-limit",
+    )
+    if subagent:
+        stop_failure = replace(
+            stop_failure,
+            actor_id=domain_ids.ActorId(fixture.CHILD_ONE_ID),
+            parent_actor_id=domain_ids.ActorId(fixture.SESSION_ONE_LEAD_ID),
+        )
+    translation = ClaudeCanonicalTranslator().translate(stop_failure)
+    goals = [event.payload for event in payloads(translation, event_work.GoalChanged)]
+    expected = [] if subagent else [event_work.GoalChanged(None, work_state.GoalState.USAGE_LIMITED, "rate_limit")]
+    assert goals == expected
+
+
+def test_claude_usage_limit_reset_is_active() -> None:
+    """Verify the automatic continuation after a usage limit makes the goal active again."""
+    reset = ClaudeCanonicalTranslator().translate(
+        raw_event(
+            {
+                fixture.TYPE_FIELD: fixture.SYSTEM,
+                fixture.SUBTYPE: "informational",
+                fixture.UUID_FIELD: "usage-limit-reset",
+                fixture.CONTENT_FIELD: "Usage limit reset · continuing automatically",
+            },
+            harness=CLAUDE_CODE_HARNESS,
+            source_type=fixture.TRANSCRIPT_SOURCE,
+            raw_event_id="usage-limit-reset",
+        ),
+    )
+    assert [event.payload for event in payloads(reset, event_work.GoalChanged)] == [
+        event_work.GoalChanged(None, work_state.GoalState.ACTIVE, None),
+    ]
 
 
 def test_codex_goal_and_plan_use_shared_goal() -> None:

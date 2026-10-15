@@ -3,15 +3,27 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from harness.contract import ControlHandler
+from harness.impl.codex.canonical import source_catalog
+from harness.impl.codex.controls.controller_dependencies import DEFAULT_RUNTIME_CONFIG
 from harness.impl.codex.controls.controller_interrupt_delivery import _deliver_interrupt
 from harness.impl.codex.controls.controller_results import has_live_window
+from harness.impl.codex.controls.controller_rollout import source_positions
 from harness.impl.codex.controls.controller_values import SESSION_NOT_LIVE_REASON
 from harness.models import controls as control_models
+
+if TYPE_CHECKING:
+    from harness.runtime import HarnessRuntimeConfig
 
 
 class InterruptHandler(ControlHandler):
     """Represent interrupt handler."""
+
+    def __init__(self, harness_runtime_config: HarnessRuntimeConfig = DEFAULT_RUNTIME_CONFIG) -> None:
+        """Keep the rollout catalog that finds the history pages of a session."""
+        self.rollouts = source_catalog.RolloutCatalog(str(harness_runtime_config.configuration_directory))
 
     def __call__(
         self,
@@ -35,7 +47,10 @@ class InterruptHandler(ControlHandler):
             return control_models.InterruptResult(
                 request.request_id, control_models.ControlAcknowledgement.REJECTED, SESSION_NOT_LIVE_REASON,
             )
-        delivery = _deliver_interrupt(control_context, window_id)
+        # Read the positions before the key. After a rewind, Codex writes the
+        # abort into a later history page of the session.
+        positions = source_positions(self.rollouts, control_context.session.source_reference, discover=False)
+        delivery = _deliver_interrupt(control_context, window_id, positions)
         if delivery.corroborated:
             return control_models.InterruptResult(
                 request.request_id,

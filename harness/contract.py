@@ -5,6 +5,7 @@ from harness.contracts import composer, controller, events, launch, plugin, reac
 
 TerminalWindows = sessions.TerminalWindows
 terminal_window_session = sessions.terminal_window_session
+window_runs_session = sessions.window_runs_session
 HarnessRawEventSource = events.HarnessRawEventSource
 HarnessRawEventSources = events.HarnessRawEventSources
 HarnessHookGateway = events.HarnessHookGateway

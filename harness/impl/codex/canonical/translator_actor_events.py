@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from harness.impl.codex.canonical import translator_dependencies as dependencies
@@ -10,6 +11,11 @@ from harness.impl.codex.canonical.translator_core_values import COMPLETED_STATUS
 
 if TYPE_CHECKING:
     from harness.impl.codex.canonical.translator_state_models import RecordSource
+
+# Codex multi-agent v2 encrypts the message of a collaboration call. The
+# message is then a Fernet token: URL-safe base64 that starts with "gAAAAA".
+ENCRYPTED_TOKEN = re.compile(r"gAAAAA[A-Za-z0-9_-]+=*")
+ENCRYPTED_MESSAGE_NOTE = "(encrypted message)"
 
 
 def reasoning_event(
@@ -61,6 +67,9 @@ def actor_message_event(
     """
     message_id = dependencies.translator_id_dependencies.ids_conversation.message_id_from_codex_call(call_id)
     spoken = call_arguments.message or call_arguments.content or ""
+    if ENCRYPTED_TOKEN.fullmatch(spoken.strip()):
+        # A token is not text for a person. The note keeps the message in the feed.
+        spoken = ENCRYPTED_MESSAGE_NOTE
     payload = dependencies.translator_domain_events.event_conversation.MessageCreated(
         message_id,
         dependencies.translator_domain_values.messaging.MessageRole.ASSISTANT,

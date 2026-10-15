@@ -134,6 +134,7 @@ def test_claude_monitor_events_are_progress() -> None:
             monitor_notification(
                 f"tick-{number}",
                 f'<task-id>bmfwjr03l</task-id><summary>Monitor event: "ticks"</summary><event>tick-{number}</event>',
+                position=number * 100,
             ),
         )
         for number in (1, 2, 3)
@@ -154,9 +155,9 @@ def _assert_monitor_progress(
     monitor_shell_id = domain_ids.ShellId(fixture.MONITOR_OP_ONE)
     assert {entry.payload.shell_id for entry in progressed} == {monitor_shell_id}
     # The "status" stream is what the monitors tab reads as an event rather than
-    # as output, and the ordinals are what keep three events three rows: the
+    # as output. The record names each event and its position orders it: the
     # event id is built from the subject and the phase, so a shared phase would
     # collapse them the way the phantom assignment finishes collapsed.
     assert all(entry.payload.stream == fixture.STATUS_FIELD for entry in progressed)
-    assert [entry.payload.ordinal for entry in progressed] == [0, 1, 2]
+    assert [entry.payload.ordinal for entry in progressed] == [100, 200, 300]
     assert len({entry.event_id for entry in progressed}) == len(progressed)

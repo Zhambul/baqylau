@@ -4,6 +4,7 @@
 from harness.impl.claude_code.canonical import records
 from harness.impl.claude_code.canonical.transcript_commands import (
     bare_compact_command as _bare_compact_command,
+    bash_mode as _bash_mode,
     command_caveat as _command_caveat,
     command_standard_output_text as _command_standard_output_text,
     command_text as _command_text,
@@ -81,17 +82,11 @@ def _ordinary_user_text(
     user_record: records.UserRecord,
     content: str,
 ) -> TranscriptRecord | None:
-    command_name, command_arguments = _command_wrapper(content)
-    if command_name:
-        return SlashCommandTranscriptRecord(command_name, command_arguments, _command_text(content))
-    command_name, command_arguments = _bare_compact_command(content)
-    if command_name:
-        return SlashCommandTranscriptRecord(command_name, command_arguments, content.strip())
-    if _command_caveat(content):
-        return None
-    output_text = _command_standard_output_text(content)
-    if output_text is not None:
-        return CommandOutputTranscriptRecord(output_text)
+    command_record = _command_record(content)
+    if command_record is not None or _command_caveat(content):
+        return command_record
+    if _bash_mode(content):
+        return PromptTranscriptRecord(_pasted_text(content), local=True)
     injected = _injected(user_record, content)
     return PromptTranscriptRecord(
         _pasted_text(content),
@@ -100,6 +95,23 @@ def _ordinary_user_text(
         user_record.prompt_source == "queued",
         injected and _resumes_turn(content),
     )
+
+
+def _command_record(content: str) -> SlashCommandTranscriptRecord | CommandOutputTranscriptRecord | None:
+    """Parse a slash command or the output of a local command.
+
+    Returns:
+        The command record, or None for other text.
+
+    """
+    command_name, command_arguments = _command_wrapper(content)
+    if command_name:
+        return SlashCommandTranscriptRecord(command_name, command_arguments, _command_text(content))
+    command_name, command_arguments = _bare_compact_command(content)
+    if command_name:
+        return SlashCommandTranscriptRecord(command_name, command_arguments, content.strip())
+    output_text = _command_standard_output_text(content)
+    return None if output_text is None else CommandOutputTranscriptRecord(output_text)
 
 
 def _parse_user_results(

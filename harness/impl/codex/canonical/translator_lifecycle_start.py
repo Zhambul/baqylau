@@ -14,6 +14,7 @@ from harness.impl.codex.canonical import (
     translator_open_turn,
     translator_plan_events,
 )
+from harness.impl.codex.canonical.translator_lifecycle_state import _CodexTranslationState
 from harness.models import translation_stages as stages
 
 if typing.TYPE_CHECKING:
@@ -29,70 +30,10 @@ MISSING_GOAL_OBJECTIVE = "Codex goal has no objective"
 SOURCE_START = "0"
 
 
-class _CodexTranslationLifecycle(dependencies.translator_service_dependencies.HarnessTranslator):
+class _CodexTranslationLifecycle(
+    _CodexTranslationState, dependencies.translator_service_dependencies.HarnessTranslator,
+):
     """Represent codex canonical translator."""
-
-    def __init__(
-        self,
-        rewind_continuity: dependencies.translator_codex_dependencies.RewindContinuity | None = None,
-    ) -> None:
-        """Initialize the object."""
-        self._collaboration_calls: dict[
-            tuple[str, str],
-            tuple[
-                str,
-                dependencies.record_payload_namespaces.record_collaboration_registry.CollaborationArguments,
-            ],
-        ] = {}
-        self._process_shells: dict[tuple[str, str], dependencies.translator_type_dependencies.ids.ShellId] = {}
-        self._continuation_shells: dict[tuple[str, str], dependencies.translator_type_dependencies.ids.ShellId] = {}
-        self._finished_shells: set[runtime_dependencies.translator_identity.SourceShellKey] = set()
-        self._finished_shell_outcomes: set[runtime_dependencies.translator_identity.FinishedShellKey] = set()
-        self._finished_skills: set[runtime_dependencies.translator_identity.SourceSkillKey] = set()
-        # Announced background once. An exec that outlived its yield is reported
-        # again by every continuation poll, and the fact is about the command,
-        # not about the poll that observed it.
-        self._backgrounded_shells: set[runtime_dependencies.translator_identity.SourceShellKey] = set()
-        self._semantic_tool_calls: set[runtime_dependencies.translator_identity.SourceCallKey] = set()
-        # A goal tool call that waits for its output, which normally carries the goal.
-        self._goal_tool_calls: dict[
-            runtime_dependencies.translator_identity.SourceCallKey,
-            dependencies.record_canonical_namespaces.record_actor_records.GoalToolRecord,
-        ] = {}
-        self._call_records: dict[
-            tuple[str, str],
-            dependencies.record_canonical_namespaces.record_tool_records.ExecRecord
-            | dependencies.record_canonical_namespaces.record_tool_records.ToolRecord
-            | dependencies.record_canonical_namespaces.record_actor_records.ToolBatchRecord
-            | dependencies.record_canonical_namespaces.record_interaction_records.AskRecord
-            | None,
-        ] = {}
-        self._mcp_tool_outcomes: dict[tuple[str, str], dependencies.translator_domain_values.outcomes.Outcome] = {}
-        self._finished_tool_calls: set[runtime_dependencies.translator_identity.SourceCallKey] = set()
-        self._plan_tasks: dict[
-            tuple[str, str],
-            tuple[dependencies.translator_domain_values.event_work.TaskChanged, ...],
-        ] = {}
-        self._goals: dict[str, dependencies.translator_domain_values.event_work.GoalChanged] = {}
-        self._working_directories: dict[str, str] = {}
-        # Codex's `turn_aborted` payload may omit `turn_id`.  One rollout file
-        # carries at most one active turn, so retain the task-start identity by
-        # source and use it to close that same turn when the terminal interrupt
-        # record is sparse.
-        self._active_turns: dict[str, dependencies.translator_id_dependencies.ids_conversation_types.CodexTurnId] = {}
-        # The sources whose turn state this translator knows. A source that is
-        # not here was partly read before a restart, so its open turn is only
-        # in the file.
-        self._turn_sources: set[str] = set()
-        # The proposed plan of each source that waits for the next turn start.
-        self._open_plans: dict[str, dependencies.translator_type_dependencies.ids.AttentionId] = {}
-        self._compactions: dict[
-            tuple[dependencies.translator_type_dependencies.ids.SessionId, str],
-            tuple[int | None, int | None],
-        ] = {}
-        self._sources_by_session: dict[dependencies.translator_type_dependencies.ids.SessionId, set[str]] = {}
-        self._selections = dependencies.translator_service_dependencies.SelectionSemantics()
-        self._rewind_continuity = rewind_continuity or dependencies.translator_codex_dependencies.RewindContinuity()
 
     def release_session(self, session_id: dependencies.translator_type_dependencies.ids.SessionId) -> None:
         """Release all transient correlation for one finished session."""
@@ -128,61 +69,17 @@ class _CodexTranslationLifecycle(dependencies.translator_service_dependencies.Ha
             )
         return stages.select_result(translated, translation_stage)
 
-    def _continued_from(
-        self,
-        raw_event: dependencies.translator_service_dependencies.raw_events.RawEvent,
-        declared_from: str | None,
-    ) -> dependencies.translator_type_dependencies.ids.SessionId | None:
-        return self._rewind_continuity.resolve(
-            raw_event.session_id,
-            raw_event.terminal_window_id,
-            declared_from=(
-                None
-                if declared_from is None
-                else dependencies.translator_id_dependencies.ids_session.session_id_from_codex(
-                    dependencies.translator_id_dependencies.ids_session_types.CodexSessionId(declared_from),
-                )
-            ),
-        )
+    def separate_translator(self) -> typing.Self:
+        """Return a new translator with no session state and its own rewind registry.
 
-    def _release_shell_state(self, sources: set[str]) -> None:
-        """Release shell correlation for source files."""
-        runtime_dependencies.translator_indexes.drop_source_keys(self._process_shells, sources)
-        runtime_dependencies.translator_indexes.drop_source_keys(self._continuation_shells, sources)
-        self._finished_shells = {key for key in self._finished_shells if key.source_key not in sources}
-        self._finished_shell_outcomes = {key for key in self._finished_shell_outcomes if key.source_key not in sources}
-        self._backgrounded_shells = {key for key in self._backgrounded_shells if key.source_key not in sources}
+        The rewind registry joins live control gestures to new sessions, so a
+        replay does not use the live one.
 
-    def _release_tool_state(self, sources: set[str]) -> None:
-        """Release tool correlation for source files."""
-        runtime_dependencies.translator_indexes.drop_source_keys(self._collaboration_calls, sources)
-        self._finished_skills = {key for key in self._finished_skills if key.source_key not in sources}
-        self._semantic_tool_calls = {key for key in self._semantic_tool_calls if key.source_key not in sources}
-        self._goal_tool_calls = {
-            key: goal_call for key, goal_call in self._goal_tool_calls.items() if key.source_key not in sources
-        }
-        runtime_dependencies.translator_indexes.drop_source_keys(self._call_records, sources)
-        runtime_dependencies.translator_indexes.drop_source_keys(self._mcp_tool_outcomes, sources)
-        self._finished_tool_calls = {key for key in self._finished_tool_calls if key.source_key not in sources}
-        runtime_dependencies.translator_indexes.drop_source_keys(self._plan_tasks, sources)
+        Returns:
+            The new translator.
 
-    def _release_session_state(
-        self,
-        session_id: dependencies.translator_type_dependencies.ids.SessionId,
-        sources: set[str],
-    ) -> None:
-        """Release state keyed by a session or its source files."""
-        for source in sources:
-            self._active_turns.pop(source, None)
-            self._open_plans.pop(source, None)
-        self._turn_sources -= sources
-        self._goals.pop(str(session_id), None)
-        self._working_directories.pop(str(session_id), None)
-        for key in tuple(self._compactions):
-            if key[0] == session_id:
-                self._compactions.pop(key, None)
-        self._selections.release_session(session_id)
-        self._rewind_continuity.release(session_id)
+        """
+        return type(self)()
 
 
 class _CodexPendingShells(_CodexTranslationLifecycle):
@@ -776,7 +673,7 @@ class _CodexSessionTranslator(_CodexSourceTranslator):
         )
         events = self._lost_turn_events(source, native_turn_id)
         self._active_turns[source.source_key] = native_turn_id
-        plan_attention_id = self._open_plans.pop(source.source_key, None)
+        plan_attention_id = self._open_plans.pop(translator_plan_events.plan_owner(source), None)
         if plan_attention_id is not None:
             events.append(
                 translator_plan_events.plan_resolved_event(
@@ -942,7 +839,10 @@ class _CodexSessionTranslator(_CodexSourceTranslator):
             for call in open_work.calls:
                 self._call_records.setdefault((source_key, call.call_id), call)
             if open_work.plan_id:
-                self._open_plans.setdefault(source_key, translator_plan_events.attention_id_of_plan(open_work.plan_id))
+                self._open_plans.setdefault(
+                    translator_plan_events.plan_owner(source),
+                    translator_plan_events.attention_id_of_plan(open_work.plan_id),
+                )
         lost_turn_id = self._active_turns.get(source_key)
         if lost_turn_id is None or lost_turn_id == native_turn_id:
             return []

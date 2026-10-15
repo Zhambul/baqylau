@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -32,6 +33,7 @@ CLAUDE_EXECUTABLE = "claude"
 CODEX_EXECUTABLE = "codex"
 FIRST_MODEL_WINDOW_ID = "model-1"
 TEST_SESSION_ID = "session-one"
+ONE_HOUR = 3600.0
 
 
 def usage_row(harness: HarnessName, used_percent: Decimal) -> UsageRow:
@@ -115,6 +117,25 @@ def test_capacity_uses_most_exhausted_known() -> None:
     factory(
         terminal,
         Usage((codex, usage_row(CLAUDE_CODE_HARNESS, Decimal(HIGH_USAGE_PERCENT)))),
+    ).small().send(TITLE_REQUEST)
+
+    assert provider_command(terminal.opened_tabs[0])[0] == CLAUDE_EXECUTABLE
+
+
+def test_passed_reset_frees_a_full_window() -> None:
+    """Verify a full window whose reset is in the past does not block its provider.
+
+    While no view shows the rows, no one reads them again, so they can be from
+    before the reset.
+    """
+    full = usage_row(CLAUDE_CODE_HARNESS, Decimal(100))
+    passed_window = replace(full.windows[0], resets_at=time.time() - ONE_HOUR)
+    claude = replace(full, windows=(passed_window,))
+    terminal = InferenceTerminal(('{"title":"Window after its reset"}',))
+
+    factory(
+        terminal,
+        Usage((usage_row(CODEX_HARNESS, Decimal(100)), claude)),
     ).small().send(TITLE_REQUEST)
 
     assert provider_command(terminal.opened_tabs[0])[0] == CLAUDE_EXECUTABLE

@@ -20,14 +20,13 @@ class RememberedCall:
     arguments: records.ToolArguments
 
 
-@dataclass
+@dataclass(frozen=True)
 class MonitorState:
     """Store one monitor state."""
 
     session_id: SessionId
     task_id: claude_ids.ClaudeCodeShellId
     shell_id: ShellId
-    event_count: int = 0
 
 
 @dataclass(frozen=True)

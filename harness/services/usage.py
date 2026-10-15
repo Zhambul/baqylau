@@ -117,7 +117,7 @@ class HarnessUsageService(UsageSource):
         self,
         harness_registry: HarnessRegistry,
         running_harnesses: RunningHarnesses,
-        clock: Callable[[], float] = time.monotonic,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         """Initialize the object."""
         self.reader = HarnessUsageReader(harness_registry, running_harnesses, clock)

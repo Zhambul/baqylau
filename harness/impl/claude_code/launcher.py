@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain.ids import HarnessName, WindowId
-from harness.contract import HarnessLauncher, SessionResumeRecorder, terminal_window_session
+from harness.contract import HarnessLauncher, SessionResumeRecorder, window_runs_session
 from harness.impl.claude_code import startup
 from harness.impl.claude_code.attachments import prompt_with_attachments
 from harness.models.launch import (
@@ -33,6 +33,7 @@ LAUNCH_EFFORT_VARIABLE = "BAQYLAU_LAUNCH_EFFORT"
 PERMISSION_ARGUMENT = "--dangerously-skip-permissions"
 RESUME_OPTION = "--resume"
 RESUME_SHORT_OPTION = "-r"
+RESUME_OPTIONS = frozenset((RESUME_OPTION, RESUME_SHORT_OPTION))
 
 
 def _claude_arguments(launch_request: LaunchRequest) -> list[str]:
@@ -152,24 +153,9 @@ class ClaudeCodeLauncher(HarnessLauncher):
         return self.startup.wait(window_id)
 
     def _already_live(self, launch_request: LaunchRequest) -> bool:
+        # `/clear` and `/resume` keep the process, so the command line of a
+        # tagged window can name an old session.
         session_id = launch_request.resume_session_id
-        if session_id is None:
-            return False
-        session_text = str(session_id)
-        windows = self.terminal.metadata.windows()
-        if session_text in {terminal_window_session(window) for window in windows}:
-            return True
-        # The session tag comes after the hook, the engine and the pane, so the
-        # process of an untagged window that resumes the session also counts.
-        # The command line of a tagged window can name an old session, because
-        # `/clear` and `/resume` keep the process.
-        untagged = (window for window in windows if not terminal_window_session(window))
-        return any(_resumes(process.command, session_text) for window in untagged for process in window.processes)
-
-
-def _resumes(command: tuple[str, ...], session_text: str) -> bool:
-    if session_text not in command[1:]:
-        return False
-    # The argument before the session ID is the resume option.
-    option = command[command.index(session_text, 1) - 1]
-    return option in {RESUME_OPTION, RESUME_SHORT_OPTION}
+        return session_id is not None and window_runs_session(
+            self.terminal.metadata.windows(), session_id, RESUME_OPTIONS,
+        )

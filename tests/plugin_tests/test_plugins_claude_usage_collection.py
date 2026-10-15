@@ -15,6 +15,8 @@ from harness.runtime import HarnessRuntimeConfig, default_harness_runtime_config
 from tests.harness_names import CLAUDE_CODE_HARNESS
 from tests.plugin_tests import support_launch, vocabulary as fixture
 
+TIME_OUT = claude_live_usage.ProbeFailure(message="Claude usage probe timed out", recoverable=True)
+
 
 @pytest.fixture(autouse=True)
 def isolated_usage_cache(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -174,17 +176,19 @@ def test_claude_permanent_probe_failure_clears(monkeypatch: pytest.MonkeyPatch) 
     assert failed.error == "Claude login was revoked"
 
 
-def test_claude_temporary_failure_does_not_keep(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify claude temporary failure does not keep an old result."""
-    responses = iter(
-        (
-            claude_live_usage.ProbeResult(support_launch.claude_usage_response(), None),
-            claude_live_usage.ProbeResult(
-                None,
-                claude_live_usage.ProbeFailure(message="Claude usage probe timed out", recoverable=True),
-            ),
-        ),
-    )
+@pytest.mark.parametrize(
+    "earlier_probe",
+    [
+        pytest.param(claude_live_usage.ProbeResult(support_launch.claude_usage_response(), None), id="old-value"),
+        pytest.param(claude_live_usage.ProbeResult(None, TIME_OUT), id="no-value"),
+    ],
+)
+def test_claude_temporary_failure_does_not_keep(
+    monkeypatch: pytest.MonkeyPatch,
+    earlier_probe: claude_live_usage.ProbeResult,
+) -> None:
+    """A temporary failure with no recent good value shows the failure, not an old or empty value."""
+    responses = iter((earlier_probe, claude_live_usage.ProbeResult(None, TIME_OUT)))
     now = iter((0, fixture.EXPIRED_USAGE_CLOCK_TIME))
     monkeypatch.setattr(
         fixture.CLAUDE_USAGE_CLOCK_TARGET,
@@ -196,7 +200,7 @@ def test_claude_temporary_failure_does_not_keep(monkeypatch: pytest.MonkeyPatch)
         lambda _config_directory: next(responses),
     )
 
-    assert claude_live_usage.collect().usage is not None
+    claude_live_usage.collect()
     collection = claude_live_usage.collect()
 
-    assert collection == claude_live_usage.LiveUsageCollection(None, None)
+    assert collection == claude_live_usage.LiveUsageCollection(None, TIME_OUT.message)

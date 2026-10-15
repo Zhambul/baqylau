@@ -58,7 +58,7 @@ PLAN_NOT_PENDING_REASON = "the plan is not pending"
 # `WHERE session_id = ?` triage query, which is how this gesture first read as
 # "no audit at all".
 class _HarnessControlState:
-    """Store control service dependencies."""
+    """Store control service dependencies, and read the state that a gesture needs."""
 
     def __init__(
         self,
@@ -76,16 +76,6 @@ class _HarnessControlState:
         self._automatic_namer = control_service_dependencies.automatic_session_naming
         self._session_renamer = control_service_dependencies.session_renaming
         self._control_gate = session_terminal_gate or terminal_gate.SessionTerminalGate()
-
-    # One typed public method per gesture — the request type IS the parameter,
-    # so a caller never builds a bare `ControlRequest` and this class never
-    # branches on a command word. Every one of them flows through `_audited`,
-    # the single core that times the gesture, calls the harness, and writes
-    # the one audit row.
-
-
-class _HarnessControlExecution(_HarnessControlState):
-    """Read and execute one harness control."""
 
     def _window_is_closed(self, window_id: WindowId) -> bool:
         open_windows = {str(window.window_id) for window in self._terminal.windows()}
@@ -128,6 +118,16 @@ class _HarnessControlExecution(_HarnessControlState):
                 return event_work.PlanProposed(body.attention_id, body.plan)
         return None
 
+    # One typed public method per gesture — the request type IS the parameter,
+    # so a caller never builds a bare `ControlRequest` and this class never
+    # branches on a command word. Every one of them flows through `_audited`,
+    # the single core that times the gesture, calls the harness, and writes
+    # the one audit row.
+
+
+class _HarnessControlExecution(_HarnessControlState):
+    """Read and execute one harness control."""
+
     def _execute(
         self,
         request: control_models.ControlRequest,
@@ -148,15 +148,8 @@ class _HarnessControlExecution(_HarnessControlState):
                 control_models.ControlAcknowledgement.REJECTED,
                 "unsupported control",
             )
-        if (
-            isinstance(request, control_models.AutoNameSession)
-            and not plugin.harness_info.supports_native_automatic_renaming
-        ):
-            return self._automatic_namer.requested_name(
-                session,
-                request.request_id,
-                lambda title: self._apply_generated_title(request, session, title),
-            )
+        if isinstance(request, control_models.AutoNameSession):
+            return self._auto_name(plugin, plugin.controller, request, session)
         context = self._control_context(request, session, lead_active=lead_active)
         if isinstance(request, control_models.RenameSession):
             return self._session_renamer.rename(plugin.controller, request, context)
@@ -225,6 +218,32 @@ class _HarnessControlExecution(_HarnessControlState):
                 PLAN_NOT_PENDING_REASON,
             )
         return controller.execute(request, context)
+
+    def _auto_name(
+        self,
+        plugin: harness_contract.HarnessPlugin,
+        controller: harness_contract.HarnessController,
+        auto_name_session: control_models.AutoNameSession,
+        session: session_models.Session,
+    ) -> control_models.ControlOutcome:
+        if not plugin.harness_info.supports_native_automatic_renaming:
+            return self._automatic_namer.requested_name(
+                session,
+                auto_name_session.request_id,
+                lambda title: self._apply_generated_title(auto_name_session, session, title),
+            )
+        # The harness types its command, and its own model makes the title.
+        # Only the typed command is a terminal operation of this gesture
+        # (`_dispatch`), so the harness waits for the title after the gate.
+        with self._control_gate.enter(auto_name_session.session_id):
+            outcome = self._harness_outcome(
+                controller,
+                auto_name_session,
+                self._control_context(auto_name_session, session),
+            )
+        if isinstance(outcome, control_models.TitleRequestedResult):
+            return outcome.confirm()
+        return outcome
 
     def _apply_generated_title(
         self,
@@ -371,29 +390,15 @@ class _HarnessControlDispatch(_HarnessControlEffects):
     """Dispatch one control and write its audit."""
 
     def _dispatch(self, request: control_models.ControlRequest) -> control_models.ControlOutcome:
-        if self._makes_title(request):
-            # The small model can take 30 s for each provider attempt, and it
-            # does not use the terminal. The gesture enters the gate only for
-            # its rename (`_apply_generated_title`), so that a Stop or a Send
-            # of the session does not wait for the model.
+        if isinstance(request, control_models.AutoNameSession):
+            # A model makes the title: the small model of this service, or
+            # the model of the harness. That can take 30 s, and it does not
+            # use the terminal. The gesture enters the gate only for its
+            # terminal step (`_auto_name`, `_apply_generated_title`), so that
+            # a Stop or a Send of the session does not wait for the model.
             return self._audited(request)
         with self._control_gate.enter(request.session_id):
             return self._audited(request)
-
-    def _makes_title(self, request: control_models.ControlRequest) -> bool:
-        """Return True when this service, not the harness, makes the title of an automatic name.
-
-        `_execute` uses the same rule to give the request to the namer.
-
-        Returns:
-            True for an automatic name that the small model makes.
-
-        """
-        if not isinstance(request, control_models.AutoNameSession):
-            return False
-        session = self.sessions.find(request.session_id)
-        plugin = None if session is None else session.plugin
-        return plugin is not None and not plugin.harness_info.supports_native_automatic_renaming
 
     def _audited(
         self,

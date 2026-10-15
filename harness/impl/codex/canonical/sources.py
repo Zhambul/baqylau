@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import dataclasses
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from domain import ids as domain_ids, messaging
@@ -15,6 +14,7 @@ from harness.impl.codex.canonical import (
     source_cache,
     source_catalog,
     source_groups,
+    source_pages,
     source_readers,
     title as native_title,
 )
@@ -81,11 +81,11 @@ class CodexRawEventSources(harness_contract.HarnessRawEventSources):
 
     def _child_rollout_paths(
         self,
-        parent_codex_session_id: ids_session_types.CodexSessionId,
+        codex_session_id: ids_session_types.CodexSessionId,
     ) -> tuple[str, ...]:
         self._refresh_child_rollouts()
         selected_children = next(
-            (child for child in self._child_rollouts if child.parent_session_id == parent_codex_session_id),
+            (child for child in self._child_rollouts if child.ancestor_session_id == codex_session_id),
             None,
         )
         if selected_children is None or not selected_children.paths:
@@ -158,7 +158,7 @@ class CodexRawEventSources(harness_contract.HarnessRawEventSources):
                             source_catalog.codex_session_id(child_path),
                         ),
                     ),
-                    parent_actor_id=session.lead_actor_id,
+                    parent_actor_id=_parent_actor(session, self._child_parent_by_path.get(child_path)),
                     source_reference=child_path,
                 ),
                 child_body_position,
@@ -166,6 +166,20 @@ class CodexRawEventSources(harness_contract.HarnessRawEventSources):
             )
             self._child_sources[key] = child_source
         return child_source
+
+
+def _parent_actor(
+    session: session_models.Session, parent: ids_session_types.CodexSessionId | None,
+) -> domain_ids.ActorId:
+    """Return the actor that started a child: the lead, or the child that started a grandchild.
+
+    Returns:
+        The parent actor id.
+
+    """
+    if parent is None or parent == ids_session.codex_session_id_from_domain(session.session_id):
+        return session.lead_actor_id
+    return ids_session.actor_id_from_codex(ids_session_types.CodexActorId(parent))
 
 
 def _page_sources(
@@ -176,7 +190,10 @@ def _page_sources(
     rollout_paths: frozenset[str],
 ) -> list[source_readers.CodexRolloutRawEventSource]:
     session_id = ids_session.codex_session_id_from_domain(session.session_id)
-    return [_page_source(sources, session, page_path) for page_path in _session_pages(rollout_paths, session_id)]
+    return [
+        _page_source(sources, session, page_path)
+        for page_path in source_pages.session_pages(rollout_paths, session_id)
+    ]
 
 
 def _page_source(
@@ -194,14 +211,3 @@ def _page_source(
         )
         sources[key] = page_source
     return page_source
-
-
-def _session_pages(
-    rollout_paths: frozenset[str], session_id: ids_session_types.CodexSessionId,
-) -> tuple[str, ...]:
-    # Codex 0.156 continues a session in a new file after a rewind. The file is
-    # named `<session id>_<page id>` and starts from the rewind point, so each
-    # page is read after the ones before it.
-    prefix = f"{session_id}_"
-    pages = (path for path in rollout_paths if source_catalog.codex_session_id(path).startswith(prefix))
-    return tuple(sorted(pages, key=lambda path: Path(path).name))

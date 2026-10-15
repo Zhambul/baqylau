@@ -77,10 +77,10 @@ class OpenCodeComposer(HarnessComposer):
         deadline = time.monotonic() + CONFIRM_SECONDS
         placeholder = f"[Pasted ~{len(expected.strip().splitlines())} lines]"
         while time.monotonic() < deadline:
-            state = self.read(composer_driver, window_id)
-            if state is not None and state.typed_text == _shown(expected):
+            draft = _draft(composer_driver.read_text(window_id))
+            if draft is not None and _shows(draft, expected):
                 return
-            if expand and state is not None and state.typed_text == placeholder:
+            if expand and draft == placeholder:
                 # The native paste handler expands a matching adjacent paste
                 # when the same text is pasted again. It does not insert it twice.
                 composer_driver.insert_text(window_id, expected, paste=True)
@@ -90,18 +90,21 @@ class OpenCodeComposer(HarnessComposer):
         raise ComposerError(message)
 
 
-def _shown(text: str) -> str:
-    """Return the text as the screen shows it.
+def _shows(draft: str, expected: str) -> bool:
+    """Check that the composer shows the expected text.
 
-    A screen shows no space at the end of a line. OpenCode2 keeps the prompt
-    of a native message with a space at its end.
+    The native textarea wraps a long line, and the screen shows a tab as
+    spaces and no space at a line end. A draft that is higher than the
+    textarea shows only its last rows, because the cursor is at its end.
 
     Returns:
-        The text with no space at a line end and no empty first or last line.
+        True when the draft is the end of the expected text, and is empty only
+        when the expected text is empty.
 
     """
-    lines = (line.rstrip() for line in text.splitlines())
-    return "\n".join(lines).strip("\n")
+    shown = native_screen.without_white_space(draft)
+    wanted = native_screen.without_white_space(expected)
+    return wanted.endswith(shown) and bool(shown) == bool(wanted)
 
 
 def _draft(screen: str | None) -> str | None:

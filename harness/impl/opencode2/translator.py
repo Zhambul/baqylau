@@ -3,7 +3,7 @@
 
 from dataclasses import replace
 
-from domain import event_actor, event_resource, event_session, ids, messaging, outcomes, records
+from domain import event_actor, event_resource, event_session, ids, messaging, outcomes, records, work_state
 from domain.event_base import CanonicalEvent, EventPayload
 from harness.contract import HarnessTranslator
 from harness.impl.opencode2 import output, payloads as native_payloads
@@ -12,6 +12,8 @@ from harness.models import raw_event_builders as builders, translation_stages as
 from harness.models.raw_events import RawEvent, TranslationResult
 
 SESSION_MOVED = "session.moved"
+# The source type of a record that the native plugin sends as a hook.
+HOOK_SOURCE = "hook"
 
 
 def _starts(raw_event: RawEvent, native_record: NativeRecord) -> tuple[CanonicalEvent[EventPayload], ...]:
@@ -21,14 +23,35 @@ def _starts(raw_event: RawEvent, native_record: NativeRecord) -> tuple[Canonical
             "actor", str(raw_event.actor_id), "started",
             event_actor.ActorStarted(session.title or "subagent", messaging.ActorRole.CHILD),
         )),)
-    return builders.session_run_started_events(
+    run = builders.session_run_started_events(
         replace(raw_event, source_position=str(raw_event.session_id)),
-        event_session.SessionStarted(
-            session.location.directory, raw_event.source_name, None, session.title, None, None, None,
-        ),
+        event_session.SessionStarted(session.location.directory, raw_event.source_name, None, None, None, None, None),
         event_actor.ActorStarted("opencode2", messaging.ActorRole.LEAD),
         native_run=_native_run(raw_event, native_record),
     )
+    if session.title is None or raw_event.source_type == HOOK_SOURCE:
+        return run
+    return (*run, _run_title(raw_event, run[0], session.title))
+
+
+def _run_title(
+    raw_event: RawEvent, run_started: CanonicalEvent[EventPayload], title: str,
+) -> CanonicalEvent[EventPayload]:
+    """Give the native title that a run starts with, as a native rename gives it.
+
+    A rename in the TUI is a summary title, and a title of the session start
+    has precedence over a summary. So a start title hid each later rename.
+    Only the log gives this title, because the log keeps each rename in order
+    and a hook can arrive after a rename.
+
+    Returns:
+        The summary title of the run.
+
+    """
+    return builders.canonical_event(raw_event, builders.CanonicalEventDraft(
+        "session_title", str(run_started.event_id), "started",
+        event_session.SessionTitleChanged(title, work_state.TitleOrigin.SUMMARY),
+    ))
 
 
 def _native_run(raw_event: RawEvent, native_record: NativeRecord) -> str | None:
@@ -43,7 +66,7 @@ def _native_run(raw_event: RawEvent, native_record: NativeRecord) -> str | None:
         The native run name, or None for the run of the process.
 
     """
-    if raw_event.source_type == "hook":
+    if raw_event.source_type == HOOK_SOURCE:
         return native_record.terminal_run
     return native_record.event.id if native_record.event.type == SESSION_MOVED else None
 
@@ -55,7 +78,7 @@ def _lifecycle(raw_event: RawEvent, native_record: NativeRecord) -> tuple[Canoni
         The start or the finish of the run.
 
     """
-    if raw_event.source_type != "hook" or native_record.event.type != TERMINAL_DETACHED:
+    if raw_event.source_type != HOOK_SOURCE or native_record.event.type != TERMINAL_DETACHED:
         return _starts(raw_event, native_record)
     finished = event_session.SessionFinished(outcomes.Outcome.UNKNOWN, "terminal_reassigned")
     return (builders.session_run_finished_event(raw_event, finished, native_run=native_record.terminal_run),)
@@ -100,7 +123,7 @@ class OpenCodeTranslator(HarnessTranslator):
         ):
             message = "OpenCode2 event belongs to another session"
             raise ValueError(message)
-        if raw_event.source_type == "hook" or translation_stage == stages.TranslationStage.LIFECYCLE:
+        if raw_event.source_type == HOOK_SOURCE or translation_stage == stages.TranslationStage.LIFECYCLE:
             return stages.select_result(TranslationResult(
                 _lifecycle(raw_event, native_record), records.RecordedTranslationDecision.TRANSLATED,
             ), translation_stage)
@@ -119,3 +142,12 @@ class OpenCodeTranslator(HarnessTranslator):
 
     def release_session(self, session_id: ids.SessionId) -> None:
         """No session state is held by this translator."""
+
+    def separate_translator(self) -> HarnessTranslator:
+        """Return this translator, because it holds no session state.
+
+        Returns:
+            This translator.
+
+        """
+        return self

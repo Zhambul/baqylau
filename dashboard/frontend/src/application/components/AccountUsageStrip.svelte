@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getAppState } from '../../app/app-context';
+  import { minuteClock } from '../../shared/browser/minute-clock';
   import type { UsageRow } from '../model';
   import {
     accountName,
@@ -55,7 +56,7 @@
   }
 
   function resetAgo(epochSeconds: number): string {
-    const remaining = epochSeconds - Date.now() / 1_000;
+    const remaining = epochSeconds - minuteClock();
     if (remaining <= 0) return 'now';
     if (remaining < 60) return 'in <1m';
     const days = Math.trunc(remaining / 86_400);

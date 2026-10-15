@@ -22,7 +22,8 @@ SESSION = "session-one"
 HISTORY = "default"
 CANDIDATE = "candidate"
 STATEMENTS = (
-    (session_history._SESSION_RAW_SQL, (SESSION, SESSION, 0, 10)),  # noqa: SLF001 -- Check the stored SQL.
+    (session_history._SESSION_RAW_SQL, (SESSION, SESSION, 0, CANDIDATE, 10)),  # noqa: SLF001 -- Check the stored SQL.
+    (history_checks._UNREAD_INPUT_SQL, (SESSION, SESSION, 0, CANDIDATE)),  # noqa: SLF001 -- Check the stored SQL.
     (session_history._SESSION_FACTS_SQL, (HISTORY, SESSION, SESSION)),  # noqa: SLF001 -- Check the stored SQL.
     (history_checks._SESSION_HEAD_SQL, (HISTORY, SESSION, SESSION)),  # noqa: SLF001 -- Check the stored SQL.
     (history_switch._MOVE_FACTS_SQL, (CANDIDATE, HISTORY, SESSION, SESSION)),  # noqa: SLF001 -- Check the stored SQL.

@@ -88,7 +88,10 @@ class ClaudeCodeComposer(HarnessComposer):
             ComposerError: If a terminal composer operation fails.
 
         """
-        succeeded, _cleared_image = tui.type_command(composer_driver, window_id, text)
+        try:
+            succeeded, _cleared_image = tui.type_command(composer_driver, window_id, text)
+        except tui.ComposerRefusalError as refusal:
+            raise ComposerError(str(refusal)) from refusal
         if not succeeded:
             message = "the Claude message was not delivered"
             raise ComposerError(message)
