@@ -49,9 +49,15 @@ def commit_interpretation(connection: sqlite3.Connection, request: Interpretatio
     for fact in proposed:
         facts.validate_fact(context, fact)
     facts.validate_causes(connection, context.binding.history_revision, proposed)
-    journal_writes.write_journal(connection, request)
+    return _write_results(connection, request)
+
+
+def _write_results(connection: sqlite3.Connection, request: InterpretationCommit) -> InterpretationOutcome:
     acceptance.write_decoder_state(connection, request)
-    return _write_facts(connection, request)
+    outcome = _write_facts(connection, request)
+    # The journal leaves out the bodies of the facts that it links, so it comes after them.
+    journal_writes.write_journal(connection, request)
+    return outcome
 
 
 def _write_facts(connection: sqlite3.Connection, request: InterpretationCommit) -> InterpretationOutcome:

@@ -77,22 +77,29 @@ def _source(
 
     The feed shows the attachments of a prompt as lines before its text, so
     the feed text is not the native prompt. The message ID names the prompt.
+    The log is read from the end backwards, so the first match is the newest.
 
     Returns:
         The newest root record and the native prompt, or None when no prompt has the ID.
 
     """
-    latest = None
-    prompt = None
-    for record in native_records.read(control_context.session.source_context):
-        if record.session.parent_id is not None:
-            continue
-        latest = record
-        if record.event.details.inbox_id == request.target_message_id and record.prompt is not None:
-            # OpenCode2 puts a space after the placeholder of a long paste, and
-            # keeps that space when it puts the pasted text in the prompt. The
-            # person did not write it. OpenCode2 itself removes the white space
-            # around a long paste, and keeps all other white space as the
-            # person wrote it. The delivery check ignores the space too.
-            prompt = record.prompt.removesuffix(" ")
-    return None if latest is None or prompt is None else (latest, prompt)
+    source_reference = control_context.session.source_context.source_reference
+    prompt = next(
+        (
+            record.prompt
+            for record in native_records.last_records_with(source_reference, request.target_message_id)
+            if record.session.parent_id is None
+            and record.event.details.inbox_id == request.target_message_id
+            and record.prompt is not None
+        ),
+        None,
+    )
+    latest = None if prompt is None else native_records.last_root_record(source_reference)
+    if latest is None or prompt is None:
+        return None
+    # OpenCode2 puts a space after the placeholder of a long paste, and keeps
+    # that space when it puts the pasted text in the prompt. The person did
+    # not write it. OpenCode2 itself removes the white space around a long
+    # paste, and keeps all other white space as the person wrote it. The
+    # delivery check ignores the space too.
+    return latest, prompt.removesuffix(" ")

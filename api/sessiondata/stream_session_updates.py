@@ -11,6 +11,8 @@ from api.application.mapper import preferences as application_mapper
 from api.sessiondata import stream_session_models as session_models
 
 if TYPE_CHECKING:
+    from core.change_signal import ChangeSignal
+    from dashboard.services.workspace_models import SessionApplicationSnapshot
     from domain.ids import SessionId
 
 APPLICATION_EVENT = "application"
@@ -78,7 +80,7 @@ async def session_application_frame(
     due = service is not None and now - state.application_read_at >= APPLICATION_POLL_SECONDS
     if not due or service is None:
         return False, None
-    next_application = await sse.off_loop(service.snapshot, session_id)
+    next_application = await read_application(service, session_id, state)
     state.application_read_at = now
     if next_application == state.application:
         return True, None
@@ -87,10 +89,33 @@ async def session_application_frame(
     return True, sse.sse_frame(APPLICATION_EVENT, application_mapper.session_application(state.application))
 
 
+async def read_application(
+    service: session_models.SessionSnapshotReader,
+    session_id: SessionId,
+    state: session_models.SessionFrameState,
+) -> SessionApplicationSnapshot:
+    """Read the application state of the session.
+
+    The stored parts change only by a store commit, and each commit sends a
+    notice. So while no notice came after the last read, the read keeps them
+    and reads only the terminal and the errors.
+
+    Returns:
+        The application state.
+
+    """
+    notices = None if state.changes is None else state.changes.notices
+    unchanged = state.application if notices is not None and notices == state.application_notices else None
+    application = await sse.off_loop(service.snapshot, session_id, unchanged)
+    state.application_notices = notices
+    return application
+
+
 async def initial_session_state(
     service: session_models.SessionSnapshotReader | None,
     session_id: SessionId,
     cursor: int,
+    change_signal: ChangeSignal | None = None,
 ) -> session_models.SessionFrameState:
     """Read the state that a new session stream needs.
 
@@ -98,6 +123,10 @@ async def initial_session_state(
         The initial cursor, optional application snapshot, and read times.
 
     """
-    application = None if service is None else await sse.off_loop(service.snapshot, session_id)
+    state = session_models.SessionFrameState(cursor, None, 0, 0, changes=change_signal)
+    if service is not None:
+        state.application = await read_application(service, session_id, state)
     now = asyncio.get_running_loop().time()
-    return session_models.SessionFrameState(cursor, application, now, now)
+    state.heartbeat_at = now
+    state.application_read_at = now
+    return state

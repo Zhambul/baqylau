@@ -48,7 +48,7 @@ def test_idle_pass_does_not_grow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 def test_new_fact_reads_the_heads_after_the_mark(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A new fact in one scope costs about the same in a store with 100 times more scopes.
 
-    Only the first pass after the fact moves the mark and takes the write lock.
+    The scope stays pending, so the mark stays below its head.
     """
     few = TransactionSteps(marks.settled_store(str(tmp_path / "few.db"), FEW_SCOPES), monkeypatch)
     many = TransactionSteps(marks.settled_store(str(tmp_path / "many.db"), MANY_SCOPES), monkeypatch)

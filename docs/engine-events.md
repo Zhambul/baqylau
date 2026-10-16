@@ -42,21 +42,28 @@ input arrives. The queue waits until the next known deadline. Each interrupt
 has its own deadline. Failed worker stages get a delayed retry. None of these
 actions creates an idle input poll.
 
-The global browser stream also waits for change notices. Database commits and
-application-state updates wake its readers. A heartbeat keeps an idle connection
-open without a database read. Each reader subscribes before its first read and
-releases the subscription on disconnect.
+The global browser stream also waits for change notices. Each commit names the
+sessions whose read model it changed (`reader_notices`). A commit that changes a
+session, a view switch, and an application-state update wake its readers. A
+commit of other data, for example a raw event or an interpretation, does not
+wake them. A heartbeat keeps an idle connection open without a database read.
+Each reader subscribes before its first read and releases the subscription on
+disconnect.
 
-Session data streams also wait for commit notices. Terminal panes request only
-session data. They do not request browser application state or check terminal
-input. Keep-alive frames do not read the database.
+Session data streams also wait for commit notices. A session stream wakes only
+for a commit of its own session, or for a view switch or a clear, which change
+every session. Terminal panes request only session data. They do not request
+browser application state or check terminal input. Keep-alive frames do not
+read the database.
 
 Usage remains separate from the engine. A browser session stream
 still checks native terminal input once per second. This check remains because
-native typing does not produce a harness event.
+native typing does not produce a harness event. While no commit notice comes,
+the check reads only the terminal and the errors. It keeps the other parts of
+the session application state, because only a commit changes them.
 
 The notification worker uses the same change signal as the streams. It reads
-state at startup and after a notice. Pending alerts set delivery deadlines.
+state at startup and after a commit that changes a session. Pending alerts set delivery deadlines.
 Failed sends or retractions can set a retry deadline. With no pending work, the
 worker waits without a timed scan. Shutdown releases that wait.
 

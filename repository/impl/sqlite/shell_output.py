@@ -108,12 +108,21 @@ class SqliteShellOutputRepository(ShellOutputTransitions, ShellOutputRepository)
             )
 
     def remove_expired(self, created_before: float) -> tuple[ShellOutputFollowing, ...]:
-        """Remove expired.
+        """Remove the followings that started before a time.
+
+        Each source read calls this, and almost always nothing has expired.
+        So a read comes first, and only a removal takes the write lock.
 
         Returns:
-            Result items.
+            The removed followings, so that the caller can unlink their files.
 
         """
+        with self.sqlite_database.read() as connection:
+            due = connection.execute(
+                "SELECT 1 FROM shell_output WHERE created_at < ? LIMIT 1", (created_before,),
+            ).fetchone()
+        if due is None:
+            return ()
         with self.sqlite_database.write() as connection:
             found = connection.execute(
                 "SELECT * FROM shell_output WHERE created_at < ?",

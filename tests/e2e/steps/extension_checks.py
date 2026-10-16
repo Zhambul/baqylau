@@ -18,13 +18,15 @@ if TYPE_CHECKING:
     from tests.e2e.testkit.expected_findings import ExpectedAuditErrors
     from tests.e2e.testkit.extension_context import ExtensionContext
 
-FINISHED_OUTCOMES = frozenset(("succeeded", "failed"))
 READY_STATUS = 200
 UNAVAILABLE_STATUS = 503
 
 
 def _call_finished(context: ExtensionContext, scope: Mapping[str, str], group: str) -> bool | None:
-    return True if reads.invocation_outcomes(context.host, scope, group) & FINISHED_OUTCOMES else None
+    # A running call has no outcome. Each finished call has one, also a call that
+    # cannot reach its host ("unreachable") when the corporate VPN is off.
+    outcomes = reads.invocation_outcomes(context.host, scope, group)
+    return True if outcomes - {None} else None
 
 
 def _activity_has(context: ExtensionContext, scope: Mapping[str, str], operation: str) -> bool | None:

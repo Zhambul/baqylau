@@ -31,6 +31,10 @@ CHANGED_SHAPES = (
     'INSERT INTO "interpretation_journals"',
     "CREATE TABLE session_entries",
     "CREATE INDEX index_session_entries_session",
+    # Version 47 removes three indexes that no query uses.
+    "CREATE INDEX index_raw_by_scope",
+    "CREATE INDEX index_raw_owner_source",
+    "CREATE INDEX index_journal_raw_history",
 )
 COPY_MIGRATION = (
     "CREATE TABLE observation_copy(observation_id INTEGER PRIMARY KEY, payload BLOB NOT NULL)",

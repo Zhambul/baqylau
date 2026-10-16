@@ -347,6 +347,10 @@ thinking_display  # AssistantRecord Claude 2.1.296 field
 api_error_params  # AssistantRecord Claude 2.1.296 field
 request_ref  # AssistantRecord Claude 2.1.300 field
 usage_limit_note  # UserRecord Claude 2.1.296 field
+queue_skip_slash_commands  # UserRecord Claude 2.1.299 field
+joined_notice_lengths  # UserRecord Claude 2.1.301 field
+joined_notice_own  # UserRecord Claude 2.1.301 field
+joined_notice_run_ids  # UserRecord Claude 2.1.301 field
 is_aborted_mid_stream  # AssistantRecord
 is_api_error_message  # AssistantRecord
 api_error_status  # AssistantRecord

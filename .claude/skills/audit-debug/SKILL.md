@@ -104,22 +104,44 @@ different causes now, and `reaction_progress` tells them apart in one query.
   against the raw event it came from; a violation lands as `decision='translation_failed'`
   with the reason in `reason`, and the queue moves on.
 
-**Who drives what.** Two threads inside the dashboard server process, each on its own
-0.25 s tick, with no session-count cap:
+**Who drives what.** One thread inside the dashboard server process, `baqylau-engine`
+(`engine/worker.py`, `EngineWorker`), runs both loops as stages of one pass, with no
+session-count cap. It has no timer tick. It sleeps in `WorkQueue.take()` (`core/work_queue.py`)
+until a notice or a known deadline comes:
 
-- The `Interpreter` (`engine/interpret/loop.py`) expires stale output followings, pulls
-  every unfinished session's sources, and translates the backlog (hook evidence
-  included — hooks do NOT translate). It is deliberately unstallable: nothing a
-  reaction or a writer does can hold up ingestion.
-- The `ReactionLoop` (`engine/react/loop.py`) reads committed facts in COMMIT order
-  across all sessions from `reaction_progress.canonical_cursor`, runs the side-effect
-  reactions, folds each fact through the writers, and commits the read model and the new
-  cursor in one transaction. It also owns `rebuild()`, which replays every fact into a
-  cleared read model — writers only, no reactions, no listeners, so a rebuild never
-  reopens a pane or fires a notification for something that happened last week.
+- `RAW`: a commit of raw events (the hook recorder thread, the puller, extension sources).
+- `SOURCES`: a write to a watched input file or folder (FSEvents and kqueue,
+  `core/input_events.py`, `core/kernel_events.py`), a new session, or the expiry
+  deadline of the oldest output following.
+- `PROCESSES`: the exit of a watched harness process (kqueue), so that liveness ends the
+  session at once.
+- `CANONICAL`: a commit of new facts.
+- Deadlines: 1 s after a failed stage or source read (retry), 0.01 s after a bounded
+  pass that did work (it continues until a pass finds no work), the extension source
+  deadlines, and the journal retention (each hour).
 
-A fact therefore reaches a screen one tick later than it used to. That is the accepted
-price of the split, and it means a one-tick lag is NOT a bug.
+One pass runs the ready stages in this order: extensions, processes, sources, extension
+sources, raw, canonical, retention. A raw notice adds the canonical stage to the same
+pass (`engine/work_batch.py`, `ready_stages`).
+
+- The `Interpreter` (`engine/interpret/loop.py`) is the sources and raw stages. It expires
+  stale output followings, pulls every unfinished session's sources, and translates the
+  backlog (hook evidence included — hooks do NOT translate). The raw stage gets at least
+  as much time as the other stages of the last pass (`RawShare`), so slow reactions
+  cannot stop ingestion. A verdict with no facts waits for the next commit of the same
+  pass (`extensions/interpretation_commits.py`); a proposal with facts commits before
+  the next proposal.
+- The `ReactionLoop` (`engine/react/loop.py`) is the canonical stage. It reads committed
+  facts in COMMIT order across all sessions from `reaction_progress.canonical_cursor`,
+  runs the side-effect reactions, folds each fact through the writers, and commits the
+  read model and the new cursor in one transaction. It also owns `rebuild()`, which
+  replays every fact into a cleared read model — writers only, no reactions, no
+  listeners, so a rebuild never reopens a pane or fires a notification for something
+  that happened last week.
+
+A fact usually reaches the read model in the same pass as its raw event. A lag of one
+pass is NOT a bug. An idle daemon makes no engine wakeups: if the engine thread does
+nothing, look for a missing notice, not for a slow tick.
 
 **Every other process is a thin HTTP client** — hooks, the status-line shim, the OTLP
 receiver, the two panes, the keybinding and click handlers. None of them opens a
@@ -129,8 +151,9 @@ POST to the telemetry endpoint now, which is why a stopped daemon loses rate-lim
 metric captures rather than silently storing them.)
 
 That leaves the key asymmetry behind the headline failure mode: hook and telemetry
-deliveries are recorded on the **HTTP threads**, not the interpreter thread. So when the
-interpreter thread stops but the daemon process lives, a session keeps accumulating raw
+deliveries are recorded by the **hook recorder thread** (`harness/hooks/recorder.py`, after the
+reply) and the HTTP threads, not by the engine thread. So when the
+engine thread stops but the daemon process lives, a session keeps accumulating raw
 evidence and still looks partly alive, while NOTHING turns canonical. Only a fully dead
 daemon stops capture too — and then each dropped delivery leaves a client-side `errors`
 row (`func` = `<harness> hook (deliver)`, or `otel delivery (daemon unreachable)`).

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import threading
 
-from core.change_signal import ChangeSignal
+from core.change_signal import APPLICATION_CHANGE, ChangeSignal
 
 
 class ApplicationUpdateState:
@@ -22,10 +22,14 @@ class ApplicationUpdateState:
         self.changes = ChangeSignal()
 
     def publish(self) -> None:
-        """Publish publish."""
+        """Count one change of the application state and wake its readers.
+
+        A reader of one session's data does not wake: it reads its session's
+        application state on its own schedule.
+        """
         with self._lock:
             self._revision += 1
-        self.changes.publish()
+        self.changes.publish(APPLICATION_CHANGE)
 
     def revision(self) -> int:
         """Return the revision.

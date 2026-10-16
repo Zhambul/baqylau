@@ -20,28 +20,34 @@ import _pane_signals
 import _pane_state
 
 RECONNECT_DELAY_SECONDS = 2.0
-CLOCK_TICK_SECONDS = 1.0
 PANE_ARGUMENT_COUNT = 4
 
 
 class Pane(_pane_rendering.PaneRendering, _pane_signals.PaneSignals, _pane_state.PaneState):
     """Hold state for one terminal-pane connection."""
 
-    def __init__(self, kind: str, session_id: str, sections: _extension_sections.SectionCache) -> None:
+    def __init__(
+        self,
+        kind: str,
+        session_id: str,
+        sections: _extension_sections.SectionCache,
+        alarm: _pane_signals.Alarm = _pane_signals.no_alarm,
+    ) -> None:
         """Initialize the object."""
         self.kind = kind
         self.session_id = session_id
         self.sections = sections
+        # One SIGALRM after the seconds; zero seconds stops it. The alarm paints
+        # a burst of frames once, and it ticks the scoreboard.
+        self.alarm = alarm
         self.model = _model.SessionModel()
         self.width = _pane_rendering.terminal_width()
         self._busy = False
         self._resized = False
         self._widest = 0
         self._opened = _handoff.opened(session_id, kind)
-        self._published: dict[str, str] = {}
-        # The scoreboard paints its clock at each tick. The mirror has no clock.
-        self.clock_seconds: float = CLOCK_TICK_SECONDS if kind == "scoreboard" else 0
         self._due = False
+        self._publish_due = False
         self._painted = ""
 
 
@@ -64,13 +70,10 @@ def _run_pane(host: str, port: int, session_id: str, kind: str) -> None:
     # One pane for the life of the process: a connect replaces its model only
     # when the new model is complete, so the pane shows the last session while
     # it connects again.
-    pane = Pane(kind, session_id, _extension_sections.SectionCache(host, port, session_id, kind))
+    pane = Pane(kind, session_id, _extension_sections.SectionCache(host, port, session_id, kind), _alarm)
     signal.signal(signal.SIGWINCH, pane.resized)
-    signal.signal(_handoff.REPAINT_SIGNAL, pane.expanded)
-    # The timer paints a burst of frames once, and it ticks the scoreboard clock.
+    signal.signal(_handoff.REPAINT_SIGNAL, pane.woken)
     signal.signal(signal.SIGALRM, pane.ticked)
-    if pane.clock_seconds:
-        signal.setitimer(signal.ITIMER_REAL, pane.clock_seconds, pane.clock_seconds)
     while True:
         _handoff.hold(session_id, kind)
         try:
@@ -81,6 +84,11 @@ def _run_pane(host: str, port: int, session_id: str, kind: str) -> None:
             time.sleep(RECONNECT_DELAY_SECONDS)
             continue
         time.sleep(RECONNECT_DELAY_SECONDS)
+
+
+def _alarm(seconds: float) -> None:
+    """Send this process one SIGALRM after the seconds; zero seconds stops the alarm."""
+    signal.setitimer(signal.ITIMER_REAL, seconds)
 
 
 if __name__ == "__main__":

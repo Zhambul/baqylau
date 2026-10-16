@@ -1,11 +1,8 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Resolve the teammate name of an idle notice from the lead transcript."""
 
-from harness.impl.claude_code.canonical.transcript_assignment_scan import (
-    TEXT_ENCODING,
-    _binary_lines,
-    _single_tool_result,
-)
+from harness import file_lines
+from harness.impl.claude_code.canonical.transcript_assignment_scan import TEXT_ENCODING, _single_tool_result
 from harness.impl.claude_code.canonical.transcript_teammates import teammate_actor_id
 from harness.impl.claude_code.ids import ClaudeCodeActorId
 
@@ -34,15 +31,26 @@ def idle_teammate_actor_id(path: str, notice_position: str, teammate_name: str) 
 
 
 def _spawned_teammate_before(path: str, before_position: str, teammate_name: str) -> ClaudeCodeActorId | None:
+    """Find the last spawn of a teammate name before a position.
+
+    The search goes from the position backwards, so the first spawn that it
+    finds is the last one.
+
+    Returns:
+        The agent of that spawn, or None.
+
+    """
     try:
         end_position = int(before_position)
     except ValueError:
         return None
-    spawned = None
-    if teammate_name:
-        for line in _binary_lines(path, end_position):
-            spawned = _spawned_teammate(line, teammate_name) or spawned
-    return spawned
+    if not teammate_name:
+        return None
+    spawned_lines = file_lines.last_lines_with(path, TEAMMATE_SPAWNED_BYTES, end_position)
+    return next(
+        (spawned for line in spawned_lines if (spawned := _spawned_teammate(line.content, teammate_name))),
+        None,
+    )
 
 
 def _spawned_teammate(line: bytes, teammate_name: str) -> ClaudeCodeActorId | None:

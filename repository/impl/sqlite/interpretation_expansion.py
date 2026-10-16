@@ -1,5 +1,8 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Expand one normalized journal through its stored steps and bodies."""
+"""Expand one normalized journal through its stored steps and bodies.
+
+The bodies that other tables keep come from `journal_derived_bodies`.
+"""
 
 import sqlite3
 
@@ -11,6 +14,7 @@ from extensions.models.interpretation_bodies import BodyRef, BodyStore
 from extensions.models.interpretation_normalization import NormalizedJournalHeader
 from extensions.models.interpretation_storage_steps import StoredInterpretationStep
 from extensions.models.interpretations import InterpretationProposal
+from repository.impl.sqlite.journal_derived_bodies import derived_bodies
 
 
 def expand_normalized(
@@ -51,7 +55,7 @@ def _body_store(
         "JOIN interpretation_journal_bodies AS link ON link.digest=body.digest "
         "WHERE link.history_revision=? AND link.raw_event_id=?", (history_revision, raw_event_id),
     ).fetchall()
-    store = BodyStore()
+    store = derived_bodies(connection, history_revision, raw_event_id)
     for row in rows:
         encoded = str(row["body"]).encode("utf-8")
         store.adopt(_body_ref(row), encoded)

@@ -94,6 +94,16 @@ class UserRecord(BaseModel):
     tool_denial_kind: Annotated[str | None, Field(alias="toolDenialKind")] = None
     turn_companion: Annotated[bool | None, Field(alias="turnCompanion")] = None
     queue_skip_attachments: Annotated[bool | None, Field(alias="queueSkipAttachments")] = None
+    # Claude Code 2.1.299 marks a queued message from another session that
+    # skips slash command parsing (corpus: true). Nothing here reads it.
+    queue_skip_slash_commands: Annotated[bool | None, Field(alias="queueSkipSlashCommands")] = None
+    # Claude Code 2.1.301 can join background task notices into one record and
+    # names the length, the owner and the run of each joined notice (corpus:
+    # [474], [true], ["0mvb35cr8-2fea3d9c"]). The content keeps each
+    # `<task-notification>` block, so nothing here reads these lists.
+    joined_notice_lengths: Annotated[list[int] | None, Field(alias="joinedNoticeLengths")] = None
+    joined_notice_own: Annotated[list[bool] | None, Field(alias="joinedNoticeOwn")] = None
+    joined_notice_run_ids: Annotated[list[str] | None, Field(alias="joinedNoticeRunIds")] = None
     # Claude Code 2.1.x queues a goal check-in with a priority (corpus: "later") and its origin.
     queue_priority: Annotated[str | None, Field(alias="queuePriority")] = None
     queue_origin: Annotated[Origin | None, Field(alias="queueOrigin")] = None

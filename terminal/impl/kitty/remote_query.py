@@ -10,6 +10,9 @@ from terminal.impl.kitty.remote_constants import KITTEN_QUERY_TIMEOUT_SECONDS
 from terminal.impl.kitty.remote_socket import KittySocketOperations
 from terminal.impl.kitty.remote_tree import KittyOSWindow
 
+# One validator for each `ls`. To make a validator takes longer than to read a small tree.
+_WINDOW_TREE = TypeAdapter(list[KittyOSWindow])
+
 
 class _KittyQueryClient(Protocol):
     def raw(
@@ -47,7 +50,7 @@ class KittyQueryOperations(KittySocketOperations):
         if output is None:
             return None
         try:
-            return TypeAdapter(list[KittyOSWindow]).validate_json(output)
+            return _WINDOW_TREE.validate_json(output)
         except ValidationError:
             return None
 

@@ -129,11 +129,22 @@ class KittyRemote(
     def __init__(self, listen: str | None = None, kitten: str | None = None) -> None:
         """Initialize the object."""
         self._pinned_listen = listen
+        self._found_listen = ""
         self.kitten: str | None = find_kitten() if kitten is None else kitten
 
     @property
     def listen(self) -> str:
-        """The remote-control socket address."""
+        """The remote-control socket address.
+
+        The channel keeps the address that it found while that socket exists
+        and its Kitty runs. A search reads each name in the temporary folders,
+        which took about 3 ms, and the daemon asks for the address at each
+        remote-control call.
+        """
         if self._pinned_listen is not None:
             return self._pinned_listen
-        return resolve_listen_on()
+        found = self._found_listen
+        if not found or not _live_socket(Path(found.removeprefix("unix:"))):
+            found = resolve_listen_on()
+            self._found_listen = found
+        return found

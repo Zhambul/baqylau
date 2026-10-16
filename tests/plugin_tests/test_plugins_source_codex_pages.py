@@ -5,8 +5,10 @@ import json
 from pathlib import Path
 
 from domain import ids as domain_ids
+from harness.impl.codex.canonical import source_pages
 from harness.impl.codex.canonical.source_readers import CodexRolloutRawEventSource
 from harness.impl.codex.canonical.sources import CodexRawEventSources
+from harness.impl.codex.ids_session_types import CodexSessionId
 from harness.models.session import Session
 from tests.plugin_tests import source_codex_native_support, vocabulary as fixture
 
@@ -42,3 +44,12 @@ def test_later_history_page_is_a_lead_source(tmp_path: Path) -> None:
     readers = _rollout_readers(tmp_path, session)
     assert [Path(reader.source_path).name for reader in readers] == [LEAD_NAME, PAGE_NAME]
     assert {reader.context.actor_id for reader in readers} == {session.lead_actor_id}
+
+
+def test_page_name_starts_with_the_session() -> None:
+    """Find a page only by the start of its name, also when another path has the session id in it."""
+    other_directory = f"/sessions/{SESSION_ID}_old/rollout-2026-09-26T12-19-22-other.jsonl"
+    other_session = f"/sessions/rollout-2026-09-26T12-19-23-other_{SESSION_ID}_page.jsonl"
+    paths = (f"/sessions/{LEAD_NAME}", f"/sessions/{PAGE_NAME}", other_directory, other_session)
+
+    assert source_pages.session_pages(paths, CodexSessionId(SESSION_ID)) == (f"/sessions/{PAGE_NAME}",)

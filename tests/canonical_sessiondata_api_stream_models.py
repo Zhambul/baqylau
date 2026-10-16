@@ -89,7 +89,11 @@ class ApplicationSnapshots:
 class SessionApplicationSnapshots:
     """Represent session application snapshots."""
 
-    def snapshot(self, _session_id: domain_ids.SessionId) -> workspace_models.SessionApplicationSnapshot:
+    def snapshot(
+        self,
+        _session_id: domain_ids.SessionId,
+        _unchanged: workspace_models.SessionApplicationSnapshot | None = None,
+    ) -> workspace_models.SessionApplicationSnapshot:
         """Return snapshot.
 
         Returns:

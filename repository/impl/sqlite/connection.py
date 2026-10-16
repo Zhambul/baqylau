@@ -23,22 +23,16 @@ from threading import Event, Lock, local
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from core import change_signal, work_queue
 from repository.errors import SchemaVersionMismatchError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
-    from core import change_signal, work_queue
-
 EMPTY_MIGRATIONS: Mapping[int, tuple[str, ...]] = MappingProxyType({})
 AUDIT_BUSY_TIMEOUT_MILLISECONDS = 5_000
 AUDIT_TIMEOUT_SECONDS = 5.0
 PRIVATE_DIRECTORY_MODE = 0o700
-
-
-def _ensure_parent(path: str) -> None:
-    parent = pathlib.Path(path).parent
-    parent.mkdir(mode=PRIVATE_DIRECTORY_MODE, exist_ok=True, parents=True)
 
 
 def _version_message(path: str, stored_version: int, expected_version: int) -> str:
@@ -64,6 +58,36 @@ def _commit_write(connection: sqlite3.Connection) -> None:
         raise
 
 
+class NoticeConnection(sqlite3.Connection):
+    """A connection that keeps what its open write changed, so that the commit wakes only the readers of that data.
+
+    The code that writes a session read model notes the session
+    (`reader_notices`). A write that notes nothing changed only data that no
+    session read model shows. A connection of another class keeps no note, so
+    its commit wakes each reader.
+    """
+
+    change: change_signal.Change = change_signal.STORE_CHANGE
+
+    @classmethod
+    def start(cls, connection: sqlite3.Connection) -> None:
+        """Start the note of a new write transaction."""
+        if isinstance(connection, cls):
+            connection.change = change_signal.STORE_CHANGE
+
+    @classmethod
+    def noted(cls, connection: sqlite3.Connection) -> change_signal.Change:
+        """Return what the committed write transaction changed.
+
+        Returns:
+            The note, or a change of each reader when the connection keeps no note.
+
+        """
+        if isinstance(connection, cls):
+            return connection.change
+        return change_signal.EVERY_CHANGE
+
+
 @dataclass(frozen=True)
 class SqlitePragmas:
     """The default is the event store's policy — the one deliberate one."""
@@ -74,6 +98,20 @@ class SqlitePragmas:
     timeout_seconds: float = 10.0
     read_only: bool = False
     file_mode: int | None = 0o600
+    # In WAL mode NORMAL cannot corrupt the file. Only a power loss can lose
+    # the last commits, and raw input is read again from its sources. FULL
+    # syncs the WAL at each commit. Some SQLite builds use FULL by default.
+    synchronous: str = "NORMAL"
+    # A checkpoint copies each changed page into the database file once.
+    # Most changed pages are index pages at random positions, and the disk
+    # writes each of them as one 16 KB memory page. A longer WAL lets more
+    # commits share one copy: 10,000 pages (40 MB of WAL) write about 25%
+    # less to the disk than the SQLite default of 1,000 pages. The largest
+    # checkpoint takes about 0.12 s, as with the default.
+    wal_autocheckpoint_pages: int | None = 10_000
+    # A new file gives free pages back to the file system in small steps
+    # (`incremental_vacuum`). An old file keeps its mode until a VACUUM.
+    auto_vacuum: str | None = "INCREMENTAL"
 
 
 # A module singleton rather than a default constructed per call: the same policy
@@ -86,6 +124,10 @@ DEFAULT_PRAGMAS = SqlitePragmas()
 AUDIT_PRAGMAS = SqlitePragmas(
     busy_timeout_milliseconds=AUDIT_BUSY_TIMEOUT_MILLISECONDS,
     timeout_seconds=AUDIT_TIMEOUT_SECONDS,
+    # A hook makes few audit writes. The SQLite default keeps each checkpoint
+    # small, and the audit deletes nothing, so it has no free pages to give back.
+    wal_autocheckpoint_pages=None,
+    auto_vacuum=None,
 )
 
 READ_ONLY_PRAGMAS = SqlitePragmas(read_only=True, file_mode=None)
@@ -104,8 +146,15 @@ class SqliteSchemaManager:
         raise NotImplementedError
 
     def _apply_schema(self) -> None:
-        _ensure_parent(self.path)
+        parent = pathlib.Path(self.path).parent
+        parent.mkdir(mode=PRIVATE_DIRECTORY_MODE, exist_ok=True, parents=True)
         with closing(self._connect()) as connection:
+            auto_vacuum = self.sqlite_pragmas.auto_vacuum
+            # Only a new file has no pages. The mode must come before its first
+            # table. In an old file the pragma would wait for the write lock of
+            # a migration and change nothing.
+            if auto_vacuum and not connection.execute("PRAGMA page_count").fetchone()[0]:
+                connection.execute(f"PRAGMA auto_vacuum={auto_vacuum}")
             if self.sqlite_pragmas.journal_mode:
                 journal_mode = self.sqlite_pragmas.journal_mode
                 connection.execute(f"PRAGMA journal_mode={journal_mode}")
@@ -260,6 +309,7 @@ class SqliteDatabase(SqliteSchemaManager):
             message = "nested SQLite repository transaction"
             raise RuntimeError(message)
         connection.execute("BEGIN IMMEDIATE")
+        NoticeConnection.start(connection)
         changes_before = connection.total_changes
         try:
             yield connection
@@ -268,7 +318,8 @@ class SqliteDatabase(SqliteSchemaManager):
             raise
         _commit_write(connection)
         if notify_readers and self.changes is not None and connection.total_changes > changes_before:
-            self.changes.publish()
+            # The commit wakes only the readers of the data that the transaction noted.
+            self.changes.publish(NoticeConnection.noted(connection))
         if self.work_queue is not None and connection.total_changes > changes_before:
             for work_kind in work_kinds:
                 self.work_queue.put(work_kind)
@@ -281,12 +332,20 @@ class SqliteDatabase(SqliteSchemaManager):
                 timeout=self.sqlite_pragmas.timeout_seconds,
             )
         else:
-            connection = sqlite3.connect(self.path, timeout=self.sqlite_pragmas.timeout_seconds)
+            connection = sqlite3.connect(
+                self.path, timeout=self.sqlite_pragmas.timeout_seconds, factory=NoticeConnection,
+            )
         connection.row_factory = sqlite3.Row
         if self.sqlite_pragmas.foreign_keys:
             connection.execute("PRAGMA foreign_keys=ON")
         busy_timeout = self.sqlite_pragmas.busy_timeout_milliseconds
         connection.execute(f"PRAGMA busy_timeout={busy_timeout}")
+        if not self.sqlite_pragmas.read_only:
+            synchronous = self.sqlite_pragmas.synchronous
+            connection.execute(f"PRAGMA synchronous={synchronous}")
+            checkpoint_pages = self.sqlite_pragmas.wal_autocheckpoint_pages
+            if checkpoint_pages is not None:
+                connection.execute(f"PRAGMA wal_autocheckpoint={checkpoint_pages}")
         return connection
 
     def _thread_connection(self) -> sqlite3.Connection:

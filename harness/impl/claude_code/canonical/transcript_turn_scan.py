@@ -1,14 +1,23 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Recover Claude prompt ancestry from transcript history."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from pydantic import ValidationError
 
+from harness import file_lines
 from harness.impl.claude_code.canonical import records
-from harness.impl.claude_code.canonical.transcript_assignment_scan import _binary_lines
 from harness.impl.claude_code.canonical.transcript_model_commands import SlashCommandTranscriptRecord
 from harness.impl.claude_code.canonical.transcript_model_core import PromptTranscriptRecord
 from harness.impl.claude_code.canonical.transcript_model_notifications import AncestryLine
 from harness.impl.claude_code.canonical.transcript_parser import parse_line
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from harness.file_blocks import FileLine
 
 
 def is_task_prompt(document: records.TranscriptDocument) -> bool:
@@ -35,6 +44,10 @@ def prompt_turn_before(
     The ancestor is a prompt, a task notification, or a slash command. A
     slash command opens no turn, so the first answer to it names its turn.
 
+    The walk reads the transcript from the response backwards, and only as
+    far as the ancestor. The record of an identity is its last valid record
+    before the response: each line after it was read first.
+
     Returns:
         The prompt record that opened the turn of the response.
 
@@ -45,19 +58,35 @@ def prompt_turn_before(
         end_position = int(before_position)
     except ValueError:
         return None
-    return _prompt_ancestor(parent_uuid, _turn_ancestry(path, end_position))
+    return _prompt_ancestor(parent_uuid, _TurnAncestry(file_lines.last_lines(path, end_position)))
 
 
-def _turn_ancestry(
-    path: str,
-    end_position: int,
-) -> dict[str, AncestryLine]:
-    ancestry_lines: dict[str, AncestryLine] = {}
-    for line in _binary_lines(path, end_position):
-        ancestry = _ancestry_line(line)
-        if ancestry is not None:
-            ancestry_lines[ancestry.identity] = ancestry
-    return ancestry_lines
+class _TurnAncestry:
+    """Read the ancestry lines of a transcript from the end backwards, when the walk needs them."""
+
+    def __init__(self, lines: Iterator[FileLine]) -> None:
+        """Keep the lines that the walk did not read yet."""
+        self._lines = lines
+        self.ancestry_lines: dict[str, AncestryLine] = {}
+
+    def get(self, identity: str) -> AncestryLine | None:
+        """Return the last valid record of one identity.
+
+        Returns:
+            The record, or None when no line before the response has the identity.
+
+        """
+        known = self.ancestry_lines.get(identity)
+        if known is not None:
+            return known
+        for line in self._lines:
+            ancestry = _ancestry_line(line.content)
+            if ancestry is None or ancestry.identity in self.ancestry_lines:
+                continue
+            self.ancestry_lines[ancestry.identity] = ancestry
+            if ancestry.identity == identity:
+                return ancestry
+        return None
 
 
 def _ancestry_line(line: bytes) -> AncestryLine | None:
@@ -79,15 +108,15 @@ def _ancestry_line(line: bytes) -> AncestryLine | None:
     return AncestryLine(document.uuid, document.parent_uuid, is_prompt, document.prompt_id)
 
 
-def _prompt_ancestor(parent_uuid: str, ancestry_lines: dict[str, AncestryLine]) -> AncestryLine | None:
+def _prompt_ancestor(parent_uuid: str, turn_ancestry: _TurnAncestry) -> AncestryLine | None:
     identity: str | None = parent_uuid
     visited: set[str] = set()
     while identity is not None and identity not in visited:
-        ancestry = ancestry_lines.get(identity)
-        if ancestry is None:
+        ancestry_line = turn_ancestry.get(identity)
+        if ancestry_line is None:
             return None
-        if ancestry.is_prompt:
-            return ancestry
+        if ancestry_line.is_prompt:
+            return ancestry_line
         visited.add(identity)
-        identity = ancestry.parent_identity
+        identity = ancestry_line.parent_identity
     return None

@@ -83,14 +83,15 @@ def sidecar_meta(metadata_path: Path, *, wait: bool = True) -> records.AgentMeta
 
 
 def _wait_for_agent_meta(metadata_path: Path, *, wait: bool) -> records.AgentMetaFile:
-    for _ in range(METADATA_READ_ATTEMPTS if wait else 1):
+    attempts = METADATA_READ_ATTEMPTS if wait else 1
+    for attempt in range(1, attempts + 1):
         metadata, retry = _read_agent_meta(metadata_path)
         if metadata is not None:
             return metadata
-        if retry:
-            time.sleep(METADATA_RETRY_SECONDS)
-        else:
+        # No read comes after the last attempt, so a wait then gives nothing.
+        if not retry or attempt == attempts:
             break
+        time.sleep(METADATA_RETRY_SECONDS)
     return records.AgentMetaFile()
 
 

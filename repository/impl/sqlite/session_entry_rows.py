@@ -4,19 +4,21 @@
 An entry keeps the canonical cursor of the fact that made it. A projection
 commits its entries after the core entries of the same fact, so a reader that
 already has that canonical cursor finds them only by their new rows.
+
+A read gets each row one time, with its size, and stops at its content budget.
+It does not read the sizes first and then the same rows again.
 """
 
 from __future__ import annotations
 
 import itertools
 import sqlite3
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from operator import itemgetter
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
-
     from domain.ids import SessionId
 
 ROW = "cursor"
@@ -25,25 +27,15 @@ CONTENT_BYTES = "content_bytes"
 # The content of one read. A command can write many megabytes, and a reader that
 # returns after a long time must not get all of them in one frame.
 PAGE_CONTENT_BYTES = 1_048_576
-# The largest SQLite integer: the bound of a read that did not stop.
-_NO_END = 9_223_372_036_854_775_807
 # A late entry is at or before the reader's canonical cursor, after the reader's
 # entry row. Only its row finds it again, so a read of late entries goes in row order.
-_LATE_SIZES_SQL = (
-    "SELECT cursor, commit_cursor, length(CAST(payload AS BLOB)) AS content_bytes FROM session_entries "
+_LATE_ROWS_SQL = (
+    "SELECT *, length(CAST(payload AS BLOB)) AS content_bytes FROM session_entries "
     "WHERE session_id=? AND commit_cursor <= ? AND cursor > ? ORDER BY cursor"
 )
-_LATE_ROWS_SQL = (
-    "SELECT * FROM session_entries WHERE session_id=? AND commit_cursor <= ? AND cursor > ? AND cursor <= ? "
-    "ORDER BY cursor"
-)
-_COMMIT_SIZES_SQL = (
-    "SELECT commit_cursor, length(CAST(payload AS BLOB)) AS content_bytes FROM session_entries "
-    "WHERE session_id=? AND commit_cursor > ? ORDER BY commit_cursor, cursor"
-)
 _COMMIT_ROWS_SQL = (
-    "SELECT * FROM session_entries WHERE session_id=? AND commit_cursor > ? AND commit_cursor <= ? "
-    "ORDER BY commit_cursor, cursor"
+    "SELECT *, length(CAST(payload AS BLOB)) AS content_bytes FROM session_entries "
+    "WHERE session_id=? AND commit_cursor > ? ORDER BY commit_cursor, cursor"
 )
 
 
@@ -75,77 +67,63 @@ class ReadStep:
     """Keep one part that a read holds whole: the late entries of one write, or one complete commit."""
 
     late: bool
-    # The last row of the late entries, or the canonical cursor of the commit.
-    position: int
-    content_bytes: int
+    # The canonical cursor of the write or of the commit.
+    commit_cursor: int
+    # The rows come from the database only as the read asks for them.
+    rows: Iterator[sqlite3.Row]
 
-    @classmethod
-    def late_write(cls, sizes: Iterable[sqlite3.Row]) -> ReadStep:
-        """Make the step of the late entries of one write.
 
-        Returns:
-            The step.
+@dataclass
+class _Page:
+    """Collect the rows of the complete steps that the content budget holds."""
 
-        """
-        written = list(sizes)
-        last_row = int(written[-1][ROW])
-        return cls(late=True, position=last_row, content_bytes=cls.content_of(written))
+    late: list[sqlite3.Row] = field(default_factory=list)
+    commits: list[sqlite3.Row] = field(default_factory=list)
+    content_bytes: int = 0
+    last: ReadStep | None = None
 
-    @classmethod
-    def commit(cls, commit_cursor: int, sizes: Iterable[sqlite3.Row]) -> ReadStep:
-        """Make the step of one complete commit.
+    def hold(self, read_step: ReadStep) -> bool:
+        """Add all the rows of one step, or none of them.
 
-        Returns:
-            The step.
-
-        """
-        return cls(late=False, position=int(commit_cursor), content_bytes=cls.content_of(sizes))
-
-    @classmethod
-    def content_of(cls, sizes: Iterable[sqlite3.Row]) -> int:
-        """Add the content sizes of entries.
+        The first step goes in the read, also when it is larger than the budget.
+        A later step that goes past the budget stops the read at its first row
+        past the budget, so the read does not get the rest of that step.
 
         Returns:
-            The bytes.
+            False when the step goes past the budget and the read stops before it.
 
         """
-        return sum(int(size[CONTENT_BYTES]) for size in sizes)
+        step_rows: list[sqlite3.Row] = []
+        for found in read_step.rows:
+            self.content_bytes += int(found[CONTENT_BYTES])
+            if self.last is not None and self.content_bytes > PAGE_CONTENT_BYTES:
+                return False
+            step_rows.append(found)
+        (self.late if read_step.late else self.commits).extend(step_rows)
+        self.last = read_step
+        return True
 
-
-@dataclass(frozen=True)
-class ReadBounds:
-    """Keep where a read ends: its last late row, its last commit, and its canonical cursor when it stopped."""
-
-    last_row: int = _NO_END
-    last_commit: int = _NO_END
-    page_end: int | None = None
-
-    @classmethod
-    def at(cls, read_step: ReadStep | None, cursor: int) -> ReadBounds:
-        """Find the bounds of a read that ends after this step.
-
-        A read that stops in the late entries holds no commit, and its canonical cursor stays.
-
-        Returns:
-            The bounds; no bounds when the read did not stop.
-
-        """
-        if read_step is None:
-            return cls()
-        if read_step.late:
-            return cls(last_row=read_step.position, last_commit=cursor, page_end=cursor)
-        return cls(last_commit=read_step.position, page_end=read_step.position)
-
-    def rows(self, connection: sqlite3.Connection, session: str, cursor: int, known: int) -> list[sqlite3.Row]:
-        """Read the late entries, then the commits, inside these bounds.
+    def rows(self) -> list[sqlite3.Row]:
+        """Put the late entries in feed order before the commits.
 
         Returns:
             The rows in feed order.
 
         """
-        late = connection.execute(_LATE_ROWS_SQL, (session, cursor, known, self.last_row))
-        commits = connection.execute(_COMMIT_ROWS_SQL, (session, cursor, self.last_commit))
-        return sorted(late, key=itemgetter(COMMIT, ROW)) + commits.fetchall()
+        return sorted(self.late, key=itemgetter(COMMIT, ROW)) + self.commits
+
+    def end(self, cursor: int) -> int:
+        """Find the canonical cursor of a read that stopped.
+
+        A read that stops in the late entries holds no commit, and its canonical cursor stays.
+
+        Returns:
+            The canonical cursor of the last complete commit, or the reader's cursor.
+
+        """
+        if self.last is None or self.last.late:
+            return cursor
+        return self.last.commit_cursor
 
 
 def read_after(
@@ -163,48 +141,31 @@ def read_after(
 
     """
     known = known_row(connection, session_id, cursor) if entry_cursor is None else entry_cursor
-    session = str(session_id)
-    end = read_end(read_steps(connection, session, cursor, known))
-    bounds = ReadBounds.at(end, cursor)
-    return EntryRowRead.of(bounds.rows(connection, session, cursor, known), known, bounds.page_end)
+    page = _Page()
+    for read_step in read_steps(connection, str(session_id), cursor, known):
+        if not page.hold(read_step):
+            return EntryRowRead.of(page.rows(), known, page.end(cursor))
+    return EntryRowRead.of(page.rows(), known, None)
 
 
 def read_steps(connection: sqlite3.Connection, session: str, cursor: int, known: int) -> Iterator[ReadStep]:
     """Give the late entries in row order, then the commits after the cursor in commit order.
 
     The steps come from the database only as the caller asks for them, so a read
-    that stops early does not read the size of each later entry.
+    that stops early does not read the later entries.
 
     Yields:
         The steps of the read.
 
     """
-    late_sizes = connection.execute(_LATE_SIZES_SQL, (session, cursor, known))
     # The late entries of one write have rows that follow one another.
-    for _, write in itertools.groupby(late_sizes, key=itemgetter(COMMIT)):
-        yield ReadStep.late_write(write)
-    commit_sizes = connection.execute(_COMMIT_SIZES_SQL, (session, cursor))
-    for commit_cursor, sizes in itertools.groupby(commit_sizes, key=itemgetter(COMMIT)):
-        yield ReadStep.commit(commit_cursor, sizes)
+    yield from _steps(connection.execute(_LATE_ROWS_SQL, (session, cursor, known)), late=True)
+    yield from _steps(connection.execute(_COMMIT_ROWS_SQL, (session, cursor)), late=False)
 
 
-def read_end(steps: Iterable[ReadStep]) -> ReadStep | None:
-    """Find the last step that the content budget holds.
-
-    The first step goes in the read, also when it is larger than the budget.
-
-    Returns:
-        The last step of a stopped read, or None when every step is in the read.
-
-    """
-    content_bytes = 0
-    end = None
-    for step in steps:
-        content_bytes += step.content_bytes
-        if end is not None and content_bytes > PAGE_CONTENT_BYTES:
-            return end
-        end = step
-    return None
+def _steps(found: Iterator[sqlite3.Row], *, late: bool) -> Iterator[ReadStep]:
+    for commit_cursor, step_rows in itertools.groupby(found, key=itemgetter(COMMIT)):
+        yield ReadStep(late=late, commit_cursor=int(commit_cursor), rows=step_rows)
 
 
 def known_row(connection: sqlite3.Connection, session_id: SessionId, cursor: int) -> int:

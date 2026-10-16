@@ -39,6 +39,23 @@ class SqliteInterpretationRepository(InterpretationRepository):
         with self.database.write(*_work_notices(checked), notify_readers=False) as connection:
             return interpretation_writes.commit_interpretation(connection, checked)
 
+    def record_interpretations(
+        self, requests: tuple[InterpretationCommit, ...],
+    ) -> tuple[InterpretationOutcome, ...]:
+        """Accept several proposals in order, in one transaction, or preserve the original database.
+
+        Each commit writes each B-tree page that it changes. One transaction
+        writes the pages that the proposals share only once.
+
+        Returns:
+            The outcome of each proposal, in the order of the proposals.
+
+        """
+        checked = tuple(InterpretationCommit.model_validate(request) for request in requests)
+        notices = frozenset(notice for request in checked for notice in _work_notices(request))
+        with self.database.write(*notices, notify_readers=False) as connection:
+            return tuple(interpretation_writes.commit_interpretation(connection, request) for request in checked)
+
     def find_fact(self, history_revision: str, event_id: CanonicalEventId) -> StoredCanonicalFact | None:
         """Read one accepted core or extension fact from an exact history.
 

@@ -8,8 +8,8 @@ from baqylau_extension_api.models.canonical import CoreStateSnapshot
 
 from extensions import (
     interpretation_checks,
+    interpretation_commits,
     interpretation_contract,
-    interpretation_health,
     interpretation_pipeline,
     interpretation_resources,
     interpretation_selection,
@@ -54,23 +54,22 @@ class SelectedProcessingBatch(ExtensionProcessingBatch):
         self, core: interpretation_contract.CoreInterpretation, stopped: Callable[[], bool], *,
         yield_requested: Callable[[], bool] = bool,
     ) -> int:
-        """Keep actual mixed arrival order and commit each original before the next.
+        """Keep actual mixed arrival order, and commit each result before a proposal can read it.
+
+        A verdict with no facts waits, and the next commit writes it in the
+        same transaction (see `interpretation_commits`).
 
         Returns:
             The number of complete interpretations, including suppressed or failed input.
 
         """
         completed = 0
-        for original in self.stores.observations.pending_observations(INTERPRETATION_BATCH_SIZE):
-            if stopped() or (completed > 0 and yield_requested()):
-                break
-            proposal = self._proposal(original, core)
-            outcome = self.stores.facts.record_interpretation(InterpretationCommit(
-                proposal=proposal, completed_at=self.sources.callbacks.clock(),
-            ))
-            core.accept_interpretation(original, outcome)
-            interpretation_health.report_steps(proposal, self.sources.callbacks.health)
-            completed += 1
+        with interpretation_commits.ordered_commits(self.stores.facts, core, self.sources.callbacks) as commits:
+            for original in self.stores.observations.pending_observations(INTERPRETATION_BATCH_SIZE):
+                if stopped() or (completed > 0 and yield_requested()):
+                    break
+                commits.add(original, self._proposal(original, core))
+                completed += 1
         return completed
 
     def interpret_history(

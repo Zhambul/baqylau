@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from pydantic import ValidationError
 
 from domain import ids as domain_ids
+from harness import file_lines
 from harness.impl.claude_code import ids as claude_ids
 from harness.impl.claude_code.canonical import records, transcript
 
@@ -27,19 +28,6 @@ class ActorContext:
 
     actor_id: domain_ids.ActorId
     parent_actor_id: domain_ids.ActorId | None
-
-
-def transcript_record(line: bytes) -> transcript.TranscriptRecord | None:
-    """Parse one transcript line.
-
-    Returns:
-        The parsed record, if valid.
-
-    """
-    try:
-        return transcript.parse_line(line.decode(TEXT_ENCODING))
-    except (UnicodeDecodeError, ValidationError):
-        return None
 
 
 def team_message_context(
@@ -91,17 +79,26 @@ def tool_call_position(path: Path, call_id: claude_ids.ClaudeCodeCallId) -> int 
         The position where the line starts, or None if the transcript has no such call.
 
     """
-    try:
-        source = path.open("rb")
-    except OSError:
-        return None
-    position = 0
-    with source:
-        for line in source:
-            if line_has_tool_call(line, call_id):
-                return position
-            position += len(line)
+    call_bytes = str(call_id).encode(TEXT_ENCODING)
+    for line in file_lines.lines_with(str(path), (call_bytes,)):
+        if line_has_tool_call(line.content, call_id):
+            return line.position
     return None
+
+
+def tool_call_before(path: str, call_id: claude_ids.ClaudeCodeCallId, end_position: int) -> bool:
+    """Return whether a transcript makes one native tool call before a position.
+
+    The search goes from the position backwards, because the call is usually
+    a short time before the line that names it.
+
+    Returns:
+        True if a line before the position makes the call.
+
+    """
+    call_bytes = str(call_id).encode(TEXT_ENCODING)
+    call_lines = file_lines.last_lines_with(path, call_bytes, end_position)
+    return any(line_has_tool_call(line.content, call_id) for line in call_lines)
 
 
 def line_has_tool_call(line: bytes, call_id: claude_ids.ClaudeCodeCallId) -> bool:

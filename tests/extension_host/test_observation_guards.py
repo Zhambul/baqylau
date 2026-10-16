@@ -8,8 +8,11 @@ import pytest
 
 from repository.impl.sqlite.connection import SqliteDatabase
 from repository.impl.sqlite.raw_events import SqliteRawEventRepository
+from repository.impl.sqlite.session_history import session_rows_sql
 from tests import sqlite_migration_fixture as snapshots, sqlite_test_fixtures as core, storage_reads
 from tests.extension_host import observation_fixture as fixtures, observation_requests as requests
+
+SESSION_ROWS = session_rows_sql("raw_events", "id")
 
 
 @pytest.mark.parametrize("column", ["session_id", "actor_id", "harness"])
@@ -44,13 +47,19 @@ def test_runtime_change_retains_first_capture(tmp_path: Path) -> None:
         storage_reads.append_observations(case.store, case.request)
 
 
-def test_scope_page_uses_indexed_scope(tmp_path: Path) -> None:
-    """Scope paging seeks by exact scope and arrival ID rather than scanning history."""
+def test_session_read_needs_no_scope_index(tmp_path: Path) -> None:
+    """The session read of mixed input seeks by session; no write pays for a scope index.
+
+    No query seeks raw input by scope or owner, so version 47 removed both
+    indexes. The read of one session's input still seeks the session index.
+    """
     case = fixtures.installed(tmp_path)
     storage_reads.append_observations(case.store, case.request)
     with case.store.database.read() as connection:
+        names = {row["name"] for row in connection.execute("PRAGMA index_list(raw_events)")}
         plan = connection.execute(
-            "EXPLAIN QUERY PLAN SELECT * FROM raw_events WHERE scope=? AND id>? ORDER BY id LIMIT ?",
-            (case.request.scope.model_dump_json(), 0, 10),
+            f"EXPLAIN QUERY PLAN SELECT * FROM raw_events WHERE id IN ({SESSION_ROWS})",  # noqa: S608 -- Fixed SQL.
+            ("session-one", "session-one"),
         ).fetchall()
-    assert any("index_raw_by_scope" in row["detail"] for row in plan)
+    assert names == {"sqlite_autoindex_raw_events_1", "index_raw_by_source", "index_raw_by_session"}
+    assert not any(row["detail"].startswith("SCAN raw_events") for row in plan)

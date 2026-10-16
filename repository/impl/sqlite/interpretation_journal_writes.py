@@ -1,5 +1,11 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Write one normalized journal header, its bodies, and its ordered steps."""
+"""Write one normalized journal header, its bodies, and its ordered steps.
+
+A body that other tables keep is not written: the raw input and the content
+of the journal's own original, and each fact that it links. The expansion
+makes them again (`journal_derived_bodies`). So the facts
+and their links must be written before the journal.
+"""
 
 import sqlite3
 
@@ -7,6 +13,7 @@ from extensions.models import interpretation_normalization as normalization
 from extensions.models.interpretation_bodies import BodyStore, StoredBody
 from extensions.models.interpretation_normalization import NormalizedJournal
 from extensions.models.interpretations import MAX_INTERPRETATION_BYTES, InterpretationCommit
+from repository.impl.sqlite.journal_derived_bodies import derived_bodies
 
 CODEC_VERSION = 2
 _VERDICT_SQL = (
@@ -73,7 +80,11 @@ def _write_header(
 
 def _write_bodies(connection: sqlite3.Connection, request: InterpretationCommit, store: BodyStore) -> None:
     binding = request.proposal.binding
+    kept = derived_bodies(connection, binding.history_revision, binding.raw_event_id)
+    derived = {body.ref.digest for body in kept.bodies()}
     for body in store.bodies():
+        if body.ref.digest in derived:
+            continue
         _write_body(connection, request, body)
         connection.execute(
             _BODY_LINK_SQL, (binding.history_revision, binding.raw_event_id, body.ref.digest),

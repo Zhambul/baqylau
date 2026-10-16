@@ -131,7 +131,6 @@ def test_owned_packages_never_use_raw() -> None:
         "client/_model_session.py": {"_entries", "_shells", "_places", ACTORS_REGISTRY},
         "client/_model_session_feed.py": {"ATTENTION_TWINS", "entries"},
         "client/_model_session_state.py": {"_entries", "_shells", "_places", "Places", ACTORS_REGISTRY},
-        "client/_pane_rendering.py": {"_published"},
         "client/_render_compose.py": {"copy_targets", "targets"},
         "client/_render_statistics.py": {"_statistic_totals", "tools", "totals"},
         "client/_render_extension_blocks.py": {"PAINTERS"},

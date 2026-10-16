@@ -8,10 +8,11 @@ The terminal's open-actions configuration names this file for the
 `baqylau-content` protocol, so a click on a ⧉ link in the pane lands here.
 
 Nothing is fetched. The pane holds every byte it draws — content is embedded in
-the entries it was served — so it publishes the text behind its own links to a
-local file and this program reads it (`client/_handoff.py`). A daemon that is
-down changes nothing about a copy, which is the point: this is a frontend
-gesture over data the frontend already has.
+the entries it was served — so this program wakes the pane, the pane writes the
+text behind its own links to a local file, and this program reads it
+(`client/_handoff.py`). A daemon that is down changes nothing about a copy,
+which is the point: this is a frontend gesture over data the frontend already
+has.
 """
 
 from __future__ import annotations

@@ -6,7 +6,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain.entries import ENTRY_TYPES
-from repository.impl.sqlite import extension_records, goal_dismissals, read_model_views, session_data_progress
+from repository.impl.sqlite import (
+    extension_records,
+    goal_dismissals,
+    read_model_views,
+    reader_notices,
+    session_data_progress,
+)
 from repository.mapper.documents import encode_document
 
 if TYPE_CHECKING:
@@ -44,6 +50,9 @@ def write_changes(
 
     Record changes keep the projection generation that produced them.
     """
+    if session_data_changes.session is not None or session_data_changes.actors:
+        reader_notices.note_sessions(connection, session_id)
+    reader_notices.note_sessions(connection, *(entry.session_id for entry in session_data_changes.entries))
     for position, entry in enumerate(session_data_changes.entries):
         insert_entry(connection, _ENTRY_SQL, (entry.commit_cursor or canonical_cursor, position), entry)
     if session_data_changes.session is not None:

@@ -69,7 +69,8 @@ async def global_frame_loop(
         Encoded application, session-data, or heartbeat frames.
 
     """
-    with application_updates.changes.subscribe() as changed, application_preferences.watching():
+    follows = global_models.global_changes
+    with application_updates.changes.subscribe(follows) as changed, application_preferences.watching():
         state = await initial_global_state(cursor, application_preferences, application_updates)
         state.view_revision = view_revision
         yield sse.sse_frame(APPLICATION_EVENT, application_mapper.global_application(state.application))  # noqa: ASYNC119 -- The caller closes this stream generator.

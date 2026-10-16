@@ -21,6 +21,19 @@ def duration(seconds: float) -> str:
     return f"{int(rest)}s"
 
 
+def duration_change_in(seconds: float) -> float:
+    """Return the seconds until `duration` shows another text.
+
+    It shows seconds for less than one hour, and minutes from one hour.
+
+    Returns:
+        The seconds until the next whole second or minute that it shows.
+
+    """
+    step = 60 if seconds >= SECONDS_PER_HOUR else 1
+    return step - seconds % step
+
+
 def _hour_duration(hours: int, minutes: int) -> str:
     hour_text = str(int(hours))
     minute_text = str(int(minutes)).zfill(2)

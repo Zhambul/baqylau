@@ -21,7 +21,7 @@ def test_timeout_emits_application_or_heartbeat(*, changed: bool) -> None:
     service.snapshot.return_value = application
     state = stream_session_models.SessionFrameState(0, None if changed else application, 0, 0)
     frame = asyncio.run(stream_session_updates.timeout_frame(service, SESSION, state))
-    service.snapshot.assert_called_once_with(SESSION)
+    service.snapshot.assert_called_once_with(SESSION, None)
     assert frame is not None
     assert ("event: application" in frame, frame == sse.BEAT) == (changed, not changed)
     assert state.application == application and state.heartbeat_at > 0

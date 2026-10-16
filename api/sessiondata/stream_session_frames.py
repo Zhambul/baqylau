@@ -16,7 +16,7 @@ from api.sessiondata import (
     stream_session_updates as application_updates,
 )
 from api.sessiondata.stream_frames import present_frames
-from core.change_signal import ChangeSignal
+from core.change_signal import ChangeSignal, session_changes
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -70,16 +70,17 @@ async def session_frame_loop(
     *,
     change_signal: ChangeSignal | None = None,
 ) -> AsyncGenerator[str]:
-    """Read session data only after a change notice; end with a reset after a view switch.
+    """Read session data only after a change notice of this session; end with a reset after a view switch.
 
     Yields:
         Encoded application, session-data, heartbeat, or reset frames.
 
     """
     signal = ChangeSignal() if change_signal is None else change_signal
-    with signal.subscribe() as changed:
+    # A commit of another session does not wake this stream.
+    with signal.subscribe(session_changes(session_id)) as changed:
         state = await application_updates.initial_session_state(
-            session_application_service, session_id, position.cursor,
+            session_application_service, session_id, position.cursor, signal,
         )
         state.view_revision = position.view_revision
         state.entry_cursor = position.entry_cursor

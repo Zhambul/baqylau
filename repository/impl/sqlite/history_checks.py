@@ -19,9 +19,12 @@ _SESSION_HEAD_SQL = (
     "SELECT COALESCE(MAX(cursor), 0) FROM canonical_events WHERE history_revision=? "  # noqa: S608 -- Fixed SQL.
     f"AND cursor IN ({session_history.session_rows_sql('canonical_events', 'cursor')})"
 )
+# One OR of the two session conditions made SQLite read the full raw table.
+# The session rows come from the session index, and each one is a key seek
+# in the small pending table.
 _PENDING_SQL = (
-    "SELECT 1 FROM pending_raw_events AS pending JOIN raw_events AS raw ON raw.id=pending.raw_event_row_id "
-    "WHERE raw.session_id=? OR json_extract(raw.scope, '$.session_id')=? LIMIT 1"
+    "SELECT 1 FROM pending_raw_events WHERE raw_event_row_id IN "  # noqa: S608 -- Fixed SQL.
+    f"({session_history.session_rows_sql('raw_events', 'id')}) LIMIT 1"
 )
 _JOBS_SQL = "SELECT 1 FROM extension_jobs WHERE session_id=? AND state IN ('accepted', 'running') LIMIT 1"
 _UNREAD_SQL = "SELECT 1 FROM canonical_events WHERE history_revision='default' AND cursor>? LIMIT 1"

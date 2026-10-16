@@ -10,6 +10,8 @@ from harness.impl.opencode2.tool_records import SHELL_TOOL
 from harness.models import controls
 
 CONFIRM_SECONDS = 5
+# The native records that change which shells run: a call and each end of a tool.
+TRACKED_EVENTS = ("session.tool.called", "session.tool.success", "session.tool.failed")
 
 
 class BackgroundHandler(ControlHandler):
@@ -56,14 +58,21 @@ class BackgroundHandler(ControlHandler):
 
 
 def _pending(context: controls.ControlContext) -> tuple[NativeRecord | None, frozenset[str]]:
-    latest = None
+    """Find the newest root record and the foreground shells that run.
+
+    Only a shell call and the end of a tool change which shells run, so only
+    the lines of these records are read.
+
+    Returns:
+        The newest root record, and the identifiers of the running foreground shells.
+
+    """
+    source_reference = context.session.source_context.source_reference
     active: set[str] = set()
-    for native_record in native_records.read(context.session.source_context):
-        if native_record.session.parent_id is not None:
-            continue
-        latest = native_record
-        _track(native_record, active)
-    return latest, frozenset(active)
+    for native_record in native_records.records_with(source_reference, TRACKED_EVENTS):
+        if native_record.session.parent_id is None:
+            _track(native_record, active)
+    return native_records.last_root_record(source_reference), frozenset(active)
 
 
 def _track(native_record: NativeRecord, active: set[str]) -> None:

@@ -36,12 +36,24 @@ class TerminalDraftSync:
     def state(self, session_id: SessionId, *, attention_pending: bool) -> TerminalSessionState:
         """Read native input state and synchronize a visible composer.
 
+        Returns:
+            The terminal state, with input state omitted while attention is pending.
+
+        """
+        terminal_state, _synchronized = self.read(session_id, attention_pending=attention_pending)
+        return terminal_state
+
+    def read(self, session_id: SessionId, *, attention_pending: bool) -> tuple[TerminalSessionState, bool]:
+        """Read native input state, synchronize a visible composer, and say whether the draft changed.
+
         A running control holds the terminal and changes its input, so the
         read does not wait for it: it gives the last state that it read. The
         session stream reads this state before each feed frame.
 
         Returns:
-            The terminal state, with input state omitted while attention is pending.
+            The terminal state, with input state omitted while attention is
+            pending, and whether the typed text changed. A change of the typed
+            text can change the workspace draft.
 
         """
         with self.terminal_gate.enter_if_free(session_id) as entered:
@@ -53,18 +65,17 @@ class TerminalDraftSync:
                 with self._terminal_text_lock:
                     terminal_state = self._last_states.get(session_id, TerminalSessionState(None, None))
             if attention_pending:
-                return TerminalSessionState(terminal_state.window_id, None)
-            if entered:
-                self._synchronize(session_id, terminal_state)
-            return terminal_state
+                return TerminalSessionState(terminal_state.window_id, None), False
+            synchronized = entered and self._synchronize(session_id, terminal_state)
+            return terminal_state, synchronized
 
-    def _synchronize(self, session_id: SessionId, terminal_session_state: TerminalSessionState) -> None:
+    def _synchronize(self, session_id: SessionId, terminal_session_state: TerminalSessionState) -> bool:
         input_state = terminal_session_state.input_state
         if input_state is None or input_state.typed_text is None:
-            return
+            return False
         text = input_state.typed_text
         if not self._changed(session_id, text):
-            return
+            return False
         workspace = self.workspaces.find(session_id)
         draft = None if workspace is None else workspace.draft
         if text:
@@ -77,6 +88,7 @@ class TerminalDraftSync:
                 session_id,
                 ComposerDraft("", "terminal", self.clock() * 1000),
             )
+        return True
 
     def _changed(self, session_id: SessionId, text: str) -> bool:
         with self._terminal_text_lock:

@@ -142,29 +142,32 @@ class CodexRawEventSources(harness_contract.HarnessRawEventSources):
         cached: source_cache.CodexSessionSources,
         child_path: str,
     ) -> source_readers.CodexRolloutRawEventSource | None:
-        child_body_position = rollout.subagent_body_offset(child_path)
-        if child_body_position == 0:
-            return None
         actor_role = messaging.ActorRole.CHILD if cached.owns_lead_session else messaging.ActorRole.SIDECAR
         key = session.session_id, child_path, actor_role
         child_source = self._child_sources.get(key)
-        if child_source is None:
-            child_source = source_readers.CodexRolloutRawEventSource(
-                raw_events.RawEventSourceContext(
-                    session_id=session.session_id,
-                    lead_actor_id=session.lead_actor_id,
-                    actor_id=ids_session.actor_id_from_codex(
-                        ids_session_types.CodexActorId(
-                            source_catalog.codex_session_id(child_path),
-                        ),
+        if child_source is not None:
+            # A rollout only gets new lines at its end, so the start of the
+            # child body does not change after the source exists.
+            return child_source
+        child_body_position = rollout.subagent_body_offset(child_path)
+        if child_body_position == 0:
+            return None
+        child_source = source_readers.CodexRolloutRawEventSource(
+            raw_events.RawEventSourceContext(
+                session_id=session.session_id,
+                lead_actor_id=session.lead_actor_id,
+                actor_id=ids_session.actor_id_from_codex(
+                    ids_session_types.CodexActorId(
+                        source_catalog.codex_session_id(child_path),
                     ),
-                    parent_actor_id=_parent_actor(session, self._child_parent_by_path.get(child_path)),
-                    source_reference=child_path,
                 ),
-                child_body_position,
-                actor_role,
-            )
-            self._child_sources[key] = child_source
+                parent_actor_id=_parent_actor(session, self._child_parent_by_path.get(child_path)),
+                source_reference=child_path,
+            ),
+            child_body_position,
+            actor_role,
+        )
+        self._child_sources[key] = child_source
         return child_source
 
 

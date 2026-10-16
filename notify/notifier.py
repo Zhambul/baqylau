@@ -7,6 +7,7 @@ import time
 from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
+from core.change_signal import Change
 from notify.notifier_dependencies import NotifierDependencies as NotifierDependencies
 from notify.notifier_models import PendingNotification as PendingNotification
 from notify.notifier_processing import NOTIFICATION_RETRY_SECONDS, _NotifierRetraction
@@ -14,8 +15,9 @@ from notify.notifier_processing import NOTIFICATION_RETRY_SECONDS, _NotifierRetr
 if TYPE_CHECKING:
     import threading
 
-# Each store commit wakes the notifier. One scan reads all the commits of a
-# short burst, so that a busy daemon does not scan after each commit.
+# Each commit that changes a session wakes the notifier. A commit of other data
+# does not wake it. One scan reads all the commits of a short burst, so that a
+# busy daemon does not scan after each commit.
 SCAN_INTERVAL_SECONDS = 0.5
 
 
@@ -23,12 +25,12 @@ class Notifier(_NotifierRetraction):
     """Publish and deliver transitions into canonical attention states."""
 
     def run(self, stop: threading.Event) -> None:
-        """Wait for changed state, a delivery deadline, or a failed-delivery retry.
+        """Wait for a changed session, a delivery deadline, or a failed-delivery retry.
 
         A change waits until one scan interval after the start of the last scan.
         A delivery deadline does not wait.
         """
-        with ExitStack() as cleanup, self._changes.subscribe_thread() as changed:
+        with ExitStack() as cleanup, self._changes.subscribe_thread(Change.names_a_session) as changed:
             self._wake = changed
             cleanup.callback(setattr, self, "_wake", None)
             while not stop.is_set():

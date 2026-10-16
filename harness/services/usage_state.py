@@ -161,14 +161,20 @@ class ApplicationUsageState:
         if self.initial_delay_seconds and stop_event.wait(self.initial_delay_seconds):
             return
         while not stop_event.is_set():
-            self.demand.wake.clear()
+            timeout = None
             if self.demand.wanted():
                 # Usage is auxiliary state and native probes are external
                 # processes. A failure must not stop the only refresh thread.
                 # The source makes the next read of a failed harness wait.
                 with contextlib.suppress(Exception):
                     self.refresh()
-            self.demand.wake.wait(self.refresh_seconds)
+                timeout = self.refresh_seconds
+            # With no consumer, only a new consumer or the stop makes a read
+            # due, and each of them sets the wake event, so no timer is
+            # necessary. The event is cleared after the wait: a consumer or a
+            # stop that comes during a refresh then ends the next wait.
+            self.demand.wake.wait(timeout)
+            self.demand.wake.clear()
 
     def stop(self) -> None:
         """Release the worker wait after its stop event is set."""

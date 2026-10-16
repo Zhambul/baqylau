@@ -60,6 +60,7 @@ FILE_ACCESS_ALLOWLIST = project_dependencies.MappingProxyType({
     "harness/impl/claude_code/settings_models.py": "the Claude Code settings that the hook installer writes",
     "harness/impl/claude_code/shell.py": "the tee file's directory",
     "harness/file_tail.py": "the common append-only harness source reader",
+    "harness/file_lines.py": "the common byte search in append-only harness source files",
     "harness/impl/codex/canonical/rollout.py": "a subagent rollout's replayed-parent prefix, measured on the file",
     "harness/impl/codex/canonical/sources.py": "rollouts, read as evidence",
     "harness/impl/codex/canonical/translator.py": "backscans a rollout for the collaboration call an activity resolves",

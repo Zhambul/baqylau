@@ -7,15 +7,19 @@ import json
 from typing import TYPE_CHECKING
 
 from domain import ids as domain_ids
+from harness.impl.claude_code.canonical import transcript_sources
 from harness.impl.claude_code.canonical.transcript_event_source import ClaudeTranscriptRawEventSource
 from harness.models import raw_events
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 ENCODING = "utf-8"
 SESSION_ID = "11111111-2222-3333-4444-555555555555"
 LEAD_ACTOR_ID = domain_ids.ActorId(f"{SESSION_ID}:lead")
+BUILDER = "abuilder"
 BACKGROUND_CALL = (
     '{"type":"assistant","uuid":"background-call","isSidechain":true,"agentId":"%s","message":'
     '{"id":"response-one","role":"assistant","content":[{"type":"tool_use","id":"call-background",'
@@ -30,6 +34,9 @@ COMPLETION = (
     "<status>completed</status>\n<summary>Background command completed (exit code 0)</summary>\n"
     "</task-notification>"
 )
+COMPLETION_LINE = json.dumps({
+    "type": "queue-operation", "operation": "enqueue", "sessionId": SESSION_ID, "content": COMPLETION,
+}) + "\n"
 
 
 def test_fork_copy_keeps_the_child_owner(tmp_path: Path) -> None:
@@ -43,12 +50,45 @@ def test_fork_copy_keeps_the_child_owner(tmp_path: Path) -> None:
     lead = tmp_path / f"{SESSION_ID}.jsonl"
     subagents = tmp_path / SESSION_ID / "subagents"
     subagents.mkdir(parents=True)
-    _write(subagents / "agent-abuilder.jsonl", BACKGROUND_CALL % "abuilder")
-    _write(subagents / "agent-abuilder.meta.json", '{"agentType":"general-purpose"}')
+    _write(subagents / f"agent-{BUILDER}.jsonl", BACKGROUND_CALL % BUILDER)
+    _write(subagents / f"agent-{BUILDER}.meta.json", '{"agentType":"general-purpose"}')
     _write(subagents / "agent-afork.jsonl", BACKGROUND_CALL % "afork", SPAWN_RESULT)
     _write(subagents / "agent-afork.meta.json", '{"agentType":"fork","isFork":true,"toolUseId":"call-fork"}')
-    completion = {"type": "queue-operation", "operation": "enqueue", "sessionId": SESSION_ID, "content": COMPLETION}
-    _write(lead, json.dumps(completion), "\n")
+    _write(lead, COMPLETION_LINE)
+
+    assert _completion_actors(lead) == [domain_ids.ActorId(BUILDER)]
+
+
+def test_lead_call_reads_no_child(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the completion of a call that the lead made with the lead, and read no child transcript.
+
+    A call id is unique, so no child made the call of the lead. A fork has a
+    copy of it, but the copy is not work of the fork.
+    """
+    lead = tmp_path / f"{SESSION_ID}.jsonl"
+    subagents = tmp_path / SESSION_ID / "subagents"
+    subagents.mkdir(parents=True)
+    _write(subagents / "agent-afork.jsonl", BACKGROUND_CALL % "afork", SPAWN_RESULT)
+    _write(subagents / "agent-afork.meta.json", '{"agentType":"fork","isFork":true,"toolUseId":"call-fork"}')
+    _write(lead, BACKGROUND_CALL.replace('"isSidechain":true,', "") % "", COMPLETION_LINE)
+    monkeypatch.setattr(transcript_sources, "tool_call_position", _no_child_read)
+
+    assert _completion_actors(lead) == [LEAD_ACTOR_ID, LEAD_ACTOR_ID]
+
+
+def test_child_without_sidecar_waits_not(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give the completion to the child that made the call at once, also when its sidecar is not there."""
+    lead = tmp_path / f"{SESSION_ID}.jsonl"
+    subagents = tmp_path / SESSION_ID / "subagents"
+    subagents.mkdir(parents=True)
+    _write(subagents / f"agent-{BUILDER}.jsonl", BACKGROUND_CALL % BUILDER)
+    _write(lead, COMPLETION_LINE)
+    monkeypatch.setattr("harness.impl.claude_code.agent_sidecar.time.sleep", _no_wait)
+
+    assert _completion_actors(lead) == [domain_ids.ActorId(BUILDER)]
+
+
+def _completion_actors(lead: Path) -> list[domain_ids.ActorId]:
     context = raw_events.RawEventSourceContext(
         session_id=domain_ids.SessionId(SESSION_ID),
         lead_actor_id=LEAD_ACTOR_ID,
@@ -56,10 +96,17 @@ def test_fork_copy_keeps_the_child_owner(tmp_path: Path) -> None:
         parent_actor_id=None,
         source_reference=str(lead),
     )
+    return [raw_event.actor_id for raw_event in ClaudeTranscriptRawEventSource(context).read(None)]
 
-    read = ClaudeTranscriptRawEventSource(context).read(None)
 
-    assert [raw_event.actor_id for raw_event in read] == [domain_ids.ActorId("abuilder")]
+def _no_child_read(*_arguments: object) -> None:
+    message = "the source read a child transcript"
+    raise AssertionError(message)
+
+
+def _no_wait(_seconds: float) -> None:
+    message = "the source waited for a sidecar"
+    raise AssertionError(message)
 
 
 def _write(path: Path, *lines: str) -> None:

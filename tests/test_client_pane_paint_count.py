@@ -36,22 +36,32 @@ class _NoSections:
         """
         return test_client_loading.load_shared("_model_terminal").PaneSectionsReply()
 
+    def refresh_in(self) -> float:
+        """Return the wait of a pane with no section.
 
-class _Timer:
-    """Record each start of the interval timer, in place of the real timer."""
+        Returns:
+            The seconds until the sections are old.
+
+        """
+        return test_client_loading.load_shared("_extension_sections").EMPTY_REFRESH_SECONDS
+
+
+class _Alarm:
+    """Record each alarm of the pane, in place of SIGALRM."""
 
     def __init__(self) -> None:
-        self.starts: list[tuple[float, float]] = []
+        self.alarms: list[float] = []
 
-    def __call__(self, _which: int, delay: float, interval: float = 0) -> None:
-        """Record one start."""
-        self.starts.append((delay, interval))
+    def __call__(self, seconds: float) -> None:
+        """Record one alarm."""
+        self.alarms.append(seconds)
 
 
-def _pane(monkeypatch: pytest.MonkeyPatch, kind: str) -> object:
+def _pane(monkeypatch: pytest.MonkeyPatch, kind: str, alarm: _Alarm | None = None) -> object:
     monkeypatch.setenv("COLUMNS", str(WIDTH))
     monkeypatch.setattr(test_client_loading.load_shared("_handoff"), "publish", lambda *_arguments: None)
-    return test_client_loading.load_shared("terminal_pane").Pane(kind, SESSION, _NoSections())
+    pane_type = test_client_loading.load_shared("terminal_pane").Pane
+    return pane_type(kind, SESSION, _NoSections(), alarm or _Alarm())
 
 
 def _frame(row: int) -> str:
@@ -62,10 +72,9 @@ def _frame(row: int) -> str:
 
 
 def test_burst_of_frames_paints_once(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """Fifty frames start one timer, and the timer paints all of them in one picture."""
-    timer = _Timer()
-    monkeypatch.setattr(test_client_loading.load_shared("_pane_signals").signal, "setitimer", timer)
-    pane = _pane(monkeypatch, "mirror")
+    """Fifty frames set one alarm, and the alarm paints all of them in one picture; the mirror sets no next alarm."""
+    alarm = _Alarm()
+    pane = _pane(monkeypatch, "mirror", alarm)
 
     for row in range(1, FRAME_COUNT + 1):
         pane.apply("sessionData", _frame(row))  # type: ignore[attr-defined]
@@ -74,7 +83,7 @@ def test_burst_of_frames_paints_once(monkeypatch: pytest.MonkeyPatch, capsys: py
     pictures = capsys.readouterr().out.split(CLEAR)[1:]
 
     assert not before_tick
-    assert len(timer.starts) == 1
+    assert alarm.alarms == [test_client_loading.load_shared("_pane_signals").PAINT_DELAY_SECONDS, 0]
     assert len(pictures) == 1
     assert f"message {FRAME_COUNT}" in pictures[0]
 

@@ -15,8 +15,11 @@ if TYPE_CHECKING:
     from contextlib import ExitStack
 
     import _model
+    import _pane_signals
 
 FALLBACK_WIDTH = 80
+# The shortest alarm of a scoreboard tick. A zero alarm is no alarm.
+MINIMUM_TICK_SECONDS = 0.1
 
 
 def terminal_width() -> int:
@@ -47,11 +50,13 @@ class _PaneRenderingContext(Protocol):
     sections: _extension_sections.SectionCache
     model: _model.SessionModel
     width: int
+    alarm: _pane_signals.Alarm
     _busy: bool
     _resized: bool
     _widest: int
     _opened: frozenset[str]
-    _published: dict[str, str]
+    _due: bool
+    _publish_due: bool
     _painted: str
 
     def paint(self) -> None:
@@ -72,6 +77,9 @@ class _PaneRenderingContext(Protocol):
     def _picture(self) -> str:
         """Build the current pane picture."""
 
+    def _next_tick(self) -> float:
+        """Return the seconds until the next scoreboard tick."""
+
 
 class PaneRendering:
     """Provide terminal pane rendering operations."""
@@ -82,7 +90,8 @@ class PaneRendering:
         A resize signal that comes during the paint paints the pane again at
         the new width. The pane writes a picture only when it is not the
         picture on the screen, so a clock tick or a frame that changes nothing
-        that the pane shows writes nothing.
+        that the pane shows writes nothing. The paint shows each frame until
+        now, so it sets the alarm to the next scoreboard tick, or to no alarm.
         """
         if self._busy:
             self._resized = True
@@ -95,6 +104,11 @@ class PaneRendering:
                 sys.stdout.write(picture)
                 sys.stdout.flush()
                 self._painted = picture
+            if self._publish_due:
+                self._publish_due = False
+                self._publish()
+            self._due = False
+            self.alarm(self._next_tick())
         if self._resized:
             self.paint()
 
@@ -133,9 +147,7 @@ class PaneRendering:
             kept = _kept_count(self.model, self.width, self._widest, self._opened, painted.shown)
             self.model.keep_newest(max(painted.shown, kept))
             sections = _extension_sections.mirror_rows(self.sections.current(self.width), self.width)
-            picture = _render.mirror_screen(painted.rows, self.width, sections)
-            self._publish()
-            return picture
+            return _render.mirror_screen(painted.rows, self.width, sections)
         # The scoreboard shows no feed item, so it keeps none.
         self.model.keep_newest(0)
         chips = _extension_sections.score_chips(self.sections.current(self.width))
@@ -147,14 +159,36 @@ class PaneRendering:
     def _view_link(self: _PaneRenderingContext, entry_id: str) -> str:
         return _render.VIEW_SCHEME % (self.session_id, self.kind, entry_id)
 
-    def _publish(self: _PaneRenderingContext) -> None:
-        """Publish current copy targets for click handlers.
+    def _next_tick(self: _PaneRenderingContext) -> float:
+        """Return the seconds until the scoreboard can show another picture without a frame.
 
-        Only the pane that holds the lock writes the pane document. A second
-        pane of the session must not put its pid there, because `wake` signals
-        that pid after it finds the lock held.
+        Then its clock shows another time, or its sections are old. When the
+        lead does not work, the clock does not run, and the scoreboard sleeps
+        until its sections are old. The mirror paints only for a frame, a
+        resize or a click, so it has no tick.
+
+        Returns:
+            The seconds, or zero for no tick.
+
         """
-        targets = _render.copy_targets(self.model)
-        if targets != self._published and _handoff.holds():
-            _handoff.publish(self.session_id, self.kind, targets)
-            self._published = dict(targets)
+        if self.kind != "scoreboard":
+            return 0
+        delay = self.sections.refresh_in()
+        clock = _render.clock_change_in(self.model)
+        if clock is not None:
+            delay = min(delay, clock)
+        return max(delay, MINIMUM_TICK_SECONDS)
+
+    def _publish(self: _PaneRenderingContext) -> None:
+        """Publish the copy targets of the model for a click handler that woke the pane.
+
+        The pane writes them only when a click asks. A busy mirror wrote the
+        pane document at each paint, about 1 MB each second. Only the pane that
+        holds the lock writes the pane document. A second pane of the session
+        must not put its pid there, because `wake` signals that pid after it
+        finds the lock held. The scoreboard has no copy link.
+        """
+        if not _handoff.holds():
+            return
+        targets = _render.copy_targets(self.model) if self.kind == "mirror" else _handoff.NO_TARGETS
+        _handoff.publish(self.session_id, self.kind, targets)

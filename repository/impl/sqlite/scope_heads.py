@@ -31,6 +31,12 @@ class ConsumerCursorTable(StrEnum):
 
 
 _SCOPE_ADAPTER: TypeAdapter[ExtensionScope] = TypeAdapter(ExtensionScope)
+# The mark moves only when it can move by this many canonical cursors. Before,
+# the first pass after each new fact moved it: in a replay of 298 raw events,
+# 160 write transactions only moved marks. A mark that stays behind gives the
+# same scopes. When no scope is pending, a read gets only the heads of at most
+# this many cursors after the mark.
+MARK_STEP = 256
 _PENDING_SQL = (
     "SELECT heads.scope, heads.head_cursor FROM canonical_scope_heads AS heads "
     "LEFT JOIN {table} AS cursors ON cursors.owner=? AND cursors.scope=heads.scope "
@@ -49,8 +55,9 @@ def read_pending(
 ) -> tuple[ExtensionScope, ...]:
     """Read the pending scopes; read only the mark and the newest head when no head is after the mark.
 
-    A read that must move the mark repeats in one write transaction, so a
-    change that deletes the marks cannot come between the read and the move.
+    A read that moves the mark repeats in one write transaction, so a change
+    that deletes the marks cannot come between the read and the move. The
+    mark moves only by a full step (`MARK_STEP`), so most passes stay reads.
     A scope that stays pending keeps the mark below its head, and its passes
     stay reads.
 
@@ -66,7 +73,8 @@ def read_pending(
         if consumer_marks.newest_head(connection_handle, pending_scope_query.history_revision) <= mark:
             return ()
         rows = _rows_after(connection_handle, consumer_cursor_table, pending_scope_query, mark)
-        if consumer_marks.settled(connection_handle, pending_scope_query.history_revision, _oldest_head(rows)) <= mark:
+        settled = consumer_marks.settled(connection_handle, pending_scope_query.history_revision, _oldest_head(rows))
+        if settled < mark + MARK_STEP:
             return tuple(_SCOPE_ADAPTER.validate_json(row["scope"]) for row in rows)
     with sqlite_database.write(notify_readers=False) as connection_handle:
         mark = consumer_marks.read_mark(connection_handle, consumer, pending_scope_query)

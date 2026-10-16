@@ -1,11 +1,9 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Recover Claude assignment calls from transcript history."""
 
-from collections.abc import Iterator
-from pathlib import Path
-
 from pydantic import ValidationError
 
+from harness import file_lines
 from harness.impl.claude_code.canonical import records
 from harness.impl.claude_code.canonical.transcript_model_notifications import SingleToolResult
 from harness.impl.claude_code.canonical.transcript_teammates import teammate_meta
@@ -13,21 +11,6 @@ from harness.impl.claude_code.ids import ClaudeCodeActorId, ClaudeCodeCallId
 from harness.models import raw_events
 
 TEXT_ENCODING = "utf-8"
-
-
-def _binary_lines(
-    path: str,
-    before_position: int | None = None,
-) -> Iterator[bytes]:
-    try:
-        with Path(path).open("rb") as source:
-            while before_position is None or source.tell() < before_position:
-                line = source.readline()
-                if not line:
-                    return
-                yield line
-    except OSError:
-        return
 
 
 def assignment_call_before(
@@ -70,8 +53,10 @@ def _assignment_candidates(
     teammate_name: str,
 ) -> list[ClaudeCodeCallId]:
     candidates: list[ClaudeCodeCallId] = []
-    for line in _binary_lines(path, end_position):
-        candidate = _assignment_candidate(line, actor_id, teammate_name)
+    names = (str(actor_id), teammate_name) if teammate_name else (str(actor_id),)
+    needles = tuple(name.encode(TEXT_ENCODING) for name in names)
+    for line in file_lines.lines_with(path, needles, end_position):
+        candidate = _assignment_candidate(line.content, actor_id, teammate_name)
         if candidate is not None and candidate not in candidates:
             candidates.append(candidate)
     return candidates
@@ -82,10 +67,6 @@ def _assignment_candidate(
     actor_id: ClaudeCodeActorId,
     teammate_name: str,
 ) -> ClaudeCodeCallId | None:
-    actor_not_named = str(actor_id).encode(TEXT_ENCODING) not in line
-    teammate_not_named = not teammate_name or teammate_name.encode(TEXT_ENCODING) not in line
-    if actor_not_named and teammate_not_named:
-        return None
     result = _single_tool_result(line)
     if result is None or not _response_matches_actor(result.response, actor_id, teammate_name):
         return None

@@ -16,10 +16,12 @@
 #       {"opened": ["<entry-id>", …]}
 #   <dir>/baqylau-pane-<uid>-<session>-<kind>.lock    HELD by the pane, flock'd
 #
-# The pane publishes what is on screen and its own pid; the handler publishes
-# what the reader has expanded and then signals that pid. Neither ever writes the
-# other's file, so a half-written file is only ever a file the other side
-# re-reads next tick.
+# The pane publishes its own pid, and what is on screen when a handler signals
+# it; the handler publishes what the reader has expanded and then signals that
+# pid. Neither ever writes the other's file, so a half-written file is only ever
+# a file the other side re-reads next tick. The pane writes its copy targets
+# only when a click asks: a busy mirror that wrote them at each paint wrote
+# about 1 MB each second.
 #
 # The LOCK is what makes the signal safe, and it is not optional. A pid in a file
 # is a pid that was true once: a pane that died leaves its file behind, the
@@ -48,7 +50,8 @@ if TYPE_CHECKING:
 # The uid is in the NAME, not in a directory mode: on a shared /tmp two people
 # running this must not collide, and a name is checked by the filesystem for
 # free. (macOS already gives each user its own TMPDIR; Linux does not.)
-# What a handler sends to make the pane re-read the view file and repaint. SIGUSR1
+# What a handler sends to make the pane re-read the view file, repaint, and
+# write its copy targets. SIGUSR1
 # because the pane already lives on signals — a resize and the clock are the same
 # mechanism — and because it is the one channel that reaches a process blocked in
 # a socket read without a second thread.
@@ -59,6 +62,9 @@ REPAINT_SIGNAL = signal.SIGUSR1
 TARGET_LIMIT = 262_144
 PRIVATE_UMASK = 0o77
 NO_TARGETS: Mapping[str, str] = MappingProxyType({})
+# A copy click waits at most this long for the pane to write its copy targets.
+# A pane that does not answer in time leaves the targets of its last answer.
+PUBLISH_WAIT_SECONDS = 1.0
 
 
 def hold(session_id: str, kind: str) -> bool:
@@ -110,13 +116,17 @@ def publish(session_id: str, kind: str, targets: Mapping[str, str]) -> None:
 def target(session_id: str, kind: str, name: str) -> str | None:
     """Return the target.
 
-    The text behind one copy link, as the pane last published it.
+    The text behind one copy link, as the pane has it now. The click wakes the
+    pane and waits for the copy targets that it writes.
 
     Returns:
         Target.
 
     """
     path = _handoff_paths.handoff_paths.pane_path(session_id, kind)
+    version = _handoff_storage.document_version(path)
+    if wake(session_id, kind):
+        _handoff_storage.wait_for_change(path, version, PUBLISH_WAIT_SECONDS)
     found = _handoff_storage.read_document(path, _handoff_documents.PaneDocument)
     if found is None:
         return None
@@ -156,7 +166,7 @@ def toggle(session_id: str, kind: str, entry_id: str) -> bool:
 
 
 def wake(session_id: str, kind: str) -> bool:
-    """Ask the pane to re-read and repaint. False when there is no pane to ask.
+    """Ask the pane to re-read, repaint and write its copy targets. False when there is no pane to ask.
 
     The lock is checked BEFORE the pid is used, and that order is the whole
     safety of this function: a pid nobody vouches for is a pid that may belong to

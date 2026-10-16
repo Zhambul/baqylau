@@ -9,7 +9,8 @@ reaction runs before the writers, where the status is still the previous one.
 
 It paints only what changed. A repaint per event would be a terminal round trip
 four times a second per session, for a colour that changes a handful of times a
-turn.
+turn. Some statuses have the same colour (thinking and working, for example),
+so a change between them paints nothing.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from terminal.theme import tab_appearance
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from domain.actor_state import ActorFacts, ActorStatus
+    from domain.actor_state import ActorFacts
     from domain.ids import ActorId, SessionId
     from harness.models.session import (
         Session,
@@ -62,28 +63,30 @@ class TabColorPainter(AppliedActorListener):
         """Initialize the object."""
         self._terminal = session_tab_painter
         self._sessions = session_finder
-        self._painted: dict[SessionId, ActorStatus | None] = {}
+        # The colours that each tab got from this painter. None is a cleared tab.
+        self._painted: dict[SessionId, TabAppearance | None] = {}
 
     def applied(self, session_id: SessionId, actors: Sequence[ActorFacts]) -> None:
-        """Paint the tab when the status of the lead changed.
+        """Paint the tab when the colour of the lead's status changed.
 
         The pane thread tags the window of a new session, and the first paint
         can come before the tag. That paint finds no window and fails, so the
-        painter keeps only a status that it painted, and tries again at the
+        painter keeps only a colour that it painted, and tries again at the
         next change of the lead.
         """
         lead = self._lead(session_id, actors)
         if lead is None:
             return
-        if session_id in self._painted and self._painted[session_id] == lead.status:
+        # A finished session shows no state, so its tab shows no colour.
+        appearance = None if lead.status is None else tab_appearance(lead.status)
+        if session_id in self._painted and self._painted[session_id] == appearance:
             return
-        if lead.status is None:
-            # A finished session shows no state, so its tab shows no colour.
+        if appearance is None:
             outcome = self._terminal.clear_session_tab(session_id)
         else:
-            outcome = self._terminal.paint_session_tab(session_id, tab_appearance(lead.status))
+            outcome = self._terminal.paint_session_tab(session_id, appearance)
         if outcome.succeeded:
-            self._painted[session_id] = lead.status
+            self._painted[session_id] = appearance
         else:
             self._painted.pop(session_id, None)
 

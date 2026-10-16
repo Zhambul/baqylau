@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from repository.impl.sqlite import reader_notices
+
 if TYPE_CHECKING:
     import sqlite3
 
@@ -21,7 +23,8 @@ def revision(connection_handle: sqlite3.Connection) -> int:
 
 
 def bump(connection_handle: sqlite3.Connection) -> None:
-    """Count one switch in the caller's transaction."""
+    """Count one switch in the caller's transaction, and wake each session reader at its commit."""
+    reader_notices.note_every_session(connection_handle)
     connection_handle.execute(
         "INSERT INTO read_model_views(id, revision) VALUES(1, 1) ON CONFLICT(id) DO UPDATE SET revision=revision+1",
     )

@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from core.change_signal import ChangeSignal
+from core.change_signal import STORE_CHANGE, ChangeSignal
 from core.work_queue import WorkKind, WorkQueue
 from domain import ids, shells, work_state
 from repository.impl.sqlite.databases import main_database
@@ -42,7 +42,7 @@ def test_only_commit_wakes_worker(tmp_path: Path) -> None:
         connection.execute("UPDATE schema_version SET applied_at=456 WHERE id=1")
         notices.put.assert_not_called()
     notices.put.assert_called_once_with(WorkKind.RAW)
-    changes.publish.assert_called_once_with()
+    changes.publish.assert_called_once_with(STORE_CHANGE)
 
 
 def _rollback_write(database: SqliteDatabase) -> None:

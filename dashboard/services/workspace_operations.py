@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol, cast
 
 from dashboard.services import terminal_drafts, workspace_attention, workspace_models
@@ -149,26 +150,57 @@ def _tasks(session_application_context: SessionApplicationContext, session_id: S
     return leads[0].session.tasks if leads else ()
 
 
+def _refreshed(
+    session_application_context: SessionApplicationContext,
+    session_id: SessionId,
+    unchanged: workspace_models.SessionApplicationSnapshot | None,
+) -> workspace_models.SessionApplicationSnapshot | None:
+    # Only the terminal and the errors change without a store commit.
+    if unchanged is None:
+        return None
+    terminal_drafts = session_application_context.terminal_drafts
+    terminal, typed = terminal_drafts.read(session_id, attention_pending=unchanged.attention_pending)
+    if typed:
+        return None
+    errors = session_application_context.core.audit_read_repository.errors_for_session(session_id)
+    return replace(unchanged, terminal=terminal, errors=errors)
+
+
 class SessionSnapshotOperations(SessionApplicationContext):
     """Provide session page-state read operations."""
 
-    def snapshot(self: SessionApplicationContext, session_id: SessionId) -> workspace_models.SessionApplicationSnapshot:
+    def snapshot(
+        self: SessionApplicationContext,
+        session_id: SessionId,
+        unchanged_session_application_snapshot: workspace_models.SessionApplicationSnapshot | None = None,
+    ) -> workspace_models.SessionApplicationSnapshot:
         """Return the session application snapshot.
+
+        Args:
+            session_id: The session.
+            unchanged_session_application_snapshot: An earlier snapshot of the
+                session, when no store commit came after its read. The read
+                then keeps its stored parts and reads only the terminal and the
+                errors, which change without a commit. A change of the typed
+                text makes a complete read.
 
         Returns:
             The session application snapshot.
 
         """
+        refreshed = _refreshed(self, session_id, unchanged_session_application_snapshot)
+        if refreshed is not None:
+            return refreshed
         pending_attention = self.core.session_data_repository.pending_attention(session_id)
         terminal = self.terminal_drafts.state(session_id, attention_pending=bool(pending_attention))
         composer_state, dialog_state = self._state(session_id, pending_attention)
-        tasks = _tasks(self, session_id)
         return workspace_models.SessionApplicationSnapshot(
-            preferences=self._preferences(session_id, tasks),
+            preferences=self._preferences(session_id, _tasks(self, session_id)),
             composer=composer_state,
             dialog=dialog_state,
             terminal=terminal,
             errors=self.core.audit_read_repository.errors_for_session(session_id),
+            attention_pending=bool(pending_attention),
         )
 
     def _preferences(

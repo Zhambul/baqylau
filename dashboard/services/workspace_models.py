@@ -27,3 +27,5 @@ class SessionApplicationSnapshot:
     dialog: dialogs.DialogState
     terminal: TerminalSessionState
     errors: tuple[ApplicationError, ...]
+    # The session waits for an answer: the terminal input is not shown.
+    attention_pending: bool = False

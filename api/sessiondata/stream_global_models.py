@@ -12,8 +12,18 @@ from dashboard.services.preference_models import ApplicationPreferences as Appli
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
-    from core.change_signal import ChangeSignal
+    from core.change_signal import Change, ChangeSignal
     from repository.contract.session_data import AggregateDelta
+
+
+def global_changes(change: Change) -> bool:
+    """Follow the changes that the global stream shows: the sessions, a view switch, and the application state.
+
+    Returns:
+        True when the change can give the stream a frame.
+
+    """
+    return change.application or change.names_a_session()
 
 
 @dataclass

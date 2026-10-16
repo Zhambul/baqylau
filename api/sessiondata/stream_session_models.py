@@ -47,6 +47,11 @@ class SessionFrameState:
     entry_cursor: int | None = None
     # The last read stopped at its content budget, so the stream reads again at once.
     more_to_read: bool = False
+    # The change signal of the store, and its notice count before the last
+    # application read. While the count stays the same, no commit changed the
+    # stored parts of the application state.
+    changes: ChangeSignal | None = None
+    application_notices: int | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,8 @@ class SessionDeltaReader(Protocol):
 class SessionSnapshotReader(Protocol):
     """Read the application state for one session."""
 
-    def snapshot(self, session_id: SessionId) -> SessionApplicationSnapshot:
-        """Return the session application state."""
+    def snapshot(
+        self, session_id: SessionId, unchanged_session_application_snapshot: SessionApplicationSnapshot | None = None,
+    ) -> SessionApplicationSnapshot:
+        """Return the session application state; keep the stored parts of an unchanged earlier state."""
         ...

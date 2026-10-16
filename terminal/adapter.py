@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from domain.errors import UnsupportedRequestError
 from domain.ids import SessionId, WindowId
 from harness.contract import SessionTerminalState
-from terminal import pane_client
+from terminal import ownership, pane_client, window_reads
 from terminal.adapter_models import (
     MAXIMUM_PANE_WIDTH_PERCENT,
     MINIMUM_PANE_WIDTH_PERCENT,
@@ -46,10 +46,9 @@ from terminal.models import (
 # this module — the one place a session's RAW EVENT (`WindowId` above) meets a
 # live terminal window — converts explicitly at the boundary rather than
 # reusing one NewType across it.
-from terminal.ownership import window_hosts_process
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from terminal.contract import TerminalPlugin
 
@@ -73,13 +72,20 @@ class _TerminalAdapterState:
 
     A display read uses the last terminal read and asks the terminal nothing,
     so it does not wait on a busy terminal. The engine reads the terminal again
-    on each source pass, and an action on a window reads it again.
+    on each source pass, and an action on a window reads it again. The notifier
+    scan and the tab paint use a recent read (`terminal.window_reads`).
     """
 
-    def __init__(self, terminal_plugin: TerminalPlugin, session_finder: SessionFinder) -> None:
+    def __init__(
+        self,
+        terminal_plugin: TerminalPlugin,
+        session_finder: SessionFinder,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         """Initialize the object."""
         self._plugin = terminal_plugin
         self._sessions = session_finder
+        self._reads = window_reads.WindowReads(terminal_plugin.metadata, clock)
 
     def shown_window(self, session_id: SessionId) -> WindowId | None:
         """Return the session's window as the last terminal read saw it.
@@ -123,13 +129,13 @@ class _TerminalAdapterState:
         return window_id if owner == str(session_id) else None
 
     def _tagged(self, tag: str, session_id: SessionId) -> terminal_values.WindowInfo | None:
-        for window in self._plugin.metadata.windows():
+        for window in self._reads.new():
             if window.tags.get(tag) == str(session_id):
                 return window
         return None
 
     def _tab_windows(self, window_id: terminal_values.WindowId | None) -> tuple[terminal_values.WindowInfo, ...]:
-        windows = self._plugin.metadata.windows()
+        windows = self._reads.new()
         named = window_id or self._plugin.metadata.current_window_id()
         if named:
             tab_id = next((window.tab_id for window in windows if window.window_id == named), None)
@@ -165,7 +171,7 @@ class _TerminalSessionWindows(_TerminalAdapterState, SessionTerminalState):
             if self.window_is_live(
                 session_id,
                 window_id,
-                self._plugin.metadata.windows(),
+                self._reads.new(),
             )
             else None
         )
@@ -208,14 +214,14 @@ class _TerminalSessionWindows(_TerminalAdapterState, SessionTerminalState):
         """
         native = terminal_values.WindowId(str(window_id))
         window = next(
-            (window_info for window_info in self._plugin.metadata.windows() if window_info.window_id == native),
+            (window_info for window_info in self._reads.new() if window_info.window_id == native),
             None,
         )
         if window is None:
             return False
         # The process table is read only when the terminal's own report does not
         # name the process: the process can be a child of the window's program.
-        return window_hosts_process(window, process_id, process_name) or window_hosts_process(
+        return ownership.window_hosts_process(window, process_id, process_name) or ownership.window_hosts_process(
             self._plugin.metadata.with_descendants((window,))[0],
             process_id,
             process_name,
@@ -228,13 +234,14 @@ class _TerminalSessionWindows(_TerminalAdapterState, SessionTerminalState):
         instead of one for each session. Listing the windows costs a subprocess
         in the real plugins. The session tag of each window names a candidate,
         so the read looks up only the sessions that have a window, and not each
-        stored session.
+        stored session. The notifier calls it at each scan, so it uses a recent
+        read (`terminal.window_reads`).
 
         Returns:
             Live sessions.
 
         """
-        windows = self._plugin.metadata.windows()
+        windows = self._reads.recent()
         owners = {window.tags.get(terminal_values.SESSION_WINDOW_TAG) for window in windows}
         return self._sessions_on_screen((SessionId(owner) for owner in owners if owner), windows)
 
@@ -252,14 +259,15 @@ class _TerminalSessionWindows(_TerminalAdapterState, SessionTerminalState):
         """Return the terminal windows for harness session discovery.
 
         Discovery asks which window hosts a harness process, so each window also
-        lists the processes below the ones that the terminal reports.
+        lists the processes below the ones that the terminal reports. This is
+        always a new read: liveness confirms a changed owner only with a second,
+        new read of the terminal.
 
         Returns:
             Terminal windows for harness session discovery.
 
         """
-        metadata = self._plugin.metadata
-        return metadata.with_descendants(metadata.windows())
+        return self._plugin.metadata.with_descendants(self._reads.new())
 
     def session_for_window(self, window_id: WindowId | None) -> SessionId | None:
         """Return the session for window.
@@ -311,9 +319,7 @@ class _TerminalPaneDiscovery(_TerminalSessionWindows):
             outcomes.extend(
                 (
                     self._plugin.tabs.clear_tab_color(tab_models.TabColorClearRequest(native_session_window_id)),
-                    self._plugin.metadata.tag_window(
-                        metadata_models.WindowTagRequest(native_session_window_id, cleared_tags),
-                    ),
+                    self._reads.tag_window(metadata_models.WindowTagRequest(native_session_window_id, cleared_tags)),
                 ),
             )
         return combined_outcomes(outcomes, "terminal pane close failed")
@@ -366,7 +372,7 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
         session_id = str(session_pane_request.session_id)
         anchor_window_id = terminal_values.WindowId(str(session_pane_request.anchor_window_id))
         outcomes: list[TerminalOutcome] = [
-            self._plugin.metadata.tag_window(
+            self._reads.tag_window(
                 metadata_models.WindowTagRequest(anchor_window_id, {terminal_values.SESSION_WINDOW_TAG: session_id}),
             ),
         ]
@@ -502,7 +508,7 @@ class _TerminalPaneControls(_TerminalPaneOpening):
         host = next(
             (
                 window
-                for window in self._plugin.metadata.windows()
+                for window in self._reads.new()
                 if window.tab_id == activity.tab_id and window.is_first_in_tab
             ),
             None,
@@ -579,7 +585,7 @@ class _TerminalTabs(_TerminalSessionWindows):
             The session terminal result.
 
         """
-        window_id = self.window_for_session(session_id)
+        window_id = self._tab_window(session_id)
         if window_id is None:
             return SessionTerminalResult(succeeded=False, reason="session has no terminal window")
         request = tab_models.TabColorSetRequest(terminal_values.WindowId(str(window_id)), tab_appearance)
@@ -593,12 +599,32 @@ class _TerminalTabs(_TerminalSessionWindows):
             The session terminal result.
 
         """
-        window_id = self.window_for_session(session_id)
+        window_id = self._tab_window(session_id)
         if window_id is None:
             return SessionTerminalResult(succeeded=False, reason="session has no terminal window")
         request = tab_models.TabColorClearRequest(terminal_values.WindowId(str(window_id)))
         response = self._plugin.tabs.clear_tab_color(request)
         return SessionTerminalResult(response.succeeded, response.reason)
+
+    def _tab_window(self, session_id: SessionId) -> WindowId | None:
+        """Return the window of a tab paint, when it is still on screen.
+
+        A paint comes at each status change of the lead, so it uses a recent
+        read (`terminal.window_reads`) when that read shows the window. A window
+        that the recent read does not show can be new, so the paint reads the
+        terminal again before it fails.
+
+        Returns:
+            The session's window, or None when a new read does not show it.
+
+        """
+        session = self._sessions.find(session_id)
+        window_id = None if session is None else session.terminal_window_id
+        if not window_id:
+            return None
+        if self.window_is_live(session_id, window_id, self._reads.recent()):
+            return window_id
+        return window_id if self.window_is_live(session_id, window_id, self._reads.new()) else None
 
 
 class TerminalAdapter(_TerminalPaneControls, _TerminalTabs):

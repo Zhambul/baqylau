@@ -64,3 +64,16 @@ def test_pane_without_sections_asks_rarely(monkeypatch: pytest.MonkeyPatch) -> N
     """A pane asks twice a minute when it has no section, and every two seconds when it has one."""
     assert _requests_in_a_minute(monkeypatch, EMPTY_REPLY) == EMPTY_REQUESTS_IN_A_MINUTE
     assert _requests_in_a_minute(monkeypatch, SECTION_REPLY) == SHOWN_REQUESTS_IN_A_MINUTE
+
+
+def test_sections_say_when_they_are_old(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A scoreboard that sleeps wakes when its sections are old: 30 s with no section, 2 s with one."""
+    sections = test_client_loading.load_shared("_extension_sections")
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    for reply, refresh_seconds in ((EMPTY_REPLY, sections.EMPTY_REFRESH_SECONDS), (SECTION_REPLY, 2.0)):
+        monkeypatch.setattr(sections._daemon, "get", _Daemon(reply).get)  # noqa: SLF001 -- Give the section reply.
+        cache = sections.SectionCache("127.0.0.1", 1, "session-sections", "scoreboard")
+        cache.current(WIDTH)
+        now[0] += 1
+        assert cache.refresh_in() == refresh_seconds - 1

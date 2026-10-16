@@ -5,7 +5,7 @@ import time
 
 from pydantic import BaseModel
 
-from harness.impl.opencode2 import native_api, permissions
+from harness.impl.opencode2 import native_api, native_records, permissions
 from harness.impl.opencode2.question_records import AnswerDraft
 from harness.impl.opencode2.records import NativeRecord
 from harness.impl.opencode2.sources import OpenCodeSource
@@ -32,7 +32,7 @@ def submit(
     """
     reply = _reply(answers)
     open_code_source = OpenCodeSource(context.session.source_context)
-    native_record, position = _pending(open_code_source, str(request.attention_id))
+    native_record, position = _pending(context.session.source_context.source_reference, str(request.attention_id))
     if (
         reply is None or native_record is None
         or (reply == "always" and not native_record.event.details.save)
@@ -73,25 +73,24 @@ def _reply(answers: tuple[AnswerDraft, ...]) -> str | None:
     return None
 
 
-def _pending(open_code_source: OpenCodeSource, identity: str) -> tuple[NativeRecord | None, str | None]:
-    position = None
-    pending_native_record = None
-    while records := open_code_source.read(position):
-        for raw in records:
-            native_record = NativeRecord.model_validate_json(raw.payload)
-            pending_native_record = _updated(native_record, identity, pending_native_record)
-        position = records[-1].source_position
-    return pending_native_record, position
+def _pending(source_reference: str, identity: str) -> tuple[NativeRecord | None, str | None]:
+    """Find the request that waits for an answer, and the position of the newest record.
 
+    The newest record that asks for the request or answers it decides. The
+    log is read from the end backwards, so that record comes first.
 
-def _updated(
-    native_record: NativeRecord, identity: str, pending_native_record: NativeRecord | None,
-) -> NativeRecord | None:
-    if native_record.event.type == "permission.asked" and native_record.event.details.id == identity:
-        return native_record
-    if native_record.event.type == "permission.replied" and native_record.event.details.request_id == identity:
-        return None
-    return pending_native_record
+    Returns:
+        The asking record, or None when no request waits, and the position.
+
+    """
+    position = native_records.last_position(source_reference)
+    for native_record in native_records.last_records_with(source_reference, identity):
+        details = native_record.event.details
+        if native_record.event.type == "permission.asked" and details.id == identity:
+            return native_record, position
+        if native_record.event.type == "permission.replied" and details.request_id == identity:
+            return None, position
+    return None, position
 
 
 def _confirmed(open_code_source: OpenCodeSource, position: str | None, identity: str, reply: str) -> bool:

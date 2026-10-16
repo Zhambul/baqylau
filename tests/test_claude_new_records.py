@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Check the Claude Code 2.1.300 records that the strict models refused.
+"""Check the Claude Code 2.1.300 and 2.1.301 records that the strict models refused.
 
 The records come from a live session of 2026-10-15. Its subagent sidecar
 stopped every source of the session, and each assistant reply failed its
@@ -33,6 +33,19 @@ def test_a_sidecar_launched_with_defaults_is_read() -> None:
     })
 
     assert sidecar.launched_with_defaults is True
+
+
+def test_a_finished_subagent_sidecar_is_read() -> None:
+    """Read the sidecar that Claude Code 2.1.301 writes again when its subagent ends."""
+    sidecar = record_documents.AgentMetaFile.model_validate({
+        "agentType": "general-purpose",
+        "description": "Inspect activity",
+        "toolUseId": "toolu_01Y43fn5qbAnsGthsVYzc2Bt",
+        "spawnDepth": 1,
+        "finished": True,
+    })
+
+    assert sidecar.finished is True
 
 
 def test_a_reply_from_a_new_region_is_shown() -> None:

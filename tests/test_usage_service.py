@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Provide the test usage service module."""
 
+import threading
 from decimal import Decimal
 from pathlib import Path
 
@@ -74,6 +75,20 @@ def test_app_usage_state_retries_after_transient() -> None:
 
     assert source.calls == READS_BEFORE_STOP
     assert stop.delays == [60, 60]
+
+
+def test_app_usage_state_stop_ends_wait() -> None:
+    """Verify the stop function ends the wait of a worker with no consumer."""
+    state = ApplicationUsageState(RecordingUsageSource())
+    stop = threading.Event()
+    worker = threading.Thread(target=state.run, args=(stop,))
+    worker.start()
+
+    stop.set()
+    state.stop()
+    worker.join(timeout=5)
+
+    assert not worker.is_alive()
 
 
 def test_app_usage_state_publishes_only_changed() -> None:

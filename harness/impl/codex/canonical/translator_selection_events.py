@@ -6,7 +6,7 @@ from __future__ import annotations
 import pathlib
 from typing import TYPE_CHECKING
 
-from harness.impl.codex.canonical import translator_dependencies as dependencies
+from harness.impl.codex.canonical import translator_command_lines, translator_dependencies as dependencies
 from harness.impl.codex.canonical.translator_core_values import (
     CHANGED_PHASE,
     GOAL_STATES,
@@ -109,13 +109,20 @@ def recover_pending_exec(
 ) -> dependencies.record_canonical_namespaces.record_tool_records.ExecRecord | None:
     """Find the first pending command before a source byte position.
 
+    The records read start at the first call of the command. No line before
+    that call changes which calls of the command wait.
+
     Returns:
         The matching pending call, or None if no call can be recovered.
 
     """
+    start_position = translator_command_lines.first_command_position(source_path, end_position, command_texts)
+    if start_position is None:
+        return None
     recovery = _PendingExecRecovery(command_texts, [])
     try:
         with pathlib.Path(source_path).open("rb") as source:
+            source.seek(start_position)
             recovery.read(source, end_position)
     except OSError:
         return None

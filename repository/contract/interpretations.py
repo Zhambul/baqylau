@@ -28,6 +28,12 @@ class InterpretationRepository(CanonicalFactReader, Protocol):
         """Commit the verdict, journal, final facts, source links, and live pending removal together."""
         ...
 
+    def record_interpretations(
+        self, requests: tuple[InterpretationCommit, ...],
+    ) -> tuple[InterpretationOutcome, ...]:
+        """Commit several complete interpretations in order, in one transaction, or none of them."""
+        ...
+
     def find_fact(self, history_revision: str, event_id: CanonicalEventId) -> StoredCanonicalFact | None:
         """Read one accepted fact body from an explicit history."""
         ...

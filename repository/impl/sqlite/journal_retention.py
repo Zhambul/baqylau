@@ -6,6 +6,11 @@ seconds, and the audit command reads its steps. No reprocess, rebuild, or
 read model reads it. The verdict, the source links, the facts, and the raw
 input stay, so an old interpretation looks the same as one from before the
 journals. Other journals can share a body, so a body goes with its last link.
+
+Deleted rows leave free pages in the file. New rows use them again, so a
+batch gives back to the file system only the free pages above a reserve,
+and a bounded number in each batch (`incremental_vacuum`). This works only
+in a file with `auto_vacuum=INCREMENTAL`; in an older file it does nothing.
 """
 
 from __future__ import annotations
@@ -21,6 +26,15 @@ if TYPE_CHECKING:
     import sqlite3
 
     from domain.ids import RawEventId
+
+
+# New rows use about this many free pages again before the next batch, so
+# these stay in the file (32 MB). To move a page to the end costs about two
+# page writes, so a page that is used again soon is cheaper to keep.
+KEPT_FREE_PAGES = 8_192
+# At most this many free pages go back in one batch (16 MB). On a 7 GB store
+# this holds the write lock for about 0.13 s more and writes about 32 MB.
+VACUUM_PAGES = 4_096
 
 
 class JournalKey(NamedTuple):
@@ -65,6 +79,7 @@ class SqliteJournalRetention(JournalRetention):
         with self.database.write(notify_readers=False) as connection:
             keys = _old_journals(connection, completed_before, limit)
             _remove(connection, keys)
+            _give_back_free_pages(connection)
         return len(keys)
 
 
@@ -83,3 +98,11 @@ def _remove(connection: sqlite3.Connection, keys: list[JournalKey]) -> None:
     for statement in _DELETE_JOURNAL_SQL:
         connection.executemany(statement, keys)
     connection.executemany(_DELETE_UNLINKED_BODY_SQL, ((digest,) for digest in digests))
+
+
+def _give_back_free_pages(connection: sqlite3.Connection) -> None:
+    free_pages = int(connection.execute("PRAGMA freelist_count").fetchone()[0])
+    pages = min(free_pages - KEPT_FREE_PAGES, VACUUM_PAGES)
+    if pages > 0:
+        # The pragma moves one page for each result row, so all rows must be read.
+        connection.execute(f"PRAGMA incremental_vacuum({pages})").fetchall()

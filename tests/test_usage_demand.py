@@ -19,6 +19,8 @@ ONE_HOUR = 3600.0
 ONE_TICK = 5.0
 RUNNING_READS_IN_TEN_MINUTES = 5
 FAILED_READS_IN_TEN_MINUTES = 4
+# One timed wait each 5 s while the 60 s demand of one read lasts.
+DEMAND_TIMED_WAITS = 12
 IGNORED_TRANSLATION = foundation_components.raw_events.TranslationResult(
     (), foundation_dependencies.domain.domain_records.RecordedTranslationDecision.IGNORED_NONSEMANTIC,
 )
@@ -33,21 +35,24 @@ def _state(
     return ApplicationUsageState(HarnessUsageService(registry, lambda: running, clock), clock=clock)
 
 
-def _run(state: ApplicationUsageState, clock: FakeClock, seconds: float) -> None:
+def _run(state: ApplicationUsageState, clock: FakeClock, seconds: float) -> ClockWake:
     stop = Event()
-    state.demand.wake = ClockWake(clock, stop, seconds)
+    wake = ClockWake(clock, stop, seconds)
+    state.demand.wake = wake
     state.run(stop)
+    return wake
 
 
 def test_no_consumer_starts_no_probe() -> None:
-    """With no stream and no reader, no harness process starts."""
+    """With no stream and no reader, no harness process starts and the worker has no timer."""
     clock = FakeClock()
     readers = (CountingUsage(CLAUDE_CODE_HARNESS), CountingUsage(CODEX_HARNESS), CountingUsage(OPENCODE_HARNESS))
     state = _state(clock, readers, (CLAUDE_CODE_HARNESS,))
 
-    _run(state, clock, TEN_MINUTES)
+    wake = _run(state, clock, TEN_MINUTES)
 
     assert [reader.reads for reader in readers] == [0, 0, 0]
+    assert not wake.timed_waits
 
 
 def test_watched_rows_follow_the_harness_state() -> None:
@@ -84,8 +89,9 @@ def test_new_consumer_gets_fresh_rows_at_once() -> None:
     reader = CountingUsage(CODEX_HARNESS)
     state = _state(clock, (reader,))
     state.usage_rows()
-    _run(state, clock, ONE_HOUR)
+    wake = _run(state, clock, ONE_HOUR)
     assert reader.reads == 1
+    assert wake.timed_waits == DEMAND_TIMED_WAITS
 
     state.usage_rows()
     assert state.demand.wake.is_set()

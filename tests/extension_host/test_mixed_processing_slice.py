@@ -100,7 +100,9 @@ def test_failed_commit_keeps_normal_retry(tmp_path: Path, monkeypatch: pytest.Mo
     case = fixture.installed(tmp_path, monkeypatch)
     engine = case.engine
     before = case.pending()
-    monkeypatch.setattr(case.source.runtime.stores.facts, "record_interpretation", Mock(side_effect=RuntimeError))
+    facts = case.source.runtime.stores.facts
+    monkeypatch.setattr(facts, "record_interpretation", Mock(side_effect=RuntimeError))
+    monkeypatch.setattr(facts, "record_interpretations", Mock(side_effect=RuntimeError))
     case.run()
     assert case.pending() == before
     case.engine.queue.schedule.assert_called_once_with(WorkKind.RAW, 1.0, key="retry")

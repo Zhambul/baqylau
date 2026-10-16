@@ -6,8 +6,12 @@ from __future__ import annotations
 import contextlib
 import os
 import pathlib
+import time
 
 from pydantic import BaseModel, ValidationError
+
+# How often a reader looks again for a new document.
+POLL_SECONDS = 0.01
 
 
 def read_document[DocumentT: BaseModel](path: str, model: type[DocumentT]) -> DocumentT | None:
@@ -21,6 +25,27 @@ def read_document[DocumentT: BaseModel](path: str, model: type[DocumentT]) -> Do
         return model.model_validate_json(pathlib.Path(path).read_bytes())
     except (OSError, ValidationError):
         return None
+
+
+def document_version(path: str) -> tuple[int, int] | None:
+    """Name the version of a document: a replace makes a new file.
+
+    Returns:
+        The file number and change time, or None when there is no document.
+
+    """
+    try:
+        status = pathlib.Path(path).stat()
+    except OSError:
+        return None
+    return status.st_ino, status.st_mtime_ns
+
+
+def wait_for_change(path: str, version: tuple[int, int] | None, seconds: float) -> None:
+    """Wait until the document is not at the version, or for at most the seconds."""
+    deadline = time.monotonic() + seconds
+    while document_version(path) == version and time.monotonic() < deadline:
+        time.sleep(POLL_SECONDS)
 
 
 def write_document(path: str, document: BaseModel) -> None:

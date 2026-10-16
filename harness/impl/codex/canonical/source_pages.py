@@ -28,7 +28,10 @@ def session_pages(rollout_paths: Iterable[str], session_id: CodexSessionId) -> t
 
     """
     prefix = f"{session_id}_"
-    pages = (path for path in rollout_paths if codex_session_id(path).startswith(prefix))
+    # The name of a page has the prefix, so a path without it is not a page.
+    # This text test is much faster than the name pattern.
+    named = (path for path in rollout_paths if prefix in path)
+    pages = (path for path in named if codex_session_id(path).startswith(prefix))
     return tuple(sorted(pages, key=lambda path: Path(path).name))
 
 

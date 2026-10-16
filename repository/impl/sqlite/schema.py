@@ -28,14 +28,16 @@ The lifecycle selection, proposal, failure, and override columns also contain
 closed host models. They retain exact operation input and recovery history.
 Scoped extension input uses `raw_events.extension_metadata` for one closed
 metadata model. Its original document uses the existing lossless byte column.
-Generated origin, owner, and scope columns support indexed mixed input reads.
+Generated origin, owner, and scope columns give mixed input reads one form
+for both branches. No query seeks raw input by owner or scope, so they have
+no index.
 """
 
 from __future__ import annotations
 
 from types import MappingProxyType
 
-MAIN_SCHEMA_VERSION = 46
+MAIN_SCHEMA_VERSION = 47
 AUDIT_SCHEMA_VERSION = 1
 TOOL_COUNTS_REPAIR_VERSION = 15
 FIRST_REPEATED_REPAIR_VERSION = 21
@@ -91,6 +93,10 @@ CREATE TABLE IF NOT EXISTS raw_events(
 _RAW_EVENT_INDEXES = (
     "CREATE INDEX IF NOT EXISTS index_raw_by_source ON raw_events(source_identity, id)",
     "CREATE INDEX IF NOT EXISTS index_raw_by_session ON raw_events(session_id, observed_at)",
+)
+# Migration 30 made these two indexes. No query uses them, and each raw event
+# wrote both, so version 47 removes them again.
+_SCOPED_RAW_INDEXES = (
     "CREATE INDEX IF NOT EXISTS index_raw_by_scope ON raw_events(scope, id)",
     "CREATE INDEX IF NOT EXISTS index_raw_owner_source ON raw_events(source_owner, scope, source_identity, id)",
 )
@@ -151,6 +157,7 @@ _SCOPED_RAW_MIGRATION = (
     "DELETE FROM sqlite_sequence WHERE name='raw_events'",
     "INSERT INTO sqlite_sequence(name, seq) SELECT 'raw_events', seq FROM migration_sequence",
     *_RAW_EVENT_INDEXES,
+    *_SCOPED_RAW_INDEXES,
     _PENDING_RAW_TABLE,
     _INTERPRETATION_TABLE,
     _INTERPRETATION_LINK_TABLE,
@@ -415,7 +422,6 @@ _INTERPRETATION_JOURNAL_TABLES = (
             REFERENCES interpretations(history_revision, raw_event_id) ON DELETE CASCADE
     )
     """,
-    "CREATE INDEX IF NOT EXISTS index_journal_raw_history ON interpretation_journals(raw_event_id, history_revision)",
     *_INTERPRETATION_STEP_VIEWS,
     *_NORMALIZED_JOURNAL_TABLES,
 )
@@ -1032,6 +1038,14 @@ _CONSUMER_MARK_TABLES = (
 _JOURNAL_BODY_LINK_INDEX = (
     "CREATE INDEX IF NOT EXISTS index_journal_bodies_digest ON interpretation_journal_bodies(digest)",
 )
+# Version 47 removes three indexes that no query uses. Each new raw event
+# and each new journal wrote a page of each one, about 8% of all pages written.
+# The primary key of the journals has the same two columns.
+_UNUSED_INDEX_MIGRATION = (
+    "DROP INDEX IF EXISTS index_raw_by_scope",
+    "DROP INDEX IF EXISTS index_raw_owner_source",
+    "DROP INDEX IF EXISTS index_journal_raw_history",
+)
 MAIN_MIGRATIONS = _repeat_repairs({
     34: _EXTENSION_SHUTDOWN_TABLES,
     37: _EXTENSION_JOB_TABLES,
@@ -1044,6 +1058,7 @@ MAIN_MIGRATIONS = _repeat_repairs({
     44: _FEED_ACTIVITY_INDEX_MIGRATION,
     45: _CONSUMER_MARK_TABLES,
     46: _JOURNAL_BODY_LINK_INDEX,
+    47: _UNUSED_INDEX_MIGRATION,
     5: (
         """
         UPDATE session_data_actors

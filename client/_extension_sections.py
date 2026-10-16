@@ -60,13 +60,29 @@ class SectionCache:
             self._reply = _model_terminal.PaneSectionsReply.model_validate_json(payload)
         return self._reply
 
+    def refresh_in(self) -> float:
+        """Return the seconds until the sections are old.
+
+        A scoreboard with no other change paints again then, so that it shows
+        a new section also while its session sleeps.
+
+        Returns:
+            The seconds until the next read refreshes the sections.
+
+        """
+        if self._fetched_at is None:
+            return self._refresh_seconds()
+        return self._fetched_at + self._refresh_seconds() - time.monotonic()
+
     def _fresh(self, now: float) -> bool:
         if self._fetched_at is None:
             return False
-        refresh_seconds = REFRESH_SECONDS
+        return now - self._fetched_at < self._refresh_seconds()
+
+    def _refresh_seconds(self) -> float:
         if not (self._reply.views or self._reply.unavailable):
-            refresh_seconds = EMPTY_REFRESH_SECONDS
-        return now - self._fetched_at < refresh_seconds
+            return EMPTY_REFRESH_SECONDS
+        return REFRESH_SECONDS
 
 
 def mirror_rows(reply: _model_terminal.PaneSectionsReply, width: int) -> tuple[str, ...]:

@@ -121,16 +121,13 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
                     contexts.append(context)
             if contexts:
                 return tuple(contexts)
-        return (self._actor_context(line.content, record=record),)
+        return (self._actor_context(line, record),)
 
     def _actor_context(
         self,
-        line: bytes,
-        *,
-        record: transcript.TranscriptRecord | None = None,
+        line: file_tail.CompleteLine,
+        record: transcript.TranscriptRecord | None,
     ) -> transcript_sources.ActorContext:
-        if record is None:
-            record = transcript_sources.transcript_record(line)
         if isinstance(record, transcript.TeamMessageTranscriptRecord):
             return transcript_sources.team_message_context(record, self.context, self.source_path)
         if isinstance(record, transcript.ActorAssignmentFinishedTranscriptRecord) and record.actor_id:
@@ -139,7 +136,7 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
                 self.context.lead_actor_id,
             )
         if isinstance(record, transcript.BackgroundCommandCompletedTranscriptRecord):
-            owner = self._child_tool_owner(record.operation_id)
+            owner = self._child_tool_owner(record.operation_id, line.position)
             if owner is not None:
                 return transcript_sources.ActorContext(owner, self.context.lead_actor_id)
         return transcript_sources.ActorContext(
@@ -147,7 +144,11 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
             self.context.parent_actor_id,
         )
 
-    def _child_tool_owner(self, call_id: claude_ids.ClaudeCodeCallId) -> domain_ids.ActorId | None:
+    def _child_tool_owner(
+        self,
+        call_id: claude_ids.ClaudeCodeCallId,
+        notice_position: int,
+    ) -> domain_ids.ActorId | None:
         """Return the only child that made a tool call.
 
         A line with several owners stays with the lead, and its translation
@@ -155,11 +156,18 @@ class ClaudeTranscriptRawEventSource(harness_contract.HarnessRawEventSource):
         whole lead transcript, because the source reads the same line again
         on each pass.
 
+        A native call id is unique. When the lead made the call before the
+        notice, no child made it, so the search of the child transcripts does
+        not occur. A fork has a copy of the call, but the copy is not work of
+        the fork.
+
         Returns:
             The child actor ID, if exactly one child made the call.
 
         """
         if not call_id or self.context.parent_actor_id is not None:
+            return None
+        if transcript_sources.tool_call_before(self.source_path, call_id, notice_position):
             return None
         transcript_base = self.source_path.removesuffix(TRANSCRIPT_SUFFIX)
         child_directory = Path(transcript_base) / transcript.AGENT_SUBDIR
@@ -181,7 +189,9 @@ def _made_tool_call(
     position = transcript_sources.tool_call_position(child_path, call_id)
     if position is None:
         return False
-    meta = agent_sidecar.agent_meta(source_reference, actor_id)
+    # The child wrote the call after it started, and Claude Code writes the
+    # sidecar when the child starts. So a wait for the sidecar gives nothing.
+    meta = agent_sidecar.agent_meta(source_reference, actor_id, wait=False)
     if meta is None:
         # The model refuses the meta file, so the owner is not known. The
         # line stays with the lead.

@@ -1,9 +1,10 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Recover Claude tool calls from transcript history."""
 
+from harness import file_lines
 from harness.impl.claude_code.canonical import records
 from harness.impl.claude_code.canonical.tool_kind_values import MONITOR_TOOL_NAME
-from harness.impl.claude_code.canonical.transcript_assignment_scan import _binary_lines, _single_tool_result
+from harness.impl.claude_code.canonical.transcript_assignment_scan import _single_tool_result
 from harness.impl.claude_code.canonical.transcript_model_activity import AssistantTranscriptRecord
 from harness.impl.claude_code.canonical.transcript_parser import parse_line
 from harness.impl.claude_code.ids import ClaudeCodeCallId, ClaudeCodeShellId
@@ -20,6 +21,10 @@ def tool_call_before(
 ) -> tuple[str, records.ToolArguments] | None:
     """Find the request for a tool result after an application restart.
 
+    A tool use id names one call, and each record of the call has the same
+    name and input. The request is usually a short time before its result,
+    so the search goes from the result backwards.
+
     Returns:
         Result items.
 
@@ -29,10 +34,8 @@ def tool_call_before(
     except ValueError:
         return None
     call_bytes = str(call_id).encode(TEXT_ENCODING)
-    for line in _binary_lines(path, end_position):
-        if call_bytes not in line:
-            continue
-        match = _tool_call_in_line(line, call_id)
+    for line in file_lines.last_lines_with(path, call_bytes, end_position):
+        match = _tool_call_in_line(line.content, call_id)
         if match is not None:
             return match
     return None
@@ -74,8 +77,8 @@ def background_call(
         return None
     candidates: list[ClaudeCodeCallId] = []
     task_bytes = str(task_id).encode(TEXT_ENCODING)
-    for line in _binary_lines(path):
-        candidate = _background_candidate(line, task_bytes, task_id)
+    for line in file_lines.lines_with(path, (task_bytes,)):
+        candidate = _background_candidate(line.content, task_id)
         if candidate is not None and candidate not in candidates:
             candidates.append(candidate)
     if len(candidates) > 1:
@@ -88,11 +91,8 @@ def background_call(
 
 def _background_candidate(
     line: bytes,
-    task_bytes: bytes,
     task_id: ClaudeCodeShellId,
 ) -> ClaudeCodeCallId | None:
-    if task_bytes not in line:
-        return None
     result = _single_tool_result(line)
     if result is None or result.response.background_task_id != task_id:
         return None
@@ -113,12 +113,12 @@ def monitor_call(path: str, task_id: ClaudeCodeShellId) -> ClaudeCodeCallId | No
         return None
     task_bytes = str(task_id).encode(TEXT_ENCODING)
     monitor_calls: set[ClaudeCodeCallId] = set()
-    for line in _binary_lines(path):
-        if MONITOR_NAME_BYTES in line:
-            monitor_calls.update(_monitor_calls(line))
-        if task_bytes not in line:
+    for line in file_lines.lines_with(path, (MONITOR_NAME_BYTES, task_bytes)):
+        if MONITOR_NAME_BYTES in line.content:
+            monitor_calls.update(_monitor_calls(line.content))
+        if task_bytes not in line.content:
             continue
-        result = _single_tool_result(line)
+        result = _single_tool_result(line.content)
         if result is not None and result.call_id in monitor_calls and result.response.task_id == task_id:
             return result.call_id
     return None

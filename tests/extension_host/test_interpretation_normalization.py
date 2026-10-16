@@ -43,7 +43,10 @@ def test_shared_bodies_link_once(tmp_path: Path) -> None:
 
 
 def test_repeated_fact_uses_one_body_version(tmp_path: Path) -> None:
-    """One fact that appears in the request and the final facts uses one stored body."""
+    """One fact that appears in the request and the final facts uses one body version.
+
+    The journal stores no copy of it: the accepted fact keeps the same body.
+    """
     case = fixtures.installed(tmp_path, declarations.manifest())
     request = fixtures.proposal(case)
     request = declarations.apply(request, transforms.CanonicalTransformResult(
@@ -55,7 +58,7 @@ def test_repeated_fact_uses_one_body_version(tmp_path: Path) -> None:
     stored = storage_reads.find_interpretation(
         case.store, evidence.DEFAULT_HISTORY, request.proposal.binding.raw_event_id,
     )
-    assert counts[:2] == (1, 1)
+    assert counts[:2] == (0, 1)
     assert counts[2] == counts[3]
     assert stored == request
 

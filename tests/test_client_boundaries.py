@@ -54,6 +54,7 @@ SHARED = (
     "_render.py",
     "_render_assignments.py",
     "_render_blocks.py",
+    "_render_clock.py",
     "_render_compose.py",
     "_render_diff_models.py",
     "_render_diff_paint.py",

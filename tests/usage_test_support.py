@@ -114,15 +114,23 @@ class ClockWake(Event):
         self.clock = clock
         self.stop = stop
         self.end = clock.now + seconds
+        self.timed_waits = 0
 
     def wait(self, timeout: float | None = None) -> bool:
         """Move the clock by the wait time.
+
+        A wait with no timeout ends only when a consumer comes. The test has
+        no consumer during the wait, so the clock moves to the end time.
 
         Returns:
             False, because no consumer wakes the loop during the wait.
 
         """
-        self.clock.now += timeout or 0
+        if timeout is None:
+            self.clock.now = max(self.clock.now, self.end)
+        else:
+            self.timed_waits += 1
+            self.clock.now += timeout
         if self.clock.now >= self.end:
             self.stop.set()
         return False
