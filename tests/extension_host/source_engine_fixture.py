@@ -43,6 +43,8 @@ def engine(
     reactions = Mock(spec=ReactionLoop)
     inputs = Mock(spec=input_events.InputEvents)
     queue = Mock(spec=work_queue.WorkQueue)
+    # A controlled pass stands for a raw stage that commits facts, so its commit puts a canonical notice.
+    queue.take_notice.return_value = True
     monkeypatch.setattr("engine.worker.InputEvents", Mock(return_value=inputs))
     return EngineCase(worker.EngineWorker(
         interpreter, reactions, queue, (), extension_services.EngineExtensionServices(processing=processing),

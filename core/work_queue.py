@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Combine work notices and wait for data or a known deadline."""
 
+from collections.abc import MutableMapping
 from enum import Enum, auto
 from math import isfinite
 from threading import Condition
@@ -37,6 +38,22 @@ class WorkQueue:
             self._pending.add(work_kind)
             self._condition.notify()
 
+    def take_notice(self, work_kind: WorkKind) -> bool:
+        """Remove the notice of a stage that starts to read its input now.
+
+        A deadline of the stage stays. A writer puts its notice after its
+        commit, so a commit before this call is in the input that the stage
+        reads, and a commit after it puts the notice again.
+
+        Returns:
+            True when the stage had a notice.
+
+        """
+        with self._condition:
+            noticed = work_kind in self._pending
+            self._pending.discard(work_kind)
+            return noticed
+
     def schedule(self, work_kind: WorkKind, delay: float, key: str = "") -> None:
         """Wake a stage at its earliest known deadline."""
         with self._condition:
@@ -55,7 +72,7 @@ class WorkQueue:
         with self._condition:
             while not self._closed:
                 now = monotonic()
-                self._ready(now)
+                self._pending.update(_passed(self._deadlines, now))
                 if self._pending:
                     pending = self._pending
                     self._pending = set()
@@ -88,8 +105,18 @@ class WorkQueue:
             self._closed = True
             self._condition.notify_all()
 
-    def _ready(self, now: float) -> None:
-        for identity, deadline in tuple(self._deadlines.items()):
-            if deadline <= now:
-                self._pending.add(identity[0])
-                self._deadlines.pop(identity)
+
+def _passed(
+    deadlines: MutableMapping[tuple[WorkKind, str], float],
+    now: float,
+) -> set[WorkKind]:
+    """Remove the deadlines that passed.
+
+    Returns:
+        The stages of those deadlines.
+
+    """
+    passed = {identity for identity, deadline in deadlines.items() if deadline <= now}
+    for identity in passed:
+        deadlines.pop(identity)
+    return {work_kind for work_kind, _key in passed}

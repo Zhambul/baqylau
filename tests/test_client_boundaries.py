@@ -49,6 +49,7 @@ SHARED = (
     "_model_terminal_text.py",
     "_pane_connection.py",
     "_pane_rendering.py",
+    "_pane_screen.py",
     "_pane_signals.py",
     "_pane_state.py",
     "_render.py",

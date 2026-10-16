@@ -48,7 +48,7 @@ class Pane(_pane_rendering.PaneRendering, _pane_signals.PaneSignals, _pane_state
         self._opened = _handoff.opened(session_id, kind)
         self._due = False
         self._publish_due = False
-        self._painted = ""
+        self._written = _pane_rendering.NOTHING_WRITTEN
 
 
 def main(arguments: list[str]) -> None:
@@ -71,6 +71,7 @@ def _run_pane(host: str, port: int, session_id: str, kind: str) -> None:
     # when the new model is complete, so the pane shows the last session while
     # it connects again.
     pane = Pane(kind, session_id, _extension_sections.SectionCache(host, port, session_id, kind), _alarm)
+    _pane_signals.quiet_input()
     signal.signal(signal.SIGWINCH, pane.resized)
     signal.signal(_handoff.REPAINT_SIGNAL, pane.woken)
     signal.signal(signal.SIGALRM, pane.ticked)
@@ -78,7 +79,8 @@ def _run_pane(host: str, port: int, session_id: str, kind: str) -> None:
         _handoff.hold(session_id, kind)
         try:
             if _pane_connection.connect(pane, host, port, session_id):
-                pane.paint()
+                # A program can write to the terminal while the pane connects again.
+                pane.paint_whole()
                 _pane_connection.follow(pane, host, port, session_id)
         except (OSError, ValueError):
             time.sleep(RECONNECT_DELAY_SECONDS)

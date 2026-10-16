@@ -58,7 +58,7 @@ def last_records_with(source_reference: str, text: str) -> Iterator[NativeRecord
     """
     written_as_is = text.isprintable() and ESCAPED_CHARACTERS.isdisjoint(text)
     needle = text.encode() if written_as_is else b""
-    return _complete_records(file_lines.last_lines_with(source_reference, needle))
+    return _complete_records(file_lines.last_lines_with(source_reference, (needle,)))
 
 
 def records_with(source_reference: str, texts: tuple[str, ...]) -> Iterator[NativeRecord]:

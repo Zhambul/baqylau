@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from baqylau_extension_api.models.scopes import ExtensionScope, RepositoryScope, SessionScope
 
+from extensions.models.interpretation_reads import CanonicalPage
 from tests import storage_reads
 from tests.extension_host import (
     interpretation_core as core,
@@ -58,6 +59,16 @@ def test_small_pages_keep_mixed_order(tmp_path: Path) -> None:
     assert (*first.facts, *second.facts) == accepted
     assert first.head == second.head == accepted[-1].cursor
     assert not case.store.current_fact_page(second.facts[0].cursor, 1).facts
+
+
+def test_current_head_reads_no_facts(tmp_path: Path) -> None:
+    """A new live proposal binds to the head of the live history; the read decodes no fact."""
+    case = fixtures.installed(tmp_path)
+    assert case.store.current_head() == CanonicalPage(history_revision=HISTORY, head=0, facts=())
+    accepted = case.store.record_interpretation(core.mixed_proposal(case)).accepted
+    head = accepted[-1].cursor
+    assert case.store.current_head() == CanonicalPage(history_revision=HISTORY, head=head, facts=())
+    assert case.store.current_fact_page(0, 1).head == head
 
 
 def test_reads_survive_runtime_removal(tmp_path: Path) -> None:

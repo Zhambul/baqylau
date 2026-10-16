@@ -24,8 +24,6 @@ def ready_stages(pending: set[WorkKind]) -> set[WorkKind]:
         pending.add(WorkKind.RAW)
     if WorkKind.EXTENSION_SOURCES in pending:
         pending.add(WorkKind.RAW)
-    if WorkKind.RAW in pending:
-        pending.add(WorkKind.CANONICAL)
     return pending
 
 
@@ -42,7 +40,7 @@ class EngineWorkBatch:
     ) -> None:
         """Continue unrelated stages after a failed stage while retaining its pending work."""
         for kind in WorkKind:
-            if kind not in pending or stopped():
+            if stopped() or not self._due(kind, pending):
                 continue
             try:
                 stage(kind)
@@ -54,6 +52,23 @@ class EngineWorkBatch:
         self.failures.record(where, FailureContext())
         for kind in pending:
             self.queue.schedule(kind, 1.0, key="retry")
+
+    def _due(self, work_kind: WorkKind, pending: set[WorkKind]) -> bool:
+        """Tell whether a stage runs in this pass.
+
+        A commit of facts puts a canonical notice. A notice that an earlier
+        stage of this pass put, for example the raw stage, joins this pass, so
+        the new facts fold at once and do not start one more pass. A pass that
+        commits no fact runs no canonical stage.
+
+        Returns:
+            True when the stage is pending or got its notice in this pass.
+
+        """
+        if work_kind is WorkKind.CANONICAL:
+            noticed = self.queue.take_notice(work_kind)
+            return noticed or work_kind in pending
+        return work_kind in pending
 
 
 @dataclass

@@ -40,7 +40,6 @@ def control_service(
         typing.cast(
             "terminal_adapter.TerminalAdapter", title_adapter or automatic_naming_models_two.RecordingTitleAdapter(),
         ),
-        read_model,
     )
     return control_services.HarnessControlService(
         control_services.ControlServiceDependencies(

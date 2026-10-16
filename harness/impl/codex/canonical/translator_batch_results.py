@@ -11,6 +11,13 @@ from harness.impl.codex.ids_session_types import CodexCallId, CodexShellId
 
 type ProcessResult = bool | ExecResultRecord
 
+# The parts of `text(await tools.<name>(<arguments>));` round the name and the
+# arguments, which the match compares as they are.
+_PRINT_START = re.compile(r"\s*text\s*\(\s*await\s+tools\.")
+_ARGUMENTS_START = re.compile(r"\s*\(")
+_WHITESPACE = re.compile(r"\s*")
+_PRINT_END = re.compile(r"\s*\)\s*\)\s*;?\s*")
+
 
 def command_result_order(
     call_id: CodexCallId, calls: tuple[JavaScriptToolCall, ...],
@@ -30,22 +37,66 @@ def command_result_order(
 def ordered_command_results(javascript: str, calls: tuple[JavaScriptToolCall, ...]) -> bool:
     """Check that each command prints its result before the next command.
 
+    The script must be only `text(await tools.<name>(<arguments>));` for
+    each call, in order, with optional whitespace. A pattern for each script
+    would need a new compile each time, so the match goes part by part.
+
     Returns:
         True only for direct, sequential command prints.
 
     """
-    patterns: list[str] = []
+    position = 0
     for call in calls:
         if call.name not in {"exec_command", "write_stdin", "apply_patch"}:
             return False
-        patterns.append(
-            r"\s*text\s*\(\s*await\s+tools\."
-            + re.escape(call.name)
-            + r"\s*\(\s*"
-            + re.escape(call.arguments)
-            + r"\s*\)\s*\)\s*;?\s*",
-        )
-    return re.fullmatch("".join(patterns), javascript) is not None
+        position = _print_end(javascript, position, call)
+        if position < 0:
+            return False
+    return position == len(javascript)
+
+
+def _print_end(javascript: str, position: int, java_script_tool_call: JavaScriptToolCall) -> int:
+    """Match one printed call at a position.
+
+    Returns:
+        The position after the call, or -1 if the call is not there.
+
+    """
+    start = _PRINT_START.match(javascript, position)
+    if start is None or not javascript.startswith(java_script_tool_call.name, start.end()):
+        return -1
+    arguments_start = _ARGUMENTS_START.match(javascript, start.end() + len(java_script_tool_call.name))
+    if arguments_start is None:
+        return -1
+    arguments_end = _arguments_end(javascript, arguments_start.end(), java_script_tool_call.arguments)
+    if arguments_end < 0:
+        return -1
+    end = _PRINT_END.match(javascript, arguments_end)
+    return -1 if end is None else end.end()
+
+
+def _arguments_end(javascript: str, position: int, arguments: str) -> int:
+    """Match optional whitespace and then the arguments as they are.
+
+    Arguments with a character that is not whitespace must start where the
+    whitespace before that character starts. Arguments of only whitespace must
+    be in the whitespace.
+
+    Returns:
+        The position after the arguments, or -1 if they are not there.
+
+    """
+    whitespace = _WHITESPACE.match(javascript, position)
+    leading_whitespace = _WHITESPACE.match(arguments)
+    if whitespace is None or leading_whitespace is None:
+        return -1
+    if leading_whitespace.end() == len(arguments):
+        found = javascript.find(arguments, position, whitespace.end())
+        return found if found < 0 else found + len(arguments)
+    arguments_start = whitespace.end() - leading_whitespace.end()
+    if arguments_start < position or not javascript.startswith(arguments, arguments_start):
+        return -1
+    return arguments_start + len(arguments)
 
 
 def command_results(

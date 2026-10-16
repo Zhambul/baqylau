@@ -2,7 +2,7 @@
 """Retain failed core work before any extension-only progress update."""
 
 from pathlib import Path
-from unittest.mock import DEFAULT, Mock
+from unittest.mock import Mock
 
 import pytest
 
@@ -12,7 +12,8 @@ from tests.extension_host import reaction_fixture as fixture, source_engine_fixt
 
 MIXED_COUNT = 3
 FAILURE = "fixture write failed"
-APPLY_METHOD = "apply"
+APPLY_METHOD = "apply_page"
+CORE_COUNT = 3
 
 
 @pytest.mark.parametrize("rebuild", [False, True])
@@ -37,12 +38,12 @@ def test_engine_retries_after_core_failure(tmp_path: Path, monkeypatch: pytest.M
     fixture.append_extensions(case)
     engine = engines.engine(monkeypatch)
     engine.worker.reaction_loop = case.loop
-    apply = case.view.apply
+    apply_page = case.view.apply_page
     monkeypatch.setattr(case.view, APPLY_METHOD, Mock(side_effect=RuntimeError(FAILURE)))
     engine.run({WorkKind.CANONICAL})
     engine.queue.schedule.assert_called_once_with(WorkKind.CANONICAL, 1.0, key="retry")
     assert case.view.progress() == 0
-    monkeypatch.setattr(case.view, APPLY_METHOD, apply)
+    monkeypatch.setattr(case.view, APPLY_METHOD, apply_page)
     engine.run({WorkKind.CANONICAL})
     assert case.view.progress() == MIXED_COUNT
     assert not case.loop.tick()
@@ -63,19 +64,19 @@ def test_failed_progress_write_is_retryable(tmp_path: Path, monkeypatch: pytest.
     assert case.view.progress() == 1
 
 
-def test_partial_batch_keeps_committed_prefix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Announce committed actors, stop at the failed core fact, and retain its tail."""
+def test_failed_page_runs_no_side_effect(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page that does not commit keeps the mark, and the retry runs each side effect once."""
     case = fixture.installed(tmp_path)
     fixture.append_core(case, payloads.succeeded_turn())
     fixture.append_extensions(case)
-    apply = case.view.apply
-    monkeypatch.setattr(case.view, APPLY_METHOD, Mock(wraps=apply, side_effect=[
-        DEFAULT, DEFAULT, RuntimeError(FAILURE),
-    ]))
+    apply_page = case.view.apply_page
+    monkeypatch.setattr(case.view, APPLY_METHOD, Mock(side_effect=RuntimeError(FAILURE)))
     with pytest.raises(RuntimeError, match=FAILURE):
         case.loop.drain(bool)
-    assert case.view.progress() == MIXED_COUNT - 1
+    assert (case.view.progress(), case.reaction.seen) == (0, [])
+    monkeypatch.setattr(case.view, APPLY_METHOD, apply_page)
+    assert case.loop.drain(bool) == MIXED_COUNT + 1
+    assert not case.loop.tick()
+    seen = case.reaction.seen
+    assert (len(seen), len(set(seen))) == (CORE_COUNT, CORE_COUNT)
     case.listener.applied.assert_called_once()
-    monkeypatch.setattr(case.view, APPLY_METHOD, apply)
-    assert case.loop.drain(bool) == MIXED_COUNT - 1
-    assert case.view.progress() == MIXED_COUNT + 1

@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from engine.interpret.loop import Interpreter
-from harness.impl.codex.canonical import translator_recovery
+from harness.impl.codex.canonical import translator_history_search, translator_recovery
 from tests.e2e_replay import command_color_support
 from tests.e2e_replay.audit_replay_support import command_inputs
 from tests.provider_graph import ProviderGraph
@@ -14,6 +14,12 @@ from tests.provider_graph import ProviderGraph
 WAITING_INDEX = 5
 RESULT_INDEX = 7
 TERMINATED_EXIT = -15
+# Each search of the earlier rollout for a call or a process.
+HISTORY_SCANS = (
+    (translator_recovery, "backward_lines"),
+    (translator_history_search, "call_lines"),
+    (translator_history_search, "process_shell_call"),
+)
 
 
 # Harness limit: codex only. Replay a native command completion and a yielded background command.
@@ -24,8 +30,7 @@ def test_command_results_do_not_scan_old_history(
     monkeypatch: pytest.MonkeyPatch, restart_index: int | None, filename: str, exit_code: int, output: str,
 ) -> None:
     """Known commands reach the display without a full rollout scan."""
-    scan = Mock(wraps=translator_recovery.backward_lines)
-    monkeypatch.setattr(translator_recovery, "backward_lines", scan)
+    scans = _watch_history_scans(monkeypatch)
     application = ProviderGraph()
     tabs = command_color_support.record_colors(application)
     for index, record in enumerate(command_inputs(filename)):
@@ -42,4 +47,13 @@ def test_command_results_do_not_scan_old_history(
             command_color_support.check_color(application, tabs, "awaiting_background", "#61afef")
     command_color_support.check_color(application, tabs, "awaiting_response", "#98c379")
     if restart_index is None:
-        scan.assert_not_called()
+        assert not any(scan.called for scan in scans)
+
+
+def _watch_history_scans(monkeypatch: pytest.MonkeyPatch) -> list[Mock]:
+    scans: list[Mock] = []
+    for module, name in HISTORY_SCANS:
+        scan = Mock(wraps=getattr(module, name))
+        monkeypatch.setattr(module, name, scan)
+        scans.append(scan)
+    return scans

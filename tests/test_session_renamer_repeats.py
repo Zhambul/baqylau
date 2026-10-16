@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast
-from unittest.mock import Mock
 
 import pytest
 
@@ -31,28 +30,16 @@ FIRST_WINDOW = ids.WindowId("7")
 RESUMED_WINDOW = ids.WindowId("1")
 
 
-class _StoredSession:
-    """Return the session as the read model stores it after the title event."""
-
-    def __init__(self) -> None:
-        self.facts: session_state.SessionFacts | None = None
-
-    def read(self, session_id: ids.SessionId) -> session_state.SessionData | None:
-        if self.facts is None or self.facts.session_id != session_id:
-            return None
-        return session_state.SessionData(self.facts, (), 1)
-
-    def apply_title(self) -> None:
-        self.facts = session_state.SessionFacts(
-            session_id=SESSION,
-            harness=ids.HarnessName("claude_code"),
-            state=lifecycle.LifecycleState.RUNNING,
-            working_directory="/work",
-            started_at=1,
-            lead_actor_id=ids.ActorId("lead"),
-            title=TITLE,
-            automatic_title_internal=TITLE,
-        )
+TITLED_FACTS = session_state.SessionFacts(
+    session_id=SESSION,
+    harness=ids.HarnessName("claude_code"),
+    state=lifecycle.LifecycleState.RUNNING,
+    working_directory="/work",
+    started_at=1,
+    lead_actor_id=ids.ActorId("lead"),
+    title=TITLE,
+    automatic_title_internal=TITLE,
+)
 
 
 class _FailingOnceTerminal:
@@ -76,11 +63,11 @@ class _FailingOnceTerminal:
 class _TabbedSession:
     """Show one session in a fake kitty window, with the one renamer of the daemon."""
 
-    def __init__(self, stored: _StoredSession) -> None:
+    def __init__(self) -> None:
         self.sessions = automatic_naming_models_one.Sessions(_in_window(FIRST_WINDOW))
         self.terminal = fake_terminal.FakeTerminal(windows=(_window(FIRST_WINDOW),))
         adapter = terminal_adapter.TerminalAdapter(self.terminal.plugin(), self.sessions)
-        self.renamer = SessionRenamer(adapter, Mock(read=stored.read))
+        self.renamer = SessionRenamer(adapter)
 
     def move_to(self, window_id: ids.WindowId) -> None:
         self.sessions.stored_session = _in_window(window_id)
@@ -111,26 +98,22 @@ def test_resumed_tab_gets_the_repeated_title() -> None:
     new kitty tab. The read model already has that title, but the new tab
     does not show it.
     """
-    stored = _StoredSession()
-    tabbed = _TabbedSession(stored)
-    tabbed.renamer.react(TITLE_EVENT)
-    stored.apply_title()
-    tabbed.renamer.react(TITLE_EVENT)
+    tabbed = _TabbedSession()
+    tabbed.renamer.applied(TITLE_EVENT, None)
+    tabbed.renamer.applied(TITLE_EVENT, TITLED_FACTS)
     tabbed.move_to(RESUMED_WINDOW)
-    tabbed.renamer.react(TITLE_EVENT)
+    tabbed.renamer.applied(TITLE_EVENT, TITLED_FACTS)
 
     assert tabbed.renamed_tabs() == [(FIRST_WINDOW, TITLE), (RESUMED_WINDOW, TITLE)]
 
 
 def test_failed_rename_is_tried_again() -> None:
     """Rename the tab again when the last rename of the same title failed."""
-    stored = _StoredSession()
     terminal = _FailingOnceTerminal()
-    renamer = SessionRenamer(cast("terminal_adapter.TerminalAdapter", terminal), Mock(read=stored.read))
+    renamer = SessionRenamer(cast("terminal_adapter.TerminalAdapter", terminal))
     with pytest.raises(TerminalRenameError):
-        renamer.react(TITLE_EVENT)
-    stored.apply_title()
-    renamer.react(TITLE_EVENT)
-    renamer.react(TITLE_EVENT)
+        renamer.applied(TITLE_EVENT, None)
+    renamer.applied(TITLE_EVENT, TITLED_FACTS)
+    renamer.applied(TITLE_EVENT, TITLED_FACTS)
 
     assert terminal.titles == [TITLE, TITLE]

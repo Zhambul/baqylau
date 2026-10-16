@@ -37,14 +37,14 @@ class _NoSections:
 class _ResizeDuringBuild:
     """Build the picture of a pane, and send a resize signal during the first build."""
 
-    def __init__(self, pane: object, build: Callable[[], str], monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(self, pane: object, build: Callable[[], object], monkeypatch: pytest.MonkeyPatch) -> None:
         """Keep the pane and its real picture build."""
         self.pane = pane
         self.build = build
         self.monkeypatch = monkeypatch
         self.widths: list[int] = []
 
-    def __call__(self) -> str:
+    def __call__(self) -> object:
         """Record the width of each build.
 
         Returns:

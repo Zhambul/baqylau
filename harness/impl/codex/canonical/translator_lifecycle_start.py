@@ -9,6 +9,7 @@ import typing
 from harness.impl.codex.canonical import (
     translator_batch_results,
     translator_dependencies as dependencies,
+    translator_history_search,
     translator_lifecycle_event_dependencies as event_dependencies,
     translator_lifecycle_runtime_dependencies as runtime_dependencies,
     translator_open_turn,
@@ -213,21 +214,12 @@ class _CodexPendingShells(_CodexTranslationLifecycle):
             end_position = runtime_dependencies.translator_tool_paths.source_position(raw_event.source_position)
             if end_position is None:
                 return None
-            # False: the typed result carried the process id. True: the wrapper
-            # printed a process reference, valid only when the call says that it
-            # can print `r.session_id`.
-            # A batch keeps its result until the original call proves the order.
-            result_calls: dict[
-                dependencies.translator_id_dependencies.ids_session_types.CodexCallId,
-                translator_batch_results.ProcessResult,
-            ] = {}
-            for line in runtime_dependencies.translator_recovery.backward_lines(source_key, end_position):
-                call_record = runtime_dependencies.translator_recovery.process_shell_call_from_line(
-                    line, process_id, result_calls,
-                )
-                if call_record is not None:
-                    return self._remember_process_shell(source_key, process_id, call_record)
-            return None
+            call_record = translator_history_search.process_shell_call(
+                source_key, end_position, process_id,
+            )
+            if call_record is None:
+                return None
+            return self._remember_process_shell(source_key, process_id, call_record)
 
     def _remember_process_shell(
         self,
@@ -304,7 +296,7 @@ class _CodexPendingShells(_CodexTranslationLifecycle):
             end_position = runtime_dependencies.translator_tool_paths.source_position(raw_event.source_position) or 0
             # As in _collaboration_call, a validation error from a recovered
             # call must propagate. It must not be treated as a missing call.
-            for line in runtime_dependencies.translator_recovery.backward_lines(source_path, end_position):
+            for line in translator_history_search.call_lines(source_path, end_position, call_id):
                 opened = event_dependencies.translator_started_events.call_from_line(line, call_id)
                 if opened is not None:
                     self._call_records[key] = opened

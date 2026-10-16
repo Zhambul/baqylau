@@ -8,6 +8,7 @@ OSError, and the worker got a transport error, not "unavailable".
 
 from __future__ import annotations
 
+import gc
 from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -33,6 +34,9 @@ def test_nul_prompt_keeps_no_descriptor() -> None:
         inference_options.DefaultModelOptions(timeout_seconds=5, executable_resolver=lambda _name: "/usr/bin/true"),
     )
     service = HostInferenceService(models, "baqylau.git")
+    # Earlier tests in the same process can leave objects that close their
+    # descriptors only when they are collected. Collect them before the count.
+    gc.collect()
     before = len(tuple(DESCRIPTORS.iterdir()))
 
     with closing(terminal):

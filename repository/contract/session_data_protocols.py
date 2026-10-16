@@ -19,6 +19,7 @@ if TYPE_CHECKING:
         SessionDelta,
         SessionLead,
     )
+    from repository.contract.session_data_page import FactChanges
 
 
 class SessionDataWrite(Protocol):
@@ -31,6 +32,10 @@ class SessionDataWrite(Protocol):
         canonical_cursor: int,
     ) -> int:
         """Apply one canonical event to the read model."""
+        ...
+
+    def apply_page(self, fact_changes: Sequence[FactChanges], canonical_cursor: int) -> None:
+        """Apply the changes of a page of facts and move the progress mark to its last cursor, in one transaction."""
         ...
 
     def progress(self) -> int:

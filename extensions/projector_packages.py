@@ -10,6 +10,7 @@ from baqylau_extension_api.contracts import projection
 from baqylau_extension_api.manifest.package import ExtensionManifest
 from baqylau_extension_api.schemas import SchemaSet
 
+from extensions import package_schemas
 from extensions.models.scope_relations import ScopedSettings
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ def projector_packages(registry_packages: Sequence[RegistryPackage]) -> tuple[Pr
             runtime_revision="" if package.environment is None else package.environment.runtime_revision,
             settings=package.resolved_settings,
             manifest=package.manifest,
-            schemas=SchemaSet(package.manifest.schemas),
+            schemas=package_schemas.schema_set(package.manifest.schemas),
             projector=plugin.capabilities.projector,
         ))
     return tuple(selected)

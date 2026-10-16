@@ -34,7 +34,7 @@ def tool_call_before(
     except ValueError:
         return None
     call_bytes = str(call_id).encode(TEXT_ENCODING)
-    for line in file_lines.last_lines_with(path, call_bytes, end_position):
+    for line in file_lines.last_lines_with(path, (call_bytes,), end_position):
         match = _tool_call_in_line(line.content, call_id)
         if match is not None:
             return match

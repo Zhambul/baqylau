@@ -59,11 +59,12 @@ hooks · statusline · otel receiver  ──POST exact bytes──▶  the daemo
                        ▼
    REACTION loop: page_from(reaction_progress.canonical_cursor)
                        │
-       ├── side effects ──▶ sessions (upsert) · panes · interrupts ·
-       │                    plugin reactors · notifications
-       └── the WRITERS ──▶ session_data + session_data_actors + session_entries
-                           (ONE transaction: SessionDataRepository.apply,
-                            which also advances reaction_progress)
+       ├── 1. the WRITERS ──▶ session_data + session_data_actors + session_entries
+       │                      (ONE transaction for the whole page:
+       │                       SessionDataRepository.apply_page, which also
+       │                       advances reaction_progress)
+       └── 2. then side effects ──▶ sessions (upsert) · panes · interrupts ·
+                                    plugin reactors · notifications
 ```
 
 **TWO loops, and the split is the first thing to establish when something is
@@ -121,8 +122,10 @@ until a notice or a known deadline comes:
   deadlines, and the journal retention (each hour).
 
 One pass runs the ready stages in this order: extensions, processes, sources, extension
-sources, raw, canonical, retention. A raw notice adds the canonical stage to the same
-pass (`engine/work_batch.py`, `ready_stages`).
+sources, raw, canonical, retention. A commit of facts puts a canonical notice. When an
+earlier stage of the pass put it (for example the raw stage), the canonical stage runs in
+the same pass. A pass that commits no fact runs no canonical stage (`engine/work_batch.py`,
+`EngineWorkBatch._due`).
 
 - The `Interpreter` (`engine/interpret/loop.py`) is the sources and raw stages. It expires
   stale output followings, pulls every unfinished session's sources, and translates the
@@ -133,8 +136,14 @@ pass (`engine/work_batch.py`, `ready_stages`).
   the next proposal.
 - The `ReactionLoop` (`engine/react/loop.py`) is the canonical stage. It reads committed
   facts in COMMIT order across all sessions from `reaction_progress.canonical_cursor`,
-  runs the side-effect reactions, folds each fact through the writers, and commits the
-  read model and the new cursor in one transaction. It also owns `rebuild()`, which
+  one page of at most 500 facts at a time. It folds each fact of the page through the
+  writers in memory and commits the read model and the new cursor in one transaction
+  for the page. Each row keeps the cursor of its own fact. Only after that commit do
+  the side-effect reactions and the listeners run, fact by fact. A side effect that
+  needs the session row (the tab renamer, an `AppliedSessionListener`) gets the row as
+  its own fact left it, not the row at the end of the page, so each new title still
+  renames the tab. A page that does not commit runs no side effect and
+  does not move the cursor; the retry reads the same page again. It also owns `rebuild()`, which
   replays every fact into a cleared read model — writers only, no reactions, no
   listeners, so a rebuild never reopens a pane or fires a notification for something
   that happened last week.

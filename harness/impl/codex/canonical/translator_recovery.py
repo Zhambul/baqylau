@@ -6,9 +6,12 @@ from __future__ import annotations
 import contextlib
 import pathlib
 from dataclasses import dataclass, field
-from typing import BinaryIO
 
-from harness.impl.codex.canonical import translator_batch_results, translator_dependencies as dependencies
+from harness.impl.codex.canonical import (
+    rollout_words,
+    translator_batch_results,
+    translator_dependencies as dependencies,
+)
 from harness.impl.codex.canonical.record_tool_headers import ToolCallHeaderDocument
 from harness.impl.codex.canonical.translator_core_values import (
     BACKWARD_SCAN_CHUNK_BYTES,
@@ -132,13 +135,37 @@ class _PendingExecRecovery:
         default_factory=list,
     )
 
-    def read(self, source: BinaryIO, end_position: int) -> None:
-        """Read complete records up to the requested byte position."""
-        while source.tell() < end_position:
-            line = source.readline()
-            if not line:
-                break
-            self._observe_line(line)
+    def can_change(self, line: bytes, command_words: tuple[bytes, ...]) -> bool:
+        """Check whether a line can change which calls of the command wait.
+
+        A call of the command, a batch with the call, and the end of the
+        command have each word that all the command texts have. A result names
+        a waiting call or a kept batch. Codex gives each call its own id with
+        no `:`. So a batch that is not kept has no waiting command, and its
+        result changes nothing.
+
+        Returns:
+            True if the line has the command words or the words of a result.
+
+        """
+        if all(word in line for word in command_words):
+            return True
+        return any(word in line for word in self.result_words())
+
+    def result_words(self) -> set[bytes]:
+        """Get the byte strings of the results that can change the waiting calls.
+
+        A result names a waiting call or a kept batch. A command in a batch has
+        the id `<batch id>:<index>`, and its result names the batch.
+
+        Returns:
+            The longest word of each call id before its first `:`.
+
+        """
+        call_ids = [record.call_id for record in self.pending]
+        call_ids.extend(batch.call_id for batch in self.batches)
+        native_ids = (call_id.partition(":")[0] for call_id in call_ids)
+        return {rollout_words.longest_word(native_id) for native_id in native_ids}
 
     def observe(
         self,
@@ -163,6 +190,14 @@ class _PendingExecRecovery:
         ) and self.command_texts & command_texts(record.command) and self.pending:
             self.pending.pop(0)
 
+    def observe_line(self, line: bytes) -> None:
+        """Observe the record of one rollout line, if the line has a record."""
+        try:
+            record = dependencies.translator_codex_dependencies.rollout.parse_line(line.decode())
+        except (UnicodeDecodeError, dependencies.translator_service_dependencies.ValidationError):
+            return
+        self.observe(record)
+
     def _observe_batch(
         self, record: dependencies.record_canonical_namespaces.record_actor_records.ToolBatchRecord,
     ) -> None:
@@ -182,13 +217,6 @@ class _PendingExecRecovery:
                 self.observe(nested)
             break
         self._remove_result(record)
-
-    def _observe_line(self, line: bytes) -> None:
-        try:
-            record = dependencies.translator_codex_dependencies.rollout.parse_line(line.decode())
-        except (UnicodeDecodeError, dependencies.translator_service_dependencies.ValidationError):
-            return
-        self.observe(record)
 
     def _remove_result(
         self, result: dependencies.record_canonical_namespaces.record_tool_records.ExecResultRecord,

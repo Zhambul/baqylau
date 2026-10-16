@@ -29,7 +29,6 @@ from _render_styles import (
     _ScorePart,
 )
 from _render_width import text_width
-from _render_wrap import screen
 
 if TYPE_CHECKING:
     from _model import (
@@ -86,25 +85,28 @@ def _score_spans(visible: list[_ScorePart]) -> list[Span]:
     return content
 
 
-def scoreboard(model: SessionModel, width: int, chips: tuple[_ScorePart, ...] = ()) -> str:
-    """Return the scoreboard.
+def scoreboard(
+    model: SessionModel,
+    width: int,
+    chips: tuple[_ScorePart, ...] = (),
+) -> tuple[str, ...]:
+    """Return the rows of the scoreboard.
 
     The five status rows: who, how much said, what was done, what it cost.
 
     Returns:
-        Scoreboard.
+        The rows, top first.
 
     """
     statistics = session_statistics(model)
     tokens, cost = session_usage(model)
-    painted = [
+    return (
         *_row("⬡", _score_identity(model), width),
         *_row("✉", [_ScorePart(f"{int(statistics.actor_message_count)} msgs", MUTED)], width),
         *_row("▪", _score_activity(statistics), width),
         *_row("Σ", _score_usage(tokens, cost), width),
         *_row(" ", [*_score_detail(statistics), *chips], width),
-    ]
-    return screen(painted)
+    )
 
 
 def _score_identity(model: SessionModel) -> list[_ScorePart]:

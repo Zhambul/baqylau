@@ -46,7 +46,7 @@ def _spawned_teammate_before(path: str, before_position: str, teammate_name: str
         return None
     if not teammate_name:
         return None
-    spawned_lines = file_lines.last_lines_with(path, TEAMMATE_SPAWNED_BYTES, end_position)
+    spawned_lines = file_lines.last_lines_with(path, (TEAMMATE_SPAWNED_BYTES,), end_position)
     return next(
         (spawned for line in spawned_lines if (spawned := _spawned_teammate(line.content, teammate_name))),
         None,

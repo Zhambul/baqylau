@@ -87,7 +87,10 @@ def test_absent_runtime_clears_only_source_state(monkeypatch: pytest.MonkeyPatch
 
 
 def test_failed_capture_retains_full_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A failed runtime capture retries all dependent stages before making any source call."""
+    """A failed runtime capture retries all dependent stages before making any source call.
+
+    No stage ran, so no fact committed: the canonical stage waits for the notice of a commit.
+    """
     source = source_processing_fixture.installed(tmp_path)
     source.manager.read_state.side_effect = RuntimeError("fixture manager failed")
     engine = source_engine_fixture.engine(monkeypatch, source.runtime)
@@ -95,4 +98,4 @@ def test_failed_capture_retains_full_batch(tmp_path: Path, monkeypatch: pytest.M
     engine.interpreter.read_sources.assert_not_called()
     engine.reactions.drain.assert_not_called()
     retries = {call.args[0] for call in engine.queue.schedule.call_args_list}
-    assert retries == {WorkKind.SOURCES, WorkKind.RAW, WorkKind.CANONICAL}
+    assert retries == {WorkKind.SOURCES, WorkKind.RAW}

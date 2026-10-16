@@ -673,12 +673,12 @@ class _FixtureSeed(_FixtureFactPhases, _FixtureObservationPhase):
         from tests import frontend_fixture_runtime as runtime  # noqa: PLC0415 -- Set the fixture environment first.
 
         self._instances = runtime.registry()
-        self._instances[runtime.provider_runtime.repositories.build] = FixtureRepositoryQueries()  # type: ignore[attr-defined]
+        self._instances[runtime.provider_runtime.repositories.build] = FixtureRepositoryQueries()
         self._fake_terminal = runtime.FakeTerminal((
             runtime.window(self._active_window, tags={runtime.SESSION_WINDOW_TAG: str(self._active_session)}),
             runtime.window(self._waiting_window, tags={runtime.SESSION_WINDOW_TAG: str(self._waiting_session)}),
         ))
-        self._instances[runtime.provider_runtime.terminal_plugin.build] = self._fake_terminal.plugin()  # type: ignore[attr-defined]
+        self._instances[runtime.provider_runtime.terminal_plugin.build] = self._fake_terminal.plugin()
         self._sessions = runtime.resolve(self._instances, runtime.provider_harness_sessions.sessions)
         self._raw_events = runtime.resolve(self._instances, runtime.provider_fact_storage.raw_events)
         self._canonical_events = runtime.resolve(self._instances, runtime.provider_fact_storage.canonical_events)

@@ -8,35 +8,37 @@ share service objects.
 
 import functools
 import inspect
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import (
     Any,
-    Concatenate,
     Protocol,
     cast,
     get_type_hints,
 )
 
 from fastapi import Request
+from fastapi.concurrency import run_in_threadpool
 
-from app.injection_types import TypeHint, provider_from_hint
+from app.injection_types import provider_from_hint
 
 Instances = dict[Any, Any]
+# A registry can keep None as the instance of a build.
+NOT_BUILT = object()
+REQUEST_SIGNATURE = inspect.Signature((
+    inspect.Parameter("request", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Request),
+))
 
 
-class SingletonProvider[**ProviderArguments, Instance](Protocol):
-    """Callable provider with its original build function."""
+class SingletonProvider[Instance](Protocol):
+    """A route dependency that gives the one instance of its build in the application."""
 
-    __signature__: inspect.Signature
-    build: Callable[ProviderArguments, Instance]
+    async def __call__(self, request: Request) -> Instance:
+        """Return the instance; build it and its graph on a worker thread the first time."""
+        ...
 
-    def __call__(
-        self,
-        request: Request,
-        *args: ProviderArguments.args,
-        **keywords: ProviderArguments.kwargs,
-    ) -> Instance:
-        """Build or return one scoped instance."""
+    @property
+    def build(self) -> Callable[..., Instance]:
+        """The build of the instance, which `resolve` calls with the graph of its parameters."""
         ...
 
 
@@ -53,86 +55,63 @@ def registry() -> Instances:
 
 def seed[Instance](
     instances: Instances,
-    provider: Callable[..., Instance],
+    provider: SingletonProvider[Instance],
     instance: Instance,
 ) -> None:
     """Set one startup value before graph resolution."""
-    build = getattr(provider, "build", provider)
-    instances[build] = instance
+    instances[provider.build] = instance
 
 
-def singleton[**ProviderArguments, Instance](
-    build: Callable[ProviderArguments, Instance],
-) -> Callable[Concatenate[Request, ProviderArguments], Instance]:
+def singleton[Instance](build: Callable[..., Instance]) -> SingletonProvider[Instance]:
     """Return a provider that builds one instance per application.
+
+    The provider is a coroutine with only the request as its parameter. Thus
+    FastAPI calls it on the event loop, and it does not resolve the graph of
+    the build for each request. FastAPI runs each synchronous dependency on a
+    worker thread, and a route used to make one thread hop for each node of
+    its graph: about ten for a terminal section read. The build parameters
+    declare the graph, and `resolve` builds it the first time.
 
     Returns:
         A provider that builds one instance per application.
 
     """
-    signature = inspect.signature(build)
-    provider_parameters = (
-        inspect.Parameter(
-            "request",
-            inspect.Parameter.POSITIONAL_OR_KEYWORD,
-            annotation=Request,
-        ),
-        *signature.parameters.values(),
-    )
-    provider = cast(
-        "SingletonProvider[ProviderArguments, Instance]",
-        functools.partial(_provide_singleton, build),
-    )
+    provider = functools.partial(_provide_singleton, build)
     functools.update_wrapper(provider, build)
-    provider.__signature__ = signature.replace(parameters=provider_parameters)
-    provider.build = build
-    return cast(
-        "Callable[Concatenate[Request, ProviderArguments], Instance]",
-        provider,
-    )
+    provider.__dict__.update(__signature__=REQUEST_SIGNATURE, build=build)
+    return cast("SingletonProvider[Instance]", provider)
 
 
-def resolve[Instance](
-    instances: Instances,
-    provider: Callable[..., Instance],
-) -> Instance:
+def resolve[Instance](instances: Instances, provider: SingletonProvider[Instance]) -> Instance:
     """Build one provider outside a request from the declared graph.
 
     Returns:
         The instance.
 
     """
-    build = getattr(provider, "build", provider)
+    return _built(instances, provider.build)
+
+
+def _built[Instance](instances: Instances, provider: Callable[..., Instance]) -> Instance:
+    # A parameter can name a singleton provider or a plain build function.
+    build: Callable[..., Instance] = getattr(provider, "build", provider)
     existing_instance = instances.get(build)
     if existing_instance is not None:
         return cast("Instance", existing_instance)
     hints = get_type_hints(build, include_extras=True)
-    dependencies = _dependencies(instances, build, hints)
-    built_instance: Instance = build(**dependencies)
+    dependencies = {
+        name: _built(instances, provider_from_hint(name, hints.get(name)))
+        for name in inspect.signature(build).parameters
+    }
+    built_instance = build(**dependencies)
     instances[build] = built_instance
     return built_instance
 
 
-def _provide_singleton[**ProviderArguments, Instance](
-    singleton_build: Callable[ProviderArguments, Instance],
-    request: Request,
-    *args: ProviderArguments.args,
-    **dependencies: ProviderArguments.kwargs,
-) -> Instance:
+async def _provide_singleton[Instance](singleton_build: Callable[..., Instance], request: Request) -> Instance:
     instances: Instances = request.app.state.instances
-    if singleton_build not in instances:
-        instances[singleton_build] = singleton_build(*args, **dependencies)
-    instance: Instance = instances[singleton_build]
-    return instance
-
-
-def _dependencies(
-    instances: Instances,
-    build: Callable[..., Any],
-    hints: Mapping[str, TypeHint],
-) -> Instances:
-    dependencies: Instances = {}
-    for name in inspect.signature(build).parameters:
-        dependency_provider = provider_from_hint(name, hints.get(name))
-        dependencies[name] = resolve(instances, dependency_provider)
-    return dependencies
+    instance = instances.get(singleton_build, NOT_BUILT)
+    if instance is not NOT_BUILT:
+        return cast("Instance", instance)
+    # A build can open a store or read files, so it does not run on the event loop.
+    return await run_in_threadpool(_built, instances, singleton_build)

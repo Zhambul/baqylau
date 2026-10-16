@@ -1,10 +1,11 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """The read model over SQLite: three tables, one cursor, one write method.
 
-Every write goes through `apply`, which is one transaction over all three
-tables plus the progress mark. That is the whole concurrency design: one writer
-thread stamps rows with the event's monotonic cursor, and every reader asks the
-same question — "what changed after C?" — of an index.
+Every write goes through `apply_page`, which is one transaction over all three
+tables plus the progress mark for a page of facts. That is the whole
+concurrency design: one writer thread stamps rows with the event's monotonic
+cursor, and every reader asks the same question — "what changed after C?" — of
+an index.
 
 The canonical event cursor stamps every row that event changes. It is already
 global, monotonic, and durable, so a rebuild or a second process cannot make a
@@ -20,7 +21,7 @@ from pydantic import TypeAdapter
 from domain import entries
 from domain.ids import ActorId, HarnessName, SessionId
 from domain.lifecycle import LifecycleState
-from repository.contract import session_data as contracts
+from repository.contract import session_data as contracts, session_data_page
 from repository.impl.sqlite import (
     read_model_views,
     session_data_aggregate as aggregate_mapper,
@@ -66,15 +67,24 @@ class _SqliteSessionDataWrite(_SqliteSessionDataState):
         # process-local counter here made a daemon that started during a rebuild
         # keep handing out its stale, lower values after the rebuild finished.
         # Browsers had already passed those values and never received the rows.
-        """Apply apply.
+        """Apply one fact as a page of one fact.
 
         Returns:
-            Integer result.
+            The cursor of the fact.
 
         """
-        with self.sqlite_database.write(notify_readers=not session_data_changes.empty) as connection:
-            write_mapper.apply_changes(connection, session_id, session_data_changes, canonical_cursor)
+        fact_changes = session_data_page.FactChanges(session_id, canonical_cursor, session_data_changes)
+        self.apply_page((fact_changes,), canonical_cursor)
         return canonical_cursor
+
+    def apply_page(self, fact_changes: Sequence[session_data_page.FactChanges], canonical_cursor: int) -> None:
+        """Write the changes of a page of facts and the progress mark in one transaction.
+
+        A page with no change moves only the progress mark and wakes no reader.
+        """
+        changed = any(not fact.changes.empty for fact in fact_changes)
+        with self.sqlite_database.write(notify_readers=changed) as connection:
+            write_mapper.apply_page_changes(connection, fact_changes, canonical_cursor)
 
     def progress(self) -> int:
         """Return the progress.

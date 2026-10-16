@@ -2,15 +2,27 @@
 """Provide reaction-loop read-model operations."""
 
 import contextlib
-from dataclasses import replace
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from audit.failures import FailureContext
-from domain import actor_state, entries, event_base, events, ids as domain_ids
-from engine.react import content_checks
-from engine.react.loop_context import ReactionLoopContext
+from domain import actor_state, entries, event_base, events, ids as domain_ids, session_state
+from engine.react import content_checks, fold
+from engine.react.loop_context import ReactionLoopContext, event_context
 from engine.sessiondata import contract as sessiondata_contract
+from extensions.models.interpretations import StoredCanonicalFact
 from repository.contract import session_data
+from repository.contract.session_data_page import FactChanges
+
+
+@dataclass(frozen=True)
+class AppliedFact:
+    """One core event of a page, its changes, and its session row as this event left it."""
+
+    canonical_event: event_base.CanonicalEvent[event_base.EventPayload]
+    fact_changes: FactChanges
+    session: session_state.SessionFacts | None
 
 
 def _event_cursor(canonical_event: event_base.CanonicalEvent[event_base.EventPayload]) -> int:
@@ -18,14 +30,6 @@ def _event_cursor(canonical_event: event_base.CanonicalEvent[event_base.EventPay
         msg = "an event with no cursor was handed to the reaction loop"
         raise ValueError(msg)
     return canonical_event.cursor
-
-
-def _context(canonical_event: event_base.CanonicalEvent[event_base.EventPayload]) -> FailureContext:
-    return FailureContext(
-        session_id=canonical_event.session_id,
-        event_id=canonical_event.event_id,
-        cursor=canonical_event.cursor,
-    )
 
 
 def _state(
@@ -71,13 +75,21 @@ def _changed_actors(
 
 
 class _ReactionLoopMaterializationContext(ReactionLoopContext, Protocol):
-    def _apply_materialized_event(
+    def _fold(
         self,
         canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
         states: dict[domain_ids.SessionId, sessiondata_contract.AggregateState],
         core_transform: sessiondata_contract.CoreChangeTransform | None = None,
-    ) -> tuple[actor_state.ActorFacts, ...]:
-        """Apply one event to the aggregate."""
+    ) -> AppliedFact:
+        """Fold one event into the states of its page."""
+
+    def _fold_changes(
+        self,
+        canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
+        states: dict[domain_ids.SessionId, sessiondata_contract.AggregateState],
+        core_transform: sessiondata_contract.CoreChangeTransform | None = None,
+    ) -> AppliedFact:
+        """Fold one event and return its changes."""
 
     def _next_state(
         self,
@@ -100,15 +112,6 @@ class _ReactionLoopMaterializationContext(ReactionLoopContext, Protocol):
     ) -> None:
         """Record every empty entry body."""
 
-    def _announce(
-        self,
-        listeners: tuple[sessiondata_contract.AppliedActorListener, ...],
-        session_id: domain_ids.SessionId,
-        actors: tuple[actor_state.ActorFacts, ...],
-        canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
-    ) -> None:
-        """Notify listeners after a committed change."""
-
     def _audit_failure(self, where: str, failure_context: FailureContext) -> None:
         """Record a recoverable failure."""
 
@@ -116,49 +119,73 @@ class _ReactionLoopMaterializationContext(ReactionLoopContext, Protocol):
 class ReactionLoopMaterialization:
     """Provide read-model materialization operations."""
 
-    def _materialize(
+    def _commit_page(
         self: _ReactionLoopMaterializationContext,
-        canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
-        states: dict[domain_ids.SessionId, sessiondata_contract.AggregateState],
-        listeners: tuple[sessiondata_contract.AppliedActorListener, ...],
+        canonical_facts: Sequence[StoredCanonicalFact],
         core_transform: sessiondata_contract.CoreChangeTransform | None = None,
-    ) -> None:
-        session_id = canonical_event.session_id
-        try:
-            changed_actors = self._apply_materialized_event(canonical_event, states, core_transform)
-        except Exception:
-            self._audit_failure("session data", _context(canonical_event))
-            raise
-        self._announce(listeners, session_id, changed_actors, canonical_event)
+    ) -> tuple[AppliedFact, ...]:
+        """Fold a page of facts in memory, then commit the rows and the progress mark in one transaction.
 
-    def _apply_materialized_event(
+        A page with no core fact moves only the checked extension progress.
+        When a fold or the write fails, nothing of the page is written.
+
+        Returns:
+            Each committed core event with its changes, in cursor order.
+
+        """
+        if not canonical_facts:
+            return ()
+        last_cursor = canonical_facts[-1].cursor
+        repository = self.dependencies.session_data_repository
+        core_events = fold.core_events(canonical_facts)
+        if not core_events:
+            repository.advance_past_extensions(last_cursor)
+            return ()
+        states: dict[domain_ids.SessionId, sessiondata_contract.AggregateState] = {}
+        folded = tuple(self._fold(canonical_event, states, core_transform) for canonical_event in core_events)
+        try:
+            repository.apply_page(tuple(applied.fact_changes for applied in folded), last_cursor)
+        except Exception:
+            self._audit_failure("session data", FailureContext(cursor=last_cursor))
+            raise
+        return folded
+
+    def _fold(
         self: _ReactionLoopMaterializationContext,
         canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
         states: dict[domain_ids.SessionId, sessiondata_contract.AggregateState],
         core_transform: sessiondata_contract.CoreChangeTransform | None = None,
-    ) -> tuple[actor_state.ActorFacts, ...]:
+    ) -> AppliedFact:
+        try:
+            return self._fold_changes(canonical_event, states, core_transform)
+        except Exception:
+            self._audit_failure("session data", event_context(canonical_event))
+            raise
+
+    def _fold_changes(
+        self: _ReactionLoopMaterializationContext,
+        canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
+        states: dict[domain_ids.SessionId, sessiondata_contract.AggregateState],
+        core_transform: sessiondata_contract.CoreChangeTransform | None = None,
+    ) -> AppliedFact:
         before = states.get(canonical_event.session_id) or _state(
             self.dependencies.session_data_repository,
             canonical_event.session_id,
         )
         after = self._next_state(canonical_event, before)
-        entries = self.dependencies.session_entry_writer.entries(canonical_event)
-        self._audit_empty_bodies(canonical_event, entries)
-        changed_actors = _changed_actors(before, after)
+        session_entries = self.dependencies.session_entry_writer.entries(canonical_event)
+        self._audit_empty_bodies(canonical_event, session_entries)
         changes = session_data.SessionDataChanges(
-            entries=entries,
+            entries=session_entries,
             session=None if after.session == before.session else after.session,
-            actors=changed_actors,
+            actors=_changed_actors(before, after),
         )
         if core_transform is not None:
             changes = core_transform.transform(canonical_event, before, changes)
             after = _committed_state(before, changes)
-            changed_actors = changes.actors
-        self.dependencies.session_data_repository.apply(
-            canonical_event.session_id, changes, _event_cursor(canonical_event),
-        )
         states[canonical_event.session_id] = after
-        return changed_actors
+        fact_changes = FactChanges(canonical_event.session_id, _event_cursor(canonical_event), changes)
+        return AppliedFact(canonical_event, fact_changes, after.session)
 
     def _next_state(
         self: _ReactionLoopMaterializationContext,
@@ -169,21 +196,6 @@ class ReactionLoopMaterialization:
         for writer in self.dependencies.writers:
             state = writer.write(canonical_event, state)
         return state
-
-    def _announce(
-        self: _ReactionLoopMaterializationContext,
-        listeners: tuple[sessiondata_contract.AppliedActorListener, ...],
-        session_id: domain_ids.SessionId,
-        actors: tuple[actor_state.ActorFacts, ...],
-        canonical_event: event_base.CanonicalEvent[event_base.EventPayload],
-    ) -> None:
-        if not actors:
-            return
-        for listener in listeners:
-            try:
-                listener.applied(session_id, actors)
-            except Exception:  # noqa: BLE001 -- Audit one listener failure and continue with other listeners.
-                self._audit_failure(type(listener).__name__, _context(canonical_event))
 
     def _audit_empty_bodies(
         self: _ReactionLoopMaterializationContext,

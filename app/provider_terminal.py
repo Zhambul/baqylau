@@ -10,7 +10,6 @@ from app import (
     provider_auxiliary_storage as storage_providers,
     provider_harness_sessions as session_providers,
     provider_runtime as runtime_providers,
-    provider_session_storage as session_data_providers,
 )
 from app.injection import singleton
 from naming.renamer import SessionRenamer
@@ -37,14 +36,14 @@ Terminal = Annotated[terminal_adapter.TerminalAdapter, Depends(terminal)]
 
 
 @singleton
-def session_renamer(adapter: Terminal, session_data: session_data_providers.SessionDataStore) -> SessionRenamer:
+def session_renamer(adapter: Terminal) -> SessionRenamer:
     """Return the session title service.
 
     Returns:
         Session title service.
 
     """
-    return SessionRenamer(adapter, session_data)
+    return SessionRenamer(adapter)
 
 
 SessionTitles = Annotated[SessionRenamer, Depends(session_renamer)]

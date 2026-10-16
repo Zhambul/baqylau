@@ -30,7 +30,7 @@ from _render_tasks import (
     _rule,
     task_rows,
 )
-from _render_wrap import screen
+from _render_wrap import screen_rows, whole_screen
 
 
 def mirror(
@@ -43,8 +43,8 @@ def mirror(
 ) -> str:
     """Return the mirror.
 
-    The newest feed that the scrollback keeps, at this width. Called on every frame, on every resize and
-        on every expand — a repaint is the only update this surface has.
+    The newest feed that the scrollback keeps, at this width, as the text of
+        one whole paint. The pane writes only the changed rows of `mirror_screen`.
 
         The two link builders default to producing nothing, so a caller that wants
         the text and not the clicks (a test, a diff of two paints) gets a clean
@@ -55,7 +55,7 @@ def mirror(
 
     """
     painted = mirror_rows(model, width, copy=copy, view=view, opened=opened)
-    return mirror_screen(painted.rows, width)
+    return whole_screen(mirror_screen(painted.rows, width))
 
 
 def mirror_rows(
@@ -75,8 +75,8 @@ def mirror_rows(
     feed = scrollback_feed(FeedPaint(model, width, copy, view, opened))
     # The task panel goes LAST, and that is the whole of its placement decision.
     # This surface is newest-at-the-bottom, so the end of the paint is what a
-    # reader is actually looking at; and the pane clears its scrollback on every
-    # repaint, so there is exactly one copy of it rather than one per frame. The
+    # reader is actually looking at; and the pane never leaves an old copy of it
+    # in the scrollback, so there is exactly one copy rather than one per frame. The
     # scoreboard would have been the other candidate, but the daemon pins that
     # pane to a fixed height (terminal/adapter.py SCOREBOARD_HEIGHT), and content
     # whose size is decided by a constant in another process is a trap.
@@ -87,16 +87,24 @@ def mirror_rows(
     return MirrorRows(with_tasks, feed.shown)
 
 
-def mirror_screen(painted: list[str], width: int, sections: tuple[str, ...] = ()) -> str:
+# The header of the mirror is one truncated row. Rows leave the mirror only below it.
+MIRROR_HEADER_ROWS = 1
+
+
+def mirror_screen(
+    painted: list[str],
+    width: int,
+    sections: tuple[str, ...] = (),
+) -> tuple[str, ...]:
     """Put the header over the mirror rows; extension sections follow the task panel.
 
     Returns:
-        The whole pane.
+        The rows of the whole pane, top first.
 
     """
     if sections:
         painted = [*painted, "", _rule(width), *sections]
-    return screen(
+    return screen_rows(
         painted,
         rows(
             [Span(HEADER_TEXT, HEADER_COLOR)],

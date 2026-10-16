@@ -30,5 +30,6 @@ def reaction_loop(
             harness_reactor_context=services.control_service,
             audit_recorder=services.audit_recorder,
             changes=updates.changes,
+            session_listeners=services.session_listeners,
         ),
     )

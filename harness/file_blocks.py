@@ -11,11 +11,10 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from operator import attrgetter
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Collection, Iterator
     from typing import BinaryIO
 
 BLOCK_BYTES = 1_048_576
@@ -37,41 +36,63 @@ class FileLine:
 
 @dataclass(frozen=True)
 class LineBlock:
-    """Whole lines of a file and the byte position where the first line starts."""
+    """Whole lines of a file in the bytes of one read.
 
-    position: int
+    The lines are `content[start:stop]`. The other bytes of the read are parts
+    of lines that the next read gives whole. A search uses the indexes, so the
+    lines are not copied out of the read.
+    """
+
+    offset: int
     content: bytes
+    start: int
+    stop: int
 
-    @property
-    def end(self) -> int:
-        """The byte position after the last line."""
-        return self.position + len(self.content)
-
-    def lines_with(self, needles: tuple[bytes, ...]) -> Iterator[FileLine]:
+    def lines_with(self, needles: Collection[bytes]) -> Iterator[FileLine]:
         """Yield, in file order, each line that has one of the byte strings.
 
-        Yields:
-            The lines of this block.
-
-        """
-        found = {line for needle in needles for line in self._needle_lines(needle)}
-        yield from sorted(found, key=attrgetter("position"))
-
-    def last_lines_with(self, needle: bytes) -> Iterator[FileLine]:
-        """Yield, from the end backwards, each line that has a byte string that is not empty.
+        A byte string has no line feed. The caller can change the byte strings
+        after a line. The change counts for the lines after that line.
 
         Yields:
             The lines of this block.
 
         """
-        hit = self.content.rfind(needle)
-        while hit >= 0:
+        next_hits: dict[bytes, int] = {}
+        line_start = self.start
+        while True:
+            hits = (self._next_hit(needle, line_start, next_hits) for needle in needles)
+            hit = min(hits, default=self.stop)
+            if hit >= self.stop:
+                return
             line = self._line_at(hit)
             yield line
-            line_start = line.position - self.position
-            if not line_start:
+            line_start = line.end - self.offset
+
+    def last_lines_with(self, needles: Collection[bytes]) -> Iterator[FileLine]:
+        """Yield, from the end backwards, each line that has one of the byte strings.
+
+        A byte string has no line feed. The caller can change the byte strings
+        after a line. The change counts for the lines before that line.
+
+        Yields:
+            The lines of this block.
+
+        """
+        if self.start == self.stop:
+            return
+        last_hits: dict[bytes, int] = {}
+        # A byte string has no line feed, so the search can stop before the
+        # line feed at the end of a line.
+        search_end = self.stop - self.content.endswith(LINE_FEED, self.start, self.stop)
+        while search_end >= self.start:
+            hits = (self._last_hit(needle, search_end, last_hits) for needle in needles)
+            hit = max(hits, default=-1)
+            if hit < self.start:
                 return
-            hit = self.content.rfind(needle, 0, line_start - 1)
+            line = self._line_at(hit)
+            yield line
+            search_end = line.position - self.offset - 1
 
     def last_lines(self) -> Iterator[FileLine]:
         """Yield the lines from the end backwards.
@@ -80,37 +101,52 @@ class LineBlock:
             The lines of this block.
 
         """
-        line_end = len(self.content)
-        while line_end > 0:
+        line_end = self.stop
+        while line_end > self.start:
             line = self._line_at(line_end - 1)
             yield line
-            line_end = line.position - self.position
-
-    def split(self, index: int) -> tuple[LineBlock, LineBlock]:
-        """Split the block at an index.
-
-        Returns:
-            The bytes before the index and the bytes from the index, each with its position.
-
-        """
-        return (
-            LineBlock(self.position, self.content[:index]),
-            LineBlock(self.position + index, self.content[index:]),
-        )
+            line_end = line.position - self.offset
 
     def _line_at(self, hit: int) -> FileLine:
-        line_start = self.content.rfind(LINE_FEED, 0, hit) + 1
-        line_end = self.content.find(LINE_FEED, hit) + 1
-        if not line_end:
-            line_end = len(self.content)
-        return FileLine(self.position + line_start, self.content[line_start:line_end])
+        feed_before = self.content.rfind(LINE_FEED, self.start, hit)
+        line_start = max(feed_before + 1, self.start)
+        feed_after = self.content.find(LINE_FEED, hit, self.stop)
+        line_end = self.stop if feed_after < 0 else feed_after + 1
+        return FileLine(self.offset + line_start, self.content[line_start:line_end])
 
-    def _needle_lines(self, needle: bytes) -> Iterator[FileLine]:
-        hit = self.content.find(needle)
-        while 0 <= hit < len(self.content):
-            line = self._line_at(hit)
-            yield line
-            hit = self.content.find(needle, line.end - self.position)
+    def _next_hit(self, needle: bytes, line_start: int, next_hits: dict[bytes, int]) -> int:
+        """Find the first index at or after a line start where a byte string is.
+
+        The line start only goes up, so a found index at or after it stays
+        correct and the search does not occur again.
+
+        Returns:
+            The index, or the stop index when the byte string is not there.
+
+        """
+        hit = next_hits.get(needle, -1)
+        if hit < line_start:
+            hit = self.content.find(needle, line_start, self.stop)
+            if hit < 0:
+                hit = self.stop
+            next_hits[needle] = hit
+        return hit
+
+    def _last_hit(self, needle: bytes, search_end: int, last_hits: dict[bytes, int]) -> int:
+        """Find the last index where a byte string is before an end.
+
+        The end only goes down, so a found byte string before the end stays
+        correct and the search does not occur again.
+
+        Returns:
+            The index, or -1 when the byte string is not there.
+
+        """
+        hit = last_hits.get(needle)
+        if hit is None or hit + len(needle) > search_end:
+            hit = self.content.rfind(needle, self.start, search_end)
+            last_hits[needle] = hit
+        return hit
 
 
 def forward_blocks(source: BinaryIO, end_position: int | None) -> Iterator[LineBlock]:
@@ -121,14 +157,13 @@ def forward_blocks(source: BinaryIO, end_position: int | None) -> Iterator[LineB
 
     """
     region_end = _region_end(source, end_position)
-    source.seek(0)
-    partial_line_block = LineBlock(0, b"")
-    while partial_line_block.end < region_end:
-        chunk = source.read(min(BLOCK_BYTES, region_end - partial_line_block.end))
-        if not chunk:
+    position = 0
+    while position < region_end:
+        block = _block_from(source, position, region_end)
+        if block is None:
             return
-        block, partial_line_block = _forward_split(partial_line_block, chunk, region_end)
         yield block
+        position += block.stop
 
 
 def backward_blocks(source: BinaryIO, end_position: int | None) -> Iterator[LineBlock]:
@@ -138,45 +173,58 @@ def backward_blocks(source: BinaryIO, end_position: int | None) -> Iterator[Line
         The blocks from the end backwards, until the file starts.
 
     """
-    partial_line_block = LineBlock(_region_end(source, end_position), b"")
-    while partial_line_block.position > 0:
-        start = max(0, partial_line_block.position - BLOCK_BYTES)
-        source.seek(start)
-        size = partial_line_block.position - start
-        chunk = source.read(size)
-        if len(chunk) != size:
+    block_end = _region_end(source, end_position)
+    while block_end > 0:
+        block = _block_before(source, block_end)
+        if block is None:
             return
-        block, partial_line_block = _backward_split(start, chunk + partial_line_block.content)
         yield block
+        block_end = block.offset + block.start
 
 
-def _forward_split(
-    partial_line_block: LineBlock, chunk: bytes, region_end: int,
-) -> tuple[LineBlock, LineBlock]:
-    """Split the read bytes at the last line feed.
-
-    Returns:
-        The whole lines, and the start of a line that the next read ends.
-
-    """
-    lines = LineBlock(partial_line_block.position, partial_line_block.content + chunk)
-    if lines.end == region_end:
-        return lines, LineBlock(region_end, b"")
-    return lines.split(lines.content.rfind(LINE_FEED) + 1)
-
-
-def _backward_split(start: int, content: bytes) -> tuple[LineBlock, LineBlock]:
-    """Split the read bytes after the first line feed.
+def _block_from(source: BinaryIO, position: int, region_end: int) -> LineBlock | None:
+    """Read the whole lines from a position. A line longer than a block comes in a larger read.
 
     Returns:
-        The whole lines, and the end of a line that starts before the read.
+        The block, or None when the file became shorter during the read.
 
     """
-    # Before the first line feed is the end of a line that starts before the read.
-    first_feed = content.find(LINE_FEED)
-    line_end_size = first_feed + 1 or len(content) if start else 0
-    line_end, lines = LineBlock(start, content).split(line_end_size)
-    return lines, line_end
+    size = BLOCK_BYTES
+    while True:
+        wanted = min(size, region_end - position)
+        source.seek(position)
+        content = source.read(wanted)
+        at_region_end = position + len(content) == region_end
+        stop = len(content) if at_region_end else content.rfind(LINE_FEED) + 1
+        if stop:
+            return LineBlock(position, content, 0, stop)
+        if len(content) < wanted:
+            return None
+        size *= 2
+
+
+def _block_before(source: BinaryIO, block_end: int) -> LineBlock | None:
+    """Read the whole lines before a position. A line longer than a block comes in a larger read.
+
+    Before the first line feed of a read is the end of a line that can start
+    before the read, and the next read gives that line whole.
+
+    Returns:
+        The block, or None when the file became shorter during the read.
+
+    """
+    size = BLOCK_BYTES
+    while True:
+        offset = max(0, block_end - size)
+        source.seek(offset)
+        content = source.read(block_end - offset)
+        if len(content) != block_end - offset:
+            return None
+        start = content.find(LINE_FEED) + 1 if offset else 0
+        # A read with no line feed before its last byte has no whole line.
+        if not offset or 0 < start < len(content):
+            return LineBlock(offset, content, start, len(content))
+        size *= 2
 
 
 def _region_end(source: BinaryIO, end_position: int | None) -> int:

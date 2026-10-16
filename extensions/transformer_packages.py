@@ -16,7 +16,7 @@ from baqylau_extension_api.models import (
 from baqylau_extension_api.projection_transform import results as transform_results
 from baqylau_extension_api.schemas import SchemaSet
 
-from extensions import pass_health, processing_selection as selection, projection_models
+from extensions import package_schemas, pass_health, processing_selection as selection, projection_models
 from extensions.models import interpretations, scope_relations
 
 if TYPE_CHECKING:
@@ -56,7 +56,7 @@ def projection_transformer_packages(
             runtime_revision="" if package.environment is None else package.environment.runtime_revision,
             settings=package.resolved_settings,
             manifest=package.manifest,
-            schemas=SchemaSet(package.manifest.schemas),
+            schemas=package_schemas.schema_set(package.manifest.schemas),
             transformer=plugin.capabilities.projection_transformer,
         ))
     return tuple(selected)

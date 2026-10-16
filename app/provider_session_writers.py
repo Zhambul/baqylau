@@ -97,3 +97,20 @@ AppliedListeners = Annotated[
     tuple[contract.AppliedActorListener, ...],
     Depends(applied_listeners),
 ]
+
+
+@singleton
+def session_listeners(titles: terminal_providers.SessionTitles) -> tuple[contract.AppliedSessionListener, ...]:
+    """Return the side effects that need the session row as each fact left it.
+
+    Returns:
+        The session renamer.
+
+    """
+    return (titles,)
+
+
+SessionListeners = Annotated[
+    tuple[contract.AppliedSessionListener, ...],
+    Depends(session_listeners),
+]

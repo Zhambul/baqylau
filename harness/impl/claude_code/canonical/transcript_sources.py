@@ -97,7 +97,7 @@ def tool_call_before(path: str, call_id: claude_ids.ClaudeCodeCallId, end_positi
 
     """
     call_bytes = str(call_id).encode(TEXT_ENCODING)
-    call_lines = file_lines.last_lines_with(path, call_bytes, end_position)
+    call_lines = file_lines.last_lines_with(path, (call_bytes,), end_position)
     return any(line_has_tool_call(line.content, call_id) for line in call_lines)
 
 

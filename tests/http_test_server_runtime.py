@@ -141,16 +141,6 @@ def application() -> contract_dependencies.canonical_runtime.ProviderGraph:
     return application
 
 
-def fixed[FixedValue](fixed_value: FixedValue) -> standard_dependencies.collections_abc.Callable[[], FixedValue]:
-    """Build a fixed-value provider without query parameters.
-
-    Returns:
-        A callable with no arguments that returns the supplied value.
-
-    """
-    return lambda: fixed_value
-
-
 def start_server(
     web_application: library_dependencies.fastapi.FastAPI, bound_socket: standard_dependencies.socket.socket,
 ) -> tuple[http_test_pane_models.RunningDaemon, standard_dependencies.threading.Thread]:

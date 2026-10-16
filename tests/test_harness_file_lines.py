@@ -67,7 +67,7 @@ def _assert_same_lines(path: Path, end_position: int | None, needle: bytes) -> N
     expected = _readline_lines(path, end_position)
     name = str(path)
     found = _pairs(file_lines.lines_with(name, (needle, b"zz"), end_position))
-    found_backwards = _pairs(file_lines.last_lines_with(name, needle, end_position))
+    found_backwards = _pairs(file_lines.last_lines_with(name, (needle,), end_position))
     assert found == _with_needles(expected, needle, b"zz")
     assert _pairs(file_lines.last_lines(name, end_position)) == list(reversed(expected))
     assert found_backwards == list(reversed(_with_needles(expected, needle)))
@@ -92,5 +92,5 @@ def test_a_missing_file_has_no_lines(tmp_path: Path) -> None:
     path = str(tmp_path / "missing.jsonl")
 
     assert not list(file_lines.lines_with(path, (b"a",)))
-    assert not list(file_lines.last_lines_with(path, b"a"))
+    assert not list(file_lines.last_lines_with(path, (b"a",)))
     assert not list(file_lines.last_lines(path))

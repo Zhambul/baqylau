@@ -34,6 +34,16 @@ def retained_manifest(connection: sqlite3.Connection, package_digest: str) -> Ex
     Returns:
         The retained package declaration required by this operation.
 
+    """
+    return ExtensionManifest.model_validate_json(retained_manifest_text(connection, package_digest))
+
+
+def retained_manifest_text(connection: sqlite3.Connection, package_digest: str) -> str:
+    """Read the stored text of a captured declaration before its check.
+
+    Returns:
+        The exact stored manifest text.
+
     Raises:
         ValueError: If no checked manifest exists for the selected digest.
 
@@ -44,7 +54,7 @@ def retained_manifest(connection: sqlite3.Connection, package_digest: str) -> Ex
     if row is None:
         message = "lifecycle selection requires a retained package manifest"
         raise ValueError(message)
-    return ExtensionManifest.model_validate_json(str(row["manifest"]))
+    return str(row["manifest"])
 
 
 def selected_overrides(

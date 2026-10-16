@@ -54,6 +54,7 @@ def reaction_services(
     harnesses: registry_providers.Registry,
     control_service: control_providers.Controls,
     audit: audit_providers.Recorder,
+    session_listeners: writer_providers.SessionListeners,
 ) -> loop_resources.ReactionServices:
     """Return supporting services for the reaction loop.
 
@@ -66,6 +67,7 @@ def reaction_services(
         harnesses,
         control_service,
         audit,
+        session_listeners,
     )
 
 

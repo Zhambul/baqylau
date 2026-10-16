@@ -213,7 +213,7 @@ This change does not complete P04-T03, permit core raw changes, solve aggregate 
 
 ## Current mixed core consumer evidence
 
-The [mixed core consumer record](phases/04-events.md#work-record--mixed-core-consumption) connects the core reaction loop to a narrow mixed fact reader. Only core facts enter core reactions. A checked transaction advances past extension facts without session rows or display notices. It cannot skip an unprocessed core fact. A failed core write stops the batch and reaches the existing engine retry; the accepted prefix keeps its checkpoint and notices.
+The [mixed core consumer record](phases/04-events.md#work-record--mixed-core-consumption) connects the core reaction loop to a narrow mixed fact reader. Only core facts enter core reactions. A checked transaction advances past extension facts without session rows or display notices. It cannot skip an unprocessed core fact. A failed core write stops the page and reaches the existing engine retry: no row of that page commits, no side effect runs, and the retry reads the same page again. Earlier pages keep their checkpoint and notices.
 
 This step adds 31 cases: 30 host cases and one SDK case. Forty-three existing mapper round trips now use the production committed mapper. The focused run passes 181 tests. Checks include all three supported source scopes, more than one page, later core work, candidate exclusion, retry, rebuild, prefix failure, and real SQL INSERT, UPDATE, and COMMIT rollback. The private-daemon case uses an actual external worker and verifies source-to-fact consumption, no false display rows, disable, and restart. Seeded local read fixtures do not claim worker acceptance.
 

@@ -9,6 +9,7 @@ clock tick.
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import TYPE_CHECKING
 
@@ -20,6 +21,8 @@ if TYPE_CHECKING:
 WIDTH = 80
 SESSION = "session-paint-count"
 CLEAR = "\x1b[H\x1b[2J\x1b[3J"
+# The start of a whole picture, or of a write of the changed rows in place.
+WRITE = re.compile(r"\x1b\[H\x1b\[2J\x1b\[3J|\x1b\[\d+H\x1b\[J")
 FRAME_COUNT = 50
 TICK_COUNT = 10
 
@@ -102,7 +105,7 @@ def _ticked_pictures(
     for _ in range(TICK_COUNT):
         now[0] += 1
         pane.ticked()  # type: ignore[attr-defined]
-    return capsys.readouterr().out.count(CLEAR)
+    return len(WRITE.findall(capsys.readouterr().out))
 
 
 def test_clock_tick_writes_only_a_changed_picture(

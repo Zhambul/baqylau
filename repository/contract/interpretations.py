@@ -34,6 +34,10 @@ class InterpretationRepository(CanonicalFactReader, Protocol):
         """Commit several complete interpretations in order, in one transaction, or none of them."""
         ...
 
+    def current_head(self) -> CanonicalPage:
+        """Read the head of the live history, with no facts."""
+        ...
+
     def find_fact(self, history_revision: str, event_id: CanonicalEventId) -> StoredCanonicalFact | None:
         """Read one accepted fact body from an explicit history."""
         ...

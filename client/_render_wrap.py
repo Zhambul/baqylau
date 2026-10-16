@@ -20,7 +20,7 @@ from _render_styles import (
 from _render_width import first_cell, text_width
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
 _ATOMS = re.compile(r"[ \t]+|[^ \t]+")
 
@@ -132,5 +132,24 @@ def screen(painted: list[str], header: Iterable[str] = ()) -> str:
         Screen.
 
     """
-    visible_rows = [*header, *painted[-SCROLLBACK_ROWS:]]
-    return CLEAR + "\n".join(visible_rows) + RESET
+    return whole_screen(screen_rows(painted, header))
+
+
+def screen_rows(painted: list[str], header: Iterable[str] = ()) -> tuple[str, ...]:
+    """Return the rows of a whole pane: an optional header, and the rows that fit.
+
+    Returns:
+        The rows, top first.
+
+    """
+    return (*header, *painted[-SCROLLBACK_ROWS:])
+
+
+def whole_screen(rows: Sequence[str]) -> str:
+    """Return the text that clears the screen and its scrollback, and writes each row.
+
+    Returns:
+        The text of one whole paint.
+
+    """
+    return CLEAR + "\n".join(rows) + RESET

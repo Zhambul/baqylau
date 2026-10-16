@@ -59,7 +59,7 @@ def assert_launch_schema(paths: dict[str, JsonValue]) -> None:
 def server[Override](
     application: contract_dependencies.canonical_runtime.ProviderGraph,
     override: tuple[
-        standard_dependencies.collections_abc.Callable[..., Override],
+        library_dependencies.injection.SingletonProvider[Override],
         Override,
     ]
     | None = None,

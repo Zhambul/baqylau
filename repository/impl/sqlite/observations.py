@@ -11,6 +11,8 @@ from repository.impl.sqlite import observation_codec as codec, observation_valid
 from repository.impl.sqlite.connection import SqliteDatabase
 
 MAX_OBSERVATION_PAGE = 1000
+# A new adapter compiles its validator again. That takes about 30 microseconds for each page read.
+_PAGE_NUMBER = TypeAdapter[StrictInt](StrictInt)
 
 
 class SqliteObservationRepository(ObservationRepository):
@@ -61,8 +63,8 @@ class SqliteObservationRepository(ObservationRepository):
 
 
 def _validate_page(after_cursor: int, limit: int) -> None:
-    checked_cursor = TypeAdapter[StrictInt](StrictInt).validate_python(after_cursor)
-    checked_limit = TypeAdapter[StrictInt](StrictInt).validate_python(limit)
+    checked_cursor = _PAGE_NUMBER.validate_python(after_cursor)
+    checked_limit = _PAGE_NUMBER.validate_python(limit)
     if checked_cursor < 0 or not 1 <= checked_limit <= MAX_OBSERVATION_PAGE:
         message = "observation cursor and page limit are invalid"
         raise ValueError(message)

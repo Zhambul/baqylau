@@ -188,6 +188,8 @@ def test_owned_packages_never_use_raw() -> None:
             # Typed scope schedules and active reader lookup, never feature JSON.
             "extensions/source_resources.py": {"scopes"},
             "extensions/source_selection.py": {"select_readers", "readers"},
+        # The next or last place of each byte string in one block of a file search.
+        "harness/file_blocks.py": {"next_hits", "last_hits"},
         "harness/impl/claude_code/canonical/idle_event_source.py": {"_notification_positions", "positions"},
         "harness/impl/claude_code/canonical/message_background_values.py": {"BACKGROUND_OUTCOMES"},
         "harness/impl/claude_code/canonical/message_idle_events.py": {"_notifications_by_actor", "notifications"},
@@ -236,7 +238,7 @@ def test_owned_packages_never_use_raw() -> None:
             "FILE_ACTIONS",
             "GOAL_STATES",
         },
-        "harness/impl/codex/canonical/translator_lifecycle_start.py": {"result_calls"},
+        "harness/impl/codex/canonical/translator_history_search.py": {"result_calls"},
         "harness/impl/codex/canonical/translator_lifecycle_state.py": {
             "_active_turns",
             "_call_records",

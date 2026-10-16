@@ -15,6 +15,23 @@ _.do_POST
 # Watchdog calls this method when it receives a file-system event.
 _.on_any_event
 
+# The watchdog 6.0.0 FSEvents C callback calls this emitter method, and the
+# watchdog emitter reads these flags of each native change by name
+# (core/fsevents_observer.py).
+_.events_callback
+_.is_root_changed
+_.is_created
+_.is_removed
+_.is_inode_meta_mod
+_.is_renamed
+_.is_modified
+_.is_owner_change
+_.is_xattr_mod
+
+# The test application and the frontend fixture server step the engine and
+# reaction loops one pass at a time; the daemon drains them.
+_.tick
+
 # Uvicorn's server calls this method between its start and its stop, and
 # its protocols read the headers from this state.
 _.main_loop

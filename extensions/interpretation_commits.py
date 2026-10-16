@@ -75,8 +75,10 @@ class InterpretationCommits:
         self._waiting.clear()
         if not proposed:
             return
+        # The repository checks each complete commit before its write. A check
+        # here also would check each proposal one more time.
         commits = tuple(
-            InterpretationCommit(proposal=waiting.proposal, completed_at=self.callbacks.clock())
+            InterpretationCommit.model_construct(proposal=waiting.proposal, completed_at=self.callbacks.clock())
             for waiting in proposed
         )
         for waiting, outcome in zip(proposed, self._outcomes(commits), strict=True):

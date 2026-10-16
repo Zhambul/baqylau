@@ -41,7 +41,7 @@ DEVICE_ID_FIELD = "device_id"
 def running_server[Override](
     application: contract_dependencies.canonical_runtime.ProviderGraph,
     override: tuple[
-        standard_dependencies.collections_abc.Callable[..., Override],
+        library_dependencies.injection.SingletonProvider[Override],
         Override,
     ]
     | None = None,

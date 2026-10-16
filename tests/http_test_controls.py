@@ -24,19 +24,22 @@ type JsonValue = bool | float | int | str | list[JsonValue] | dict[str, JsonValu
 
 def web_application[Override](
     application: contract_dependencies.canonical_runtime.ProviderGraph,
-    override: tuple[standard_dependencies.collections_abc.Callable[..., Override], Override] | None,
+    override: tuple[library_dependencies.injection.SingletonProvider[Override], Override] | None,
 ) -> library_dependencies.fastapi.FastAPI:
     """Build the HTTP application with an optional provider override.
+
+    The override goes into the registry of the application. A request builds
+    each singleton from the registry, so a service that the route builds after
+    the override also gets the test value.
 
     Returns:
         The configured test application.
 
     """
-    web_application = library_dependencies.build_web_application(application.instances)
     if override is not None:
         provider, override_dependency = override
-        web_application.dependency_overrides[provider] = http_test_server_runtime.fixed(override_dependency)
-    return web_application
+        library_dependencies.injection.seed(application.instances, provider, override_dependency)
+    return library_dependencies.build_web_application(application.instances)
 
 
 def get(server: http_test_pane_models.RunningDaemon, path: str) -> http_test_requests.HttpGetResponse:

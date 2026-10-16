@@ -84,9 +84,14 @@ def test_change_batch_announces_after_error() -> None:
 
 
 def test_history_error_still_notifies_listeners(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Report applied actors when a later history read fails."""
+    """Report applied actors when a later history read fails.
+
+    The first page ends before the head, so the drain reads a second page.
+    """
     listener = Mock()
-    loop, read_model, audit = loop_support.loop_over(tmp_path, fixtures.alive(), listener=listener)
+    loop, read_model, audit = loop_support.loop_over(
+        tmp_path, (*fixtures.alive(), fixtures.succeeded_turn()), listener=listener,
+    )
     monkeypatch.setattr(
         loop.dependencies.canonical_fact_reader,
         "current_fact_page",

@@ -74,8 +74,8 @@ def test_chip_line_feed_adds_no_row() -> None:
     ]})
 
     chips = sections.score_chips(reply)
-    screen = render.scoreboard(_session_model(), WIDTH * 2, chips)
-    painted = ANSI.sub("", screen).split("\n")
+    rows = render.scoreboard(_session_model(), WIDTH * 2, chips)
+    painted = [ANSI.sub("", row) for row in rows]
 
     assert [chip.text for chip in chips] == ["CI: build failed see the log", "Notes for today"]
     assert len(painted) == SCOREBOARD_ROWS

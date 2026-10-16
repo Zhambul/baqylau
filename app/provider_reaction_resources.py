@@ -49,7 +49,6 @@ def reaction_control_resources(
     interrupts: support_providers.InterruptTracking,
     harnesses: registry_providers.Registry,
     jobs: storage_providers.NamingJobs,
-    titles: terminal_providers.SessionTitles,
 ) -> reaction_resources.ReactionControlResources:
     """Return control resources for committed-event reactions.
 
@@ -61,7 +60,6 @@ def reaction_control_resources(
         interrupts,
         harnesses,
         jobs,
-        titles,
     )
 
 

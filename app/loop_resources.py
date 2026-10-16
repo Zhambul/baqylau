@@ -55,3 +55,4 @@ class ReactionServices:
     harness_registry: HarnessRegistry
     control_service: HarnessControlService
     audit_recorder: AuditRecorder
+    session_listeners: tuple[session_contract.AppliedSessionListener, ...]

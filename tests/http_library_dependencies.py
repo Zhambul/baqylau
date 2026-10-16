@@ -13,3 +13,4 @@ import uvicorn as uvicorn
 from pydantic import TypeAdapter as TypeAdapter
 
 from api.app import build_web_application as build_web_application
+from app import injection as injection

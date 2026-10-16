@@ -4,7 +4,9 @@
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
+from extensions.models.interpretations import InterpretationCommit
 from tests import sqlite_migration_fixture as snapshots
 from tests.extension_host import interpretation_fixture as fixtures, observation_requests as originals
 
@@ -82,3 +84,15 @@ def test_trace_cannot_be_omitted(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="untranslated raw output"):
         case.store.record_interpretation(request)
     assert snapshots.snapshot(case.store.database) == before
+
+
+def test_unchecked_commit_is_checked_before_write(tmp_path: Path) -> None:
+    """The live pass makes its commits with no check; the repository checks each one before the write."""
+    case = fixtures.installed(tmp_path)
+    request = fixtures.proposal(case)
+    database = case.store.database
+    before = snapshots.snapshot(database)
+    unchecked = InterpretationCommit.model_construct(proposal=request.proposal, completed_at="not a time")
+    with pytest.raises(ValidationError, match="completed_at"):
+        case.store.record_interpretations((unchecked,))
+    assert snapshots.snapshot(database) == before

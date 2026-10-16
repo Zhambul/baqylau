@@ -326,13 +326,13 @@ def test_scoreboard_clock_moves_between_frames(monotonic_clock: Mock) -> None:
     render = test_client_loading.load_shared(RENDER_MODULE_NAME)
 
     working, render = client_test_render_support.scoreboard_with(model_module, render, active=True)
-    assert "1m40s" in render.scoreboard(working, STANDARD_RENDER_WIDTH)
+    assert "1m40s" in "\n".join(render.scoreboard(working, STANDARD_RENDER_WIDTH))
     monotonic_clock.return_value = SCOREBOARD_ELAPSED_SECONDS
-    assert "2m10s" in render.scoreboard(working, STANDARD_RENDER_WIDTH)
+    assert "2m10s" in "\n".join(render.scoreboard(working, STANDARD_RENDER_WIDTH))
 
     idle, render = client_test_render_support.scoreboard_with(model_module, render, active=False)
     monotonic_clock.return_value += SCOREBOARD_ELAPSED_SECONDS
-    assert "1m40s" in render.scoreboard(idle, STANDARD_RENDER_WIDTH)
+    assert "1m40s" in "\n".join(render.scoreboard(idle, STANDARD_RENDER_WIDTH))
 
 
 def _send_otlp_export(

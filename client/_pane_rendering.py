@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from typing import TYPE_CHECKING, Protocol
 
 import _extension_sections
 import _handoff
+import _pane_screen
 import _render
 
 if TYPE_CHECKING:
@@ -18,6 +20,9 @@ if TYPE_CHECKING:
     import _pane_signals
 
 FALLBACK_WIDTH = 80
+FALLBACK_LINES = 24
+# The pane wrote no picture yet.
+NOTHING_WRITTEN = _pane_screen.NOTHING
 # The shortest alarm of a scoreboard tick. A zero alarm is no alarm.
 MINIMUM_TICK_SECONDS = 0.1
 
@@ -29,7 +34,18 @@ def terminal_width() -> int:
         The current terminal width.
 
     """
-    return shutil.get_terminal_size((FALLBACK_WIDTH, 24)).columns or FALLBACK_WIDTH
+    return terminal_size().columns
+
+
+def terminal_size() -> os.terminal_size:
+    """Return the current terminal size, with at least one column and one line.
+
+    Returns:
+        The columns and the lines of the terminal.
+
+    """
+    size = shutil.get_terminal_size((FALLBACK_WIDTH, FALLBACK_LINES))
+    return os.terminal_size((size.columns or FALLBACK_WIDTH, size.lines or FALLBACK_LINES))
 
 
 def _kept_count(model: _model.SessionModel, width: int, widest: int, opened: frozenset[str], shown: int) -> int:
@@ -57,7 +73,7 @@ class _PaneRenderingContext(Protocol):
     _opened: frozenset[str]
     _due: bool
     _publish_due: bool
-    _painted: str
+    _written: _pane_screen.Written
 
     def paint(self) -> None:
         """Paint one complete terminal pane."""
@@ -74,7 +90,7 @@ class _PaneRenderingContext(Protocol):
     def _publish(self) -> None:
         """Publish copy targets."""
 
-    def _picture(self) -> str:
+    def _picture(self) -> _pane_screen.Picture:
         """Build the current pane picture."""
 
     def _next_tick(self) -> float:
@@ -88,22 +104,23 @@ class PaneRendering:
         """Paint one complete terminal pane.
 
         A resize signal that comes during the paint paints the pane again at
-        the new width. The pane writes a picture only when it is not the
-        picture on the screen, so a clock tick or a frame that changes nothing
-        that the pane shows writes nothing. The paint shows each frame until
-        now, so it sets the alarm to the next scoreboard tick, or to no alarm.
+        the new width. The pane writes only the rows that are not the rows on
+        the screen, so a clock tick or a frame that changes nothing that the
+        pane shows writes nothing. The paint shows each frame until now, so it
+        sets the alarm to the next scoreboard tick, or to no alarm.
         """
         if self._busy:
             self._resized = True
             return
         with self._busy_state():
             self._resized = False
-            self.width = terminal_width()
-            picture = self._picture()
-            if picture != self._painted:
-                sys.stdout.write(picture)
+            size = terminal_size()
+            self.width = size.columns
+            text, written = _pane_screen.update(self._written, self._picture(), size)
+            self._written = written
+            if text:
+                sys.stdout.write(text)
                 sys.stdout.flush()
-                self._painted = picture
             if self._publish_due:
                 self._publish_due = False
                 self._publish()
@@ -128,7 +145,7 @@ class PaneRendering:
         shown = _render.mirror_rows(model, widest).shown
         return shown == len(list(model.feed()))
 
-    def _picture(self: _PaneRenderingContext) -> str:
+    def _picture(self: _PaneRenderingContext) -> _pane_screen.Picture:
         if self.kind == "mirror":
             painted = _render.mirror_rows(
                 self.model,
@@ -147,11 +164,12 @@ class PaneRendering:
             kept = _kept_count(self.model, self.width, self._widest, self._opened, painted.shown)
             self.model.keep_newest(max(painted.shown, kept))
             sections = _extension_sections.mirror_rows(self.sections.current(self.width), self.width)
-            return _render.mirror_screen(painted.rows, self.width, sections)
+            rows = _render.mirror_screen(painted.rows, self.width, sections)
+            return _pane_screen.Picture(rows, _render.MIRROR_HEADER_ROWS)
         # The scoreboard shows no feed item, so it keeps none.
         self.model.keep_newest(0)
         chips = _extension_sections.score_chips(self.sections.current(self.width))
-        return _render.scoreboard(self.model, self.width, chips)
+        return _pane_screen.Picture(_render.scoreboard(self.model, self.width, chips))
 
     def _copy_link(self: _PaneRenderingContext, name: str) -> str:
         return _render.COPY_SCHEME % (self.session_id, self.kind, name)

@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Receive native input changes without scanning on a timer."""
 
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -8,10 +9,17 @@ from threading import Lock
 from typing import TYPE_CHECKING
 
 from watchdog.events import FileSystemEvent, FileSystemEventHandler
-from watchdog.observers import Observer
 
 from core.input_paths import InputGroup, InputPaths, existing_parent
 from core.kernel_events import KernelEvents
+
+if sys.platform == "darwin":
+    # The watchdog FSEvents observer keeps memory for each change (see the module).
+    from core.fsevents_observer import observer as native_observer
+else:
+    from watchdog.observers import Observer
+
+    native_observer = Observer
 
 if TYPE_CHECKING:
     from watchdog.observers.api import ObservedWatch
@@ -32,7 +40,7 @@ class InputEvents(FileSystemEventHandler):
         """
         self._changed = changed
         self._profiles = profiles
-        self._observer = Observer()
+        self._observer = native_observer()
         self._watches: dict[Path, ObservedWatch] = {}
         self._paths = InputPaths()
         self._lock = Lock()

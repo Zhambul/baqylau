@@ -5,8 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from api.extensions import terminal_models
-from api.extensions.terminal_section_routes import section_request
+from api.extensions.terminal_section_routes import section_scope
 from domain import lifecycle, session_state
 from domain.ids import ActorId, HarnessName, SessionId
 from repository.contract.session_data import SessionLead
@@ -18,7 +17,6 @@ if TYPE_CHECKING:
 
 SESSION = SessionId("session-one")
 LEAD = ActorId("session-one:lead")
-VIEWPORT_SIZE = 40
 
 
 class _LeadOnlyStore:
@@ -54,9 +52,9 @@ def test_section_scope_reads_only_the_session_row() -> None:
     """
     store = cast("SessionDataStore", _LeadOnlyStore())
 
-    known = section_request(SESSION, terminal_models.CorePane.MIRROR, VIEWPORT_SIZE, VIEWPORT_SIZE, store)
-    unknown = section_request("session-two", terminal_models.CorePane.MIRROR, VIEWPORT_SIZE, VIEWPORT_SIZE, store)
+    known = section_scope(SESSION, store)
+    unknown = section_scope(SessionId("session-two"), store)
 
-    assert known.scope is not None
-    assert (known.scope.session_id, known.scope.actor_id) == (SESSION, LEAD)
-    assert unknown.scope is None
+    assert known is not None
+    assert (known.session_id, known.actor_id) == (SESSION, LEAD)
+    assert unknown is None

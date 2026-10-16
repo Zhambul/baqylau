@@ -17,10 +17,12 @@ from repository.mapper.documents import encode_document
 
 if TYPE_CHECKING:
     import sqlite3
+    from collections.abc import Sequence
 
     from domain.entries import SessionEntry
     from domain.ids import SessionId
     from repository.contract.session_data import SessionDataChanges
+    from repository.contract.session_data_page import FactChanges
 
 _ENTRY_SQL = (
     "INSERT OR IGNORE INTO session_entries(commit_cursor, position, entry_id, session_id, entry_type, actor_id, "
@@ -28,14 +30,25 @@ _ENTRY_SQL = (
 )
 
 
-def apply_changes(
+def apply_page_changes(
     connection: sqlite3.Connection,
-    session_id: SessionId,
-    session_data_changes: SessionDataChanges,
+    fact_changes: Sequence[FactChanges],
     canonical_cursor: int,
 ) -> None:
-    """Write one canonical change set and its progress mark."""
-    write_changes(connection, session_id, session_data_changes, canonical_cursor)
+    """Write the change sets of a page of facts in cursor order, then the progress mark of the page.
+
+    Each fact writes its rows with its own cursor, so a reader gets the same
+    rows and revisions as from one transaction for each fact.
+
+    Raises:
+        ValueError: If the progress mark is before a fact of the page.
+
+    """
+    if any(fact.canonical_cursor > canonical_cursor for fact in fact_changes):
+        message = "the progress mark of a page cannot be before one of its facts"
+        raise ValueError(message)
+    for fact in fact_changes:
+        write_changes(connection, fact.session_id, fact.changes, fact.canonical_cursor)
     session_data_progress.write_progress(connection, canonical_cursor)
 
 

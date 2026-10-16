@@ -17,6 +17,9 @@ from repository.impl.sqlite import (
 )
 
 MAX_FACT_PAGE = 1000
+# A new adapter compiles its validator again. That takes 30 to 70 microseconds for each page read.
+_HISTORY_REVISION = TypeAdapter[Identifier](Identifier)
+_PAGE_NUMBER = TypeAdapter[StrictInt](StrictInt)
 
 
 def read_journal(
@@ -87,9 +90,9 @@ def validate_page(history_revision: str, after_cursor: int, limit: int) -> None:
         ValueError: If the page bounds are outside the supported range.
 
     """
-    TypeAdapter[Identifier](Identifier).validate_python(history_revision)
-    cursor = TypeAdapter[StrictInt](StrictInt).validate_python(after_cursor)
-    count = TypeAdapter[StrictInt](StrictInt).validate_python(limit)
+    _HISTORY_REVISION.validate_python(history_revision)
+    cursor = _PAGE_NUMBER.validate_python(after_cursor)
+    count = _PAGE_NUMBER.validate_python(limit)
     if cursor < 0 or not 1 <= count <= MAX_FACT_PAGE:
         message = "canonical page cursor or limit is invalid"
         raise ValueError(message)

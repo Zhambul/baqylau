@@ -118,6 +118,20 @@ class AppliedActorListener(Protocol):
         ...
 
 
+class AppliedSessionListener(Protocol):
+    """Told each committed fact with the session row as THAT fact left it.
+
+    It runs after the page of the fact committed, in cursor order. The row is
+    the state that the fact made, not the state at the end of its page, so a
+    later fact of the same page cannot hide what an earlier fact changed.
+    None tells that the session has no row yet.
+    """
+
+    def applied(self, canonical_event: CanonicalEvent[EventPayload], session_facts: SessionFacts | None) -> None:
+        """React to one committed fact."""
+        ...
+
+
 class CoreChangeTransform(Protocol):
     """Let enabled extensions change one event's proposed core rows before they commit.
 

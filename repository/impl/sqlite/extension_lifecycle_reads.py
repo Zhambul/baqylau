@@ -17,7 +17,7 @@ from extensions.models.lifecycle_state import LifecycleState
 from extensions.models.runtime_candidates import RuntimeCandidate
 from extensions.models.runtime_resolution import RuntimeResolution
 from extensions.models.settings import SettingsOverrides
-from repository.impl.sqlite.extension_shutdown import latest_record
+from repository.impl.sqlite.extension_shutdown import latest_record as latest_record
 
 # Built once: a lifecycle read runs for every job attempt, and a new adapter builds its schema again.
 RUNTIME_CANDIDATE: TypeAdapter[RuntimeCandidate] = TypeAdapter(RuntimeCandidate)

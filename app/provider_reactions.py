@@ -56,7 +56,6 @@ def reactions(
             control_resources.harness_registry,
             control_resources.naming_job_repository,
         ),
-        control_resources.session_renamer,
         panes,
         queued_prompts.QueuedPromptCanonicalEventReaction(
             terminal_resources.workspace_repository,

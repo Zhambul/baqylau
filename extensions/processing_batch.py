@@ -101,7 +101,7 @@ class SelectedProcessingBatch(ExtensionProcessingBatch):
     ) -> InterpretationProposal:
         selected = self.sources.context
         context = interpretation_selection.capture_context(
-            selected.manager_id, selected.snapshot, original, self.stores.facts.current_fact_page(0, 1),
+            selected.manager_id, selected.snapshot, original, self.stores.facts.current_head(),
         )
         return self._interpret(context, core)
 

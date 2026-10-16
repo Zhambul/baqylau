@@ -7,7 +7,6 @@ from harness.models.interrupts import (
     InterruptRegistry,
 )
 from harness.registry import HarnessRegistry
-from naming.renamer import SessionRenamer
 from repository.contract.naming import NamingJobRepository
 from repository.contract.sessions import SessionRepository
 from repository.contract.workspace import SessionWorkspaceRepository
@@ -32,4 +31,3 @@ class ReactionControlResources:
     interrupt_registry: InterruptRegistry
     harness_registry: HarnessRegistry
     naming_job_repository: NamingJobRepository
-    session_renamer: SessionRenamer
