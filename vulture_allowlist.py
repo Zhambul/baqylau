@@ -473,6 +473,7 @@ task_subject  # HookPayload
 task_description  # HookPayload
 agent_type  # AgentMetaFile
 custom_agent_type  # AgentMetaFile
+is_built_in  # AgentMetaFile Claude 2.1.306 field
 is_fork  # AgentMetaFile
 parent_agent_id  # AgentMetaFile
 plan_mode_required  # AgentMetaFile

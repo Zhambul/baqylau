@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from domain import event_actor, ids as domain_ids
-from harness.impl.claude_code.canonical import message_child_session, transcript_teammates
+from harness.impl.claude_code.canonical import message_child_session, records, transcript_teammates
 from harness.impl.claude_code.ids import ClaudeCodeActorId
 from tests import claude_sidecar_support as files
 from tests.harness_names import CLAUDE_CODE_HARNESS
@@ -48,6 +48,8 @@ def test_refused_child_sidecar_starts_actor(tmp_path: Path) -> None:
         parent_actor_id=files.LEAD_ACTOR_ID,
     )
 
-    events = message_child_session.child_session_events(first_line)
+    events = message_child_session.child_session_events(
+        first_line, records.TranscriptDocument.model_validate_json(files.CHILD_PROMPT),
+    )
 
     assert [type(event.payload) for event in events] == [event_actor.ActorStarted]

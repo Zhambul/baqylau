@@ -53,5 +53,5 @@ def session_events(
 
     """
     if raw_event.parent_actor_id is not None:
-        return child_session_events(raw_event)
+        return child_session_events(raw_event, document)
     return lead_session_events(raw_event, document)

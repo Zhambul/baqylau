@@ -12,6 +12,7 @@ from harness.models import raw_events
 
 def child_session_events(
     raw_event: raw_events.RawEvent,
+    document: records.TranscriptDocument | records.HookPayload,
 ) -> list[dependencies.event_base.CanonicalEvent[dependencies.event_base.EventPayload]]:
     """Start a child actor and apply its available metadata.
 
@@ -20,24 +21,34 @@ def child_session_events(
 
     """
     metadata = _agent_metadata(raw_event)
-    events = [_actor_started_event(raw_event)]
+    events = [_actor_started_event(raw_event, document)]
     events.extend(_metadata_events(raw_event, metadata))
     return events
 
 
 def _actor_started_event(
     raw_event: raw_events.RawEvent,
+    document: records.TranscriptDocument | records.HookPayload,
 ) -> dependencies.event_base.CanonicalEvent[dependencies.event_base.EventPayload]:
     actor_role = (
         dependencies.messaging.ActorRole.TEAMMATE
         if raw_event.source_type == "teammate_transcript"
         else dependencies.messaging.ActorRole.CHILD
     )
+    # The first record of a child transcript tells when the child started. The
+    # transcript can be read after the hook that ended the child, and with
+    # this time the late start does not make the child run again.
+    started_at = (
+        dependencies.support.timestamp(document.timestamp)
+        if isinstance(document, records.TranscriptDocument)
+        else None
+    )
     draft = dependencies.raw_event_builders.CanonicalEventDraft(
         subject_values.ACTOR_SUBJECT,
         str(raw_event.actor_id),
         subject_values.STARTED_PHASE,
         dependencies.event_actor.ActorStarted(str(raw_event.actor_id), actor_role),
+        occurred_at=started_at,
     )
     return dependencies.support.event(raw_event, draft)
 

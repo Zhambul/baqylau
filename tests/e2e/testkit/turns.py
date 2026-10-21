@@ -58,26 +58,35 @@ def enders(snapshot: SessionSnapshot, reference: TurnRef) -> list[EntryResponse]
         start_cursor,
         reference.completion_after_cursor or start_cursor,
     )
-    boundaries = [
-        cursor
-        for cursor in (
-            selector_common.next_prompt_cursor(snapshot, reference, after=answer_after),
-            _next_completion_cursor(snapshot, reference),
-        )
-        if cursor is not None
-    ]
-    boundary = min(boundaries) if boundaries else None
-    return [
+    boundary = min(
+        (
+            cursor
+            for cursor in (
+                selector_common.next_prompt_cursor(snapshot, reference, after=answer_after),
+                _next_completion_cursor(snapshot, reference),
+            )
+            if cursor is not None
+        ),
+        default=None,
+    )
+    window = [
         entry
-        for entry in snapshot.messages(
-            actor_id=reference.actor_id,
-            role="assistant",
-            phase="end_turn",
-        )
+        for entry in snapshot.messages(actor_id=reference.actor_id, role="assistant", phase="end_turn")
         if entry.cursor > answer_after
-        and (boundary is None or entry.cursor < boundary)
         and isinstance(entry.body, MessageBodyResponse)
         and entry.body.recipient_actor_id is None
+    ]
+    if reference.turn_id is None:
+        return [entry for entry in window if boundary is None or entry.cursor < boundary]
+    # A message that names its turn answers that turn in any order of the
+    # sources. The Stop hook of a later notification turn can come before the
+    # transcript opens that turn and before the final message of this turn.
+    # A message with no turn answers the turn of its cursor window.
+    return [
+        entry
+        for entry in window
+        if entry.turn_id == reference.turn_id
+        or (entry.turn_id is None and (boundary is None or entry.cursor < boundary))
     ]
 
 

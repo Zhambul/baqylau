@@ -13,6 +13,13 @@ from tests import (
 from tests.canonical_sessiondata_components import domain as session_domain
 from tests.harness_names import CODEX_HARNESS
 
+# The times of a fast subagent in a live e2e run. A hook has no source time,
+# so its fact has the time of its storage.
+HOOK_START_TIME = 11.546
+HOOK_FINISH_TIME = 11.555
+FIRST_RECORD_TIME = 8.012
+LATE_START_TIME = 11.642
+
 
 def test_actor_is_born_once_and_reopens_rather() -> None:
     """Verify an actor is born once and reopens rather than forgetting.
@@ -53,6 +60,45 @@ def test_actor_is_born_once_and_reopens_rather() -> None:
         session_values.LEAD,
     )
     assert (child.state, child.finished_at) == (session_values.RUNNING_STATE, None)
+
+
+def test_late_child_start_does_not_reopen() -> None:
+    """Keep a fast subagent finished when its transcript start comes last.
+
+    The hooks start and end the subagent with no source time. The transcript
+        is read after them, and its start has the time of its first record.
+    """
+    state = folding.fold(
+        *session_fixtures.alive(),
+        folding.committed(
+            session_domain.event_actor.ActorStarted(
+                session_values.EXPLORE_TASK_TEXT, session_domain.messaging.ActorRole.CHILD,
+            ),
+            actor_id=session_values.CHILD,
+            parent_actor_id=session_values.LEAD,
+            cursor=3,
+            accepted_at=HOOK_START_TIME,
+        ),
+        folding.committed(
+            session_domain.event_actor.ActorFinished(None),
+            actor_id=session_values.CHILD,
+            parent_actor_id=session_values.LEAD,
+            cursor=4,
+            accepted_at=HOOK_FINISH_TIME,
+        ),
+        folding.committed(
+            session_domain.event_actor.ActorStarted(
+                session_values.EXPLORE_TASK_TEXT, session_domain.messaging.ActorRole.CHILD,
+            ),
+            actor_id=session_values.CHILD,
+            parent_actor_id=session_values.LEAD,
+            cursor=5,
+            occurred_at=FIRST_RECORD_TIME,
+            accepted_at=LATE_START_TIME,
+        ),
+    )
+    child = folding.actor_from(state, session_values.CHILD)
+    assert (child.state, child.finished_at, child.status) == (session_values.FINISHED_STATE, HOOK_FINISH_TIME, None)
 
 
 def test_actor_carries_one_model_name_and_its() -> None:

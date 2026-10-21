@@ -155,10 +155,15 @@ def _start_actor(
     # can know less: a hook sees a subagent before its sidecar tells that it
     # is a teammate, or that another subagent started it. So a later start
     # corrects a child role and a lead parent.
-    return aggregate_state.with_actor(replace(
+    corrected = replace(
         existing,
         role=_exact_role(existing.role, payload.role),
         parent_actor_id=_exact_parent(aggregate_state, existing, event.parent_actor_id),
+    )
+    if actor_end.started_before_finish(existing, event.happened_at):
+        return aggregate_state.with_actor(corrected)
+    return aggregate_state.with_actor(replace(
+        corrected,
         state=lifecycle.LifecycleState.RUNNING,
         finished_at=None,
     ))

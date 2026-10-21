@@ -675,6 +675,37 @@ An `EventIdentityConflict` naming a **raw** event (`raw event identity reused`) 
 different and is a genuine corruption signal: the same evidence id arrived with different
 bytes.
 
+### A status or an actor state is wrong after facts from two sources
+
+Hooks come over HTTP at once. A transcript is read when its file notice reaches the one
+engine worker: about 0.4 s later alone, and 1–5 s later on a loaded machine (measured in
+the live e2e, 2026-10-21). So a later hook fact can have a LOWER cursor than an earlier
+transcript fact, and the read model must give the same result in both orders. Two shapes
+were found this way, and both are fixed:
+
+- **A fast subagent shows as running after it finished.** SubagentStop came before the
+  first read of the child transcript, and the transcript's `actor.started` reopened the
+  child. Now the child start has the time of its first record, and a start that happened
+  before a child's finish does not reopen it (`actor_end.started_before_finish`).
+- **A waiting question shows as `thinking`.** The PreToolUse hook gave `question.asked`
+  before the transcript gave `turn.started`. Now an actor with a waiting dialog always
+  shows `awaiting_attention` (`actor_status_attention._shown_waiting`).
+
+To find a new one, list the facts of the actor with their source and time, and look for
+a fact whose source time (`occurred_at`) is older than a fact with a lower cursor:
+
+```sql
+SELECT c.cursor, c.event_type, r.source_type, r.source_name,
+       c.occurred_at, c.accepted_at, r.observed_at
+FROM canonical_events c
+JOIN interpretation_events ie ON ie.event_id = c.event_id AND ie.storage_result = 'accepted'
+JOIN raw_events r ON r.raw_event_id = ie.raw_event_id
+WHERE c.session_id = ? ORDER BY c.cursor;
+```
+
+Run this on an e2e store or on a copy of the live store: `interpretation_events` has no
+index on `event_id`, so the join scans that big table.
+
 ### A control gesture (send / interrupt / rename / answer) did nothing
 
 The server-side trace is `state_files`; the browser-side trace is the same table's

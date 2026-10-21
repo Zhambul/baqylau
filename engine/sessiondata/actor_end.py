@@ -1,12 +1,16 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""The end of an actor: its active time, its status, and what the end of its session takes away."""
+"""The end of an actor.
+
+Its active time, its status, what the end of its session takes away, and a
+late start that does not undo it.
+"""
 
 from __future__ import annotations
 
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from domain import actor_state, lifecycle
+from domain import actor_state, lifecycle, messaging
 
 if TYPE_CHECKING:
     from engine.sessiondata import contract
@@ -73,3 +77,25 @@ def finished_without_status(aggregate_state: contract.AggregateState) -> contrac
         if actor.state == lifecycle.LifecycleState.FINISHED and actor.status is not None
     }
     return aggregate_state.with_actors(finished_actors) if finished_actors else aggregate_state
+
+
+def started_before_finish(actor: actor_state.ActorFacts, started_at: float) -> bool:
+    """Return whether a start is a late copy of the run that finished.
+
+    A source can tell the start of a subagent after another source told its
+    finish. For example, the hook that ends a fast subagent can come before
+    the first read of the record file of the subagent. Such a start does not
+    reopen the actor. A new run, for example a resumed subagent, starts after
+    the finish. A lead runs again with its session, so this is only for a
+    child or a teammate.
+
+    Returns:
+        Whether the start happened before the finish of the actor.
+
+    """
+    return (
+        actor.role != messaging.ActorRole.LEAD
+        and actor.state == lifecycle.LifecycleState.FINISHED
+        and actor.finished_at is not None
+        and started_at < actor.finished_at
+    )

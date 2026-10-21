@@ -61,6 +61,29 @@ def _attention_status(
     return None
 
 
+def _shown_waiting(
+    aggregate_state: contract.AggregateState,
+    actor_id: ids.ActorId,
+) -> contract.AggregateState:
+    """Show an actor as waiting for a person while one of its dialogs waits.
+
+    A harness does not go on with its turn while its dialog waits for an
+    answer. A fact of that turn can still come after the dialog, because one
+    source can be read later than another: the turn start or the reasoning
+    can come after the question. Such a fact does not hide the dialog.
+
+    Returns:
+        The aggregate state.
+
+    """
+    actor = aggregate_state.actor(actor_id)
+    if actor is None or not actor.pending_attention_internal:
+        return aggregate_state
+    if actor.status == actor_state.ActorStatus.AWAITING_ATTENTION:
+        return aggregate_state
+    return aggregate_state.with_actor(replace(actor, status=actor_state.ActorStatus.AWAITING_ATTENTION))
+
+
 def _finish_shell_output(
     aggregate_state: contract.AggregateState,
     actor: actor_state.ActorFacts,

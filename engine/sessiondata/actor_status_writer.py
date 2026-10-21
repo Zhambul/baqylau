@@ -21,7 +21,7 @@ from engine.sessiondata import actor_end, contract
 if TYPE_CHECKING:
     from domain import event_base
 
-from engine.sessiondata.actor_status_attention import _assignment_status, _attention_status
+from engine.sessiondata.actor_status_attention import _assignment_status, _attention_status, _shown_waiting
 from engine.sessiondata.actor_status_background import _shell_started, _with_background, _without_background
 from engine.sessiondata.actor_status_work import (
     _finished_turn_actor,
@@ -70,7 +70,7 @@ class StatusWriter(contract.SessionDataWriter):
             state = _late_status(aggregate_state, event, actor, payload)
         else:
             state = aggregate_state.with_actor(early_actor)
-        return actor_end.finished_without_status(state)
+        return actor_end.finished_without_status(_shown_waiting(state, event.actor_id))
 
 
 def _early_status_actor(
