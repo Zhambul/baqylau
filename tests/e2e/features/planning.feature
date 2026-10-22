@@ -22,12 +22,16 @@ Feature: planning tools update the session goal and tasks
 
   Scenario Outline: a task keeps its native description where supported
     # Harness limit: claude_code only. Codex plan steps do not have descriptions.
+    # Claude Code clears a task list 5 s after all its tasks are completed, so
+    # a second task stays pending and keeps the list.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" and assign work "describe task" to the lead with prompt
       """
-      Use TaskCreate to create exactly one task with subject "Described sample"
-      and description "Recorded by the child". Use TaskUpdate to mark it
-      completed. Do not inspect files. Reply only with the word done.
+      Use TaskCreate to create exactly two tasks: one with subject "Described
+      sample" and description "Recorded by the child", and one with subject
+      "Open sample". Use TaskUpdate to mark only "Described sample" completed.
+      Keep "Open sample" pending. Do not inspect files. Reply only with the
+      word done.
       """
     Then work "describe task" completes
     And work "describe task" has worker type lead
@@ -42,6 +46,8 @@ Feature: planning tools update the session goal and tasks
 
   Scenario Outline: task tools update shared session state
     # Harness limit: codex, claude_code only. OpenCode2 0.0.0-beta-19242 has no native task-list tools.
+    # Claude Code clears a task list 5 s after all its tasks are completed, so
+    # a third task stays pending and keeps the list.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" and assign work "prepare tasks" to the subagent with prompt
       """
@@ -54,28 +60,53 @@ Feature: planning tools update the session goal and tasks
     And work "prepare tasks" releases the lead
     When I assign work "record tasks" in session "primary" to the lead with prompt
       """
-      <task_instruction> Create exactly two tasks with subjects "Inspect the
-      sample" and "Finish the sample". Mark both tasks completed. Do not inspect
+      <task_instruction> Create exactly three tasks with subjects "Inspect the
+      sample", "Finish the sample" and "Keep the sample open". Mark the first
+      two tasks completed. Keep "Keep the sample open" pending. Do not inspect
       files. Reply only with the word done.
       """
     Then work "record tasks" completes
     And work "record tasks" has worker type lead
     When I name the task in session "primary" with subject 'Inspect the sample' "inspection"
     And I name the task in session "primary" with subject 'Finish the sample' "completion"
-    Then session "primary" has exactly 2 tasks
+    And I name the task in session "primary" with subject 'Keep the sample open' "open task"
+    Then session "primary" has exactly 3 tasks
     And task "inspection" has state completed
     And task "completion" has state completed
+    And task "open task" has state pending
     And work "record tasks" has final answer 'done'
-    When I hide tasks for session "primary"
-    Then tasks for session "primary" are hidden
 
     Examples:
       | harness     | model        | task_instruction                                              |
       | codex       | gpt-5.6-luna | Use update_plan for all task creation and state changes.      |
       | claude_code | haiku        | Use TaskCreate for creation and TaskUpdate for state changes. |
 
+  Scenario Outline: a completed task card can be hidden
+    # Harness limit: codex only. Claude Code clears a completed task list 5 s after its last task.
+    Given session configuration "primary" uses <harness> with model <model> and low effort
+    When I launch session "primary" and assign work "record tasks" to the lead with prompt
+      """
+      <task_instruction> Create exactly two tasks with subjects "Inspect the
+      sample" and "Finish the sample". Mark both tasks completed. Do not inspect
+      files. Reply only with the word done.
+      """
+    Then work "record tasks" completes
+    When I name the task in session "primary" with subject 'Inspect the sample' "inspection"
+    And I name the task in session "primary" with subject 'Finish the sample' "completion"
+    Then session "primary" has exactly 2 tasks
+    And task "inspection" has state completed
+    And task "completion" has state completed
+    When I hide tasks for session "primary"
+    Then tasks for session "primary" are hidden
+
+    Examples:
+      | harness | model        | task_instruction                                         |
+      | codex   | gpt-5.6-luna | Use update_plan for all task creation and state changes. |
+
   Scenario Outline: one task advances through each task state
     # Harness limit: codex, claude_code only. OpenCode2 0.0.0-beta-19242 has no native task-list tools.
+    # Claude Code clears a task list 5 s after all its tasks are completed, so
+    # its example adds a second task that stays pending and keeps the list.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" and assign work "create tracked task" to the lead with prompt
       """
@@ -102,7 +133,7 @@ Feature: planning tools update the session goal and tasks
     Examples:
       | harness     | model        | create_instruction                                                                  | start_instruction                                                                                               | complete_instruction                                                                                          |
       | codex       | gpt-5.6-luna | Use update_plan exactly once with one step named "Tracked state sample".            | Use update_plan exactly once. Keep the one step named "Tracked state sample" and set its status to in_progress. | Use update_plan exactly once. Keep the one step named "Tracked state sample" and set its status to completed. |
-      | claude_code | haiku        | Use TaskCreate exactly once with subject "Tracked state sample" and no description. | Use TaskList to find "Tracked state sample", then use TaskUpdate exactly once to set its status to in_progress. | Use TaskList to find "Tracked state sample", then use TaskUpdate exactly once to set its status to completed. |
+      | claude_code | haiku        | Use TaskCreate exactly twice: first with subject "Tracked state sample" and no description, then with subject "Open state sample" and no description. | Use TaskList to find "Tracked state sample", then use TaskUpdate exactly once to set its status to in_progress. | Use TaskList to find "Tracked state sample", then use TaskUpdate exactly once to set its status to completed. |
 
   Scenario Outline: goal tools update shared session state
     # Harness limit: codex only. Claude Code does not expose goal tools.

@@ -579,6 +579,18 @@ WHERE r.session_id='<sid>' GROUP BY 1,2 ORDER BY 3 DESC;
   session: <id>`. A tool absent from the dashboard whose reason says "unmapped" is a
   translator gap, not an ingest failure — the evidence is safely in `raw_events` and will
   translate once the rule exists.
+- **`translation_failed`** with the reason `See the recorded processing steps`, in bulk
+  from one Claude Code version on — usually a new key that a strict record model refuses
+  (`extra_forbidden`). Claude Code 2.1.307 added `sandboxed` to each tool result, and
+  every shell result of 33 records failed until `UserRecord` knew the key. Parse the
+  failed payloads (zlib when `payload_codec='zlib'`) with
+  `transcript_parser.parse_line` to see the refused key.
+
+**Claude Code tasks that vanish 5 s after the last one is completed are not lost.**
+Claude Code's own task view hides a list when every task in it is completed, and 5 s
+later (`resetTaskList`) it deletes each `tasks/session-<id prefix>/<n>.json`. The
+`task_list` source then reads an empty list, and the read model mirrors it. The
+`task.changed` facts stay in `canonical_events`.
 
 ### The model/effort selectors sit empty (or on the wrong value) for a fresh session
 

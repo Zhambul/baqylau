@@ -111,6 +111,9 @@ class UserRecord(BaseModel):
     # Claude Code 2.1.293 names who allowed the tool call that a tool result
     # answers (corpus: {"decision": "accept", "source": "config", "reasonType": "mode"}).
     permission_decision: Annotated[ForeignMetadata | None, Field(alias="permissionDecision")] = None
+    # Claude Code 2.1.307 tells whether the sandbox ran the tool call that a
+    # tool result answers (corpus: false). Nothing here reads it.
+    sandboxed: bool | None = None
     image_paste_ids: Annotated[list[str | int] | None, Field(alias="imagePasteIds")] = None
     mcp_meta: Annotated[ForeignMetadata | None, Field(alias="mcpMeta")] = None
     # Claude Code 2.1.296 marks the meta note that asks the model to wrap up
