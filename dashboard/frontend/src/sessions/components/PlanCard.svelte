@@ -46,7 +46,12 @@
             attentionId,
           );
           if (stopped()) return;
-          if (result.kind === 'plan-choices') {
+          // A read before the harness draws its plan dialog is indeterminate
+          // and has no choices, so only an acknowledged read ends the wait.
+          if (
+            result.kind === 'plan-choices' &&
+            result.status === 'acknowledged'
+          ) {
             choices = result.choices;
             failure = null;
             loading = false;

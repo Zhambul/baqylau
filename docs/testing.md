@@ -110,13 +110,19 @@ fails if that instance cannot be reached. Playwright rebuilds the production
 application before its suite. Cases do not share ports, data directories,
 harness homes, or workspaces.
 
+The real Kitty journeys need Kitty 0.49.0 or later on macOS. In an older Kitty,
+the first closed window whose program used the graphics protocol stops the
+signal handling of Kitty ([kitty issue 10436](https://github.com/kovidgoyal/kitty/issues/10436)).
+Claude Code queries the graphics protocol at each start. After that, Kitty does
+not wait for the program of any closed window, and each one stays as a zombie
+process until Kitty exits. One journey run left about 100 of them.
+
 A live run first checks that the user has free processes for its workers
 (`tests/e2e/e2e_process_headroom.py`). The system limits the processes of one
-user, and an ended process counts until its parent waits for it. A Kitty that
-does not wait for the programs of its closed windows keeps each of them, and
-each Kitty journey closes windows. When too few processes are free, the run
-stops before it starts and names the parent that keeps the ended processes.
-Restart that parent, for example Kitty, or use fewer workers.
+user, and an ended process counts until its parent waits for it. When too few
+processes are free, the run stops before it starts and names the parent that
+keeps the ended processes. Restart that parent, for example Kitty, or use
+fewer workers.
 
 `make test-drift` collects only `tests/e2e/test_scenarios.py`, the active live
 matrix. Browser drift, real-Kitty, and installed-daemon tests remain separate

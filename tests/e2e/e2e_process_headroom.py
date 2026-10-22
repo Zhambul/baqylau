@@ -4,10 +4,12 @@
 The system limits the processes of one user (`kern.maxprocperuid` on macOS,
 2,666 on the test machine). Each live worker runs a daemon, a harness CLI and
 its tools. A process that ended stays as a zombie until its parent waits for
-it, and a zombie also counts. One Kitty that did not wait for the programs of
-its closed windows kept 2,180 of them after eight days of journeys, and a run
-with eight workers then made each new process of the user fail, also outside
-the tests. So the run stops before it starts, and it names that parent.
+it, and a zombie also counts. Kitty before 0.49.0 on macOS stops waiting for
+the programs of its closed windows after a window that used the graphics
+protocol closes (kitty issue 10436). One such Kitty kept 2,180 zombies after
+eight days of journeys, and a run with eight workers then made each new
+process of the user fail, also outside the tests. So the run stops before it
+starts, and it names that parent.
 """
 
 from __future__ import annotations
