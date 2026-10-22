@@ -68,7 +68,7 @@ make test-drift E2E="-k codex"                         # one harness
 make test-drift E2E="--e2e-model claude-opus-5"        # every scenario, one model
 make test-drift E2E="--e2e-data-dir /tmp/drift"        # keep the databases after
 make test-drift E2E_WORKERS=1                           # isolate one scenario for debug
-make terminal-live-e2e                                 # real Kitty journeys, one at a time
+make terminal-live-e2e                                 # real Kitty journeys, four at a time
 make e2e                                                # every live + browser E2E layer
 ```
 
@@ -84,29 +84,39 @@ The only run-scoped shared resource is a locked, atomic snapshot of read-only
 account usage, which prevents every daemon from launching the same native usage
 probes.
 
-The default is six live scenarios at a time and four frontend browser tests.
+The default is six live scenarios at a time and six frontend browser tests.
 The suite is dominated by subprocess, socket, and remote-model waits rather
-than Python CPU work. Six workers keep useful work in flight without the high
-memory and load cost of one daemon and harness process group for each worker.
-xdist uses separate Python processes, so the GIL does not serialize them.
-Dynamic one-test scheduling and a one-test scheduling chunk keep every scenario
-independently assignable and prevent fail-fast from leaving a large preassigned
-tail. Codex, Claude Code, usage, and automatic-title scenarios all share this
-pool. Override `E2E_WORKERS` to measure or stress a different concurrency level.
-Use `E2E_WORKERS=1` for real-terminal or installed-daemon cases because those
-explicit opt-in suites control one machine-level resource.
+than Python CPU work. xdist uses separate Python processes, so the GIL does not
+serialize them. Dynamic one-test scheduling and a one-test scheduling chunk
+keep every scenario independently assignable and prevent fail-fast from leaving
+a large preassigned tail. Codex, Claude Code, usage, and automatic-title
+scenarios all share this pool. Override `E2E_WORKERS` to measure or stress a
+different concurrency level. Use `E2E_WORKERS=1` for installed-daemon cases
+because that explicit opt-in suite controls one machine-level resource.
 
-`make e2e` is the complete end-to-end gate. It runs audit replay, live scenarios,
-real Kitty journeys, live-browser scenarios, and static Playwright.
-The Kitty layer requires a running Kitty instance with remote control. Its
-command fails if that instance cannot be reached. It runs one case at a time
-because the cases share the terminal application. Playwright rebuilds the
-production application before its suite. Every suite uses its measured maximum
-reliable parallelism: six workers for the PTY and live-browser suites and four for static
-Playwright. The suite boundaries are serial, so a failed token-spending layer
-stops the gate before the next layer starts. Override `E2E_WORKERS` when you
-measure another machine. Cases do not share ports, data directories, harness
-homes, or workspaces.
+The real Kitty journeys run on four workers. Each worker has its own test
+application, so a journey shares only the Kitty program with the other
+workers. A launch, a pane or a closed tab on one worker can move the Kitty
+focus. So a scenario with the `@terminal_focus` tag runs alone: it takes a
+file lock alone, and each other journey shares that lock. A waiting focus
+scenario also holds a gate lock, so that no new journey starts before it.
+
+`make e2e` is the complete end-to-end gate. It runs audit replay and static
+Playwright first, because they spend no tokens: their failure stops the gate
+before a model is called. Then it runs the live scenarios, the real Kitty
+journeys and the live-browser scenarios, each on its own pool of workers. The
+Kitty layer requires a running Kitty instance with remote control. Its command
+fails if that instance cannot be reached. Playwright rebuilds the production
+application before its suite. Cases do not share ports, data directories,
+harness homes, or workspaces.
+
+A live run first checks that the user has free processes for its workers
+(`tests/e2e/e2e_process_headroom.py`). The system limits the processes of one
+user, and an ended process counts until its parent waits for it. A Kitty that
+does not wait for the programs of its closed windows keeps each of them, and
+each Kitty journey closes windows. When too few processes are free, the run
+stops before it starts and names the parent that keeps the ended processes.
+Restart that parent, for example Kitty, or use fewer workers.
 
 `make test-drift` collects only `tests/e2e/test_scenarios.py`, the active live
 matrix. Browser drift, real-Kitty, and installed-daemon tests remain separate

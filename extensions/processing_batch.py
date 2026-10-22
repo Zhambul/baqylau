@@ -19,12 +19,10 @@ from extensions.models import observations, processing_input
 from extensions.models.interpretation_context import InterpretationContext
 from extensions.models.interpretation_snapshot import PriorStateRequest
 from extensions.models.interpretations import InterpretationCommit, InterpretationOutcome, InterpretationProposal
-from extensions.processing_contract import ExtensionProcessingBatch
+from extensions.processing_contract import INTERPRETATION_BATCH_SIZE, ExtensionProcessingBatch
 from extensions.registry_package import RegistryPackage
 from extensions.source_batch import SelectedSourceBatch
 from extensions.source_processing_contract import ExtensionSourceWatches
-
-INTERPRETATION_BATCH_SIZE = 100
 
 
 @dataclass(frozen=True)

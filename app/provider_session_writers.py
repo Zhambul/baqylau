@@ -80,17 +80,31 @@ SessionDataWriters = Annotated[
 
 
 @singleton
-def applied_listeners(
+def tab_color_painter(
     adapter: terminal_providers.Terminal,
     session_storage: session_providers.Sessions,
-) -> tuple[contract.AppliedActorListener, ...]:
+) -> tabs.TabColorPainter:
+    """Return the painter of the session tabs.
+
+    Returns:
+        The one painter that the engine and the pane thread share.
+
+    """
+    return tabs.TabColorPainter(adapter, session_storage)
+
+
+TabColors = Annotated[tabs.TabColorPainter, Depends(tab_color_painter)]
+
+
+@singleton
+def applied_listeners(painter: TabColors) -> tuple[contract.AppliedActorListener, ...]:
     """Return listeners for committed aggregate changes.
 
     Returns:
         Listeners for committed aggregate changes.
 
     """
-    return (tabs.TabColorPainter(adapter, session_storage),)
+    return (painter,)
 
 
 AppliedListeners = Annotated[

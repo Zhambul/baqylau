@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from extensions.processing_batch import INTERPRETATION_BATCH_SIZE
+from extensions.processing_contract import INTERPRETATION_BATCH_SIZE
 from tests.extension_host import process_fixture, source_daemon_fixture as fixture
 
 ORIGINAL_COUNT = INTERPRETATION_BATCH_SIZE + 1

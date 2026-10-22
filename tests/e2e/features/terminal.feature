@@ -95,6 +95,7 @@ Feature: a real terminal owns one composable session surface
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
 
+  @terminal_focus
   Scenario Outline: dashboard launch and pane setup preserve terminal focus
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I remember current terminal focus as "before dashboard launch"

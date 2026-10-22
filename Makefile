@@ -2,7 +2,8 @@ PY ?= .venv/bin/python
 .DEFAULT_GOAL := frontend-install
 NPM ?= npm
 E2E_WORKERS ?= 6
-BROWSER_E2E_WORKERS ?= 4
+TERMINAL_E2E_WORKERS ?= 4
+BROWSER_E2E_WORKERS ?= 6
 E2E_DIST ?= load
 FRONTEND_DIR = dashboard/frontend
 FRONTEND_MODULES = $(FRONTEND_DIR)/node_modules/.package-lock.json
@@ -82,7 +83,7 @@ test-python: build-frontend
 
 # Replay known audit failures without a live model or user data.
 test-audit-replay: build-frontend
-	$(PY) -m pytest tests/e2e_replay -q
+	$(PY) -m pytest tests/e2e_replay -q -n 4
 
 test: test-frontend test-browser test-python
 
@@ -119,17 +120,18 @@ browser-live-e2e:
 
 terminal-live-e2e:
 	kitten @ ls > /dev/null
-	BAQYLAU_E2E_REAL_TERMINAL=1 $(PY) -m pytest tests/e2e/real_terminal -q -x -n 0 $(E2E)
+	BAQYLAU_E2E_REAL_TERMINAL=1 $(PY) -m pytest tests/e2e/real_terminal -q -x -n $(TERMINAL_E2E_WORKERS) --dist $(E2E_DIST) --maxschedchunk 1 $(E2E)
 
-# Complete end-to-end gate. Every suite uses its measured parallelism. Suite
-# boundaries stay serial, so one failure stops before the next token-spending
-# layer starts. Playwright rebuilds the frontend before its suite.
+# Complete end-to-end gate. The two layers that spend no tokens run first, so
+# that their failure stops the gate before a model is called. Each live layer
+# then runs on its own pool, with the parallelism that it passed with.
+# Playwright rebuilds the frontend before its suite.
 e2e: build-frontend
 	$(MAKE) --no-print-directory test-audit-replay
+	$(MAKE) --no-print-directory browser-static-e2e
 	$(MAKE) --no-print-directory test-drift
 	$(MAKE) --no-print-directory terminal-live-e2e
 	$(MAKE) --no-print-directory browser-live-e2e
-	$(MAKE) --no-print-directory browser-static-e2e
 
 # Alias for the (now default-parallel) suite; kept for muscle memory.
 test-par: test

@@ -4,7 +4,6 @@
 import os
 import pathlib
 
-import httpx
 from pydantic import BaseModel, ConfigDict
 
 DEFAULT_KEY_FILE = "~/.config/deepgram/api-key"
@@ -71,6 +70,8 @@ def grant(lifetime_seconds: int | None = None) -> GrantResponse:
         The Deepgram grant response.
 
     """
+    import httpx  # noqa: PLC0415 -- Only a grant uses the HTTP client, so the daemon start does not load it.
+
     key = read_file(key_file())
     url = os.environ.get("BAQYLAU_DICTATION_GRANT_URL") or DEEPGRAM_GRANT_URL
     body = GrantRequest(ttl_seconds=lifetime_seconds).model_dump_json(exclude_none=True).encode()

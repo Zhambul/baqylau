@@ -6,14 +6,16 @@ from __future__ import annotations
 import os
 import pathlib
 import shlex
-
-import bashlex  # type: ignore[import-untyped]  # bashlex does not provide type information.
+from typing import TYPE_CHECKING
 
 from harness.impl.claude_code.shell_models import RedirectedOutput as RedirectedOutput, ShellChild, ShellDirectory
 
 # The folders, under the Claude config folder, that keep the copy of each
 # foreground command's output: `baqylau/foreground/<session>/<command>.out`.
 OUTPUT_COPY_FOLDERS = ("baqylau", "foreground")
+
+if TYPE_CHECKING:
+    import bashlex  # type: ignore[import-untyped]  # bashlex does not provide type information.
 
 
 def output_copy_folder(configuration_directory: pathlib.Path) -> pathlib.Path:
@@ -191,6 +193,10 @@ class _ShellOutputScanner:
         self.found: list[RedirectedOutput] = []
 
     def scan(self, command: str) -> tuple[RedirectedOutput, ...]:
+        # bashlex makes its parser tables when it loads, which takes about 80 ms.
+        # So it loads on the first scan, and the daemon start does not load it.
+        import bashlex  # noqa: PLC0415 -- Load on the first scan.
+
         try:
             roots = bashlex.parse(command)
         except (bashlex.errors.ParsingError, NotImplementedError):

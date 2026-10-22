@@ -3,14 +3,13 @@
 
 from __future__ import annotations
 
-try:
-    from notify.channels import webpush_crypto as _crypto_backend
-except ImportError:  # pragma: no cover - optional dependency
-    _CRYPTO_AVAILABLE = False
-else:
-    _CRYPTO_AVAILABLE = _crypto_backend.AESGCM is not None
+from functools import cache
 
 
+# The crypto backend loads on the first check, not when the daemon starts:
+# a daemon with no push subscriber does not need it. The installed packages do
+# not change while the process runs, so one check is correct for its life.
+@cache
 def enabled() -> bool:
     """Return the enabled.
 
@@ -22,4 +21,8 @@ def enabled() -> bool:
         Enabled.
 
     """
-    return _CRYPTO_AVAILABLE
+    try:
+        from notify.channels import webpush_crypto  # noqa: PLC0415 -- Load on the first check; see the note above.
+    except ImportError:  # pragma: no cover - optional dependency
+        return False
+    return webpush_crypto.AESGCM is not None

@@ -796,6 +796,24 @@ opened by `PaneCanonicalEventReaction` on the reaction loop, so a session with n
 terminal_window_id, harness_process_id FROM sessions WHERE session_id='<sid>'` — a NULL
 window is a headless launch, which correctly gets no panes.
 
+### A new session finished at once as `terminal_reassigned`, or its tab shows no colour
+
+Both come from the time between the engine and the pane thread. The pane thread
+(`terminal/panes/reaction_thread.py`) writes the `baqylau_session` tag of a window after
+the engine has seen the session start, and a busy machine makes that gap longer.
+
+- **`session.finished` with `reason: terminal_reassigned` less than a second after
+  `session.started`, after `/new` or `/clear`.** The old session ended first (its
+  `session.finished` has `reason: clear`), and two new window reads still showed its tag.
+  A tag of a session that does not run now gives the window to no session
+  (`engine/interpret/liveness.py` `_keeps_window`); only a running session can take a
+  window. Check the order: `SELECT cursor, session_id, event_type, json_extract(payload,
+  '$.reason') FROM canonical_events WHERE terminal_window_id='<window>' ORDER BY cursor`.
+- **The tab of a resumed session keeps no colour, but the session is live.** The last
+  status change came before the tag, so its paint found no window. The painter
+  (`terminal/tabs.py`) keeps the colour that the tab must show, and the pane thread paints
+  it after it tags the window (`window_tagged`).
+
 ### Usage / cost numbers look wrong
 
 `usage.reported` and `context.reported` events carry them, and `otel` is a pushed source —

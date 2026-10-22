@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import contextlib
 import os
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -14,31 +13,21 @@ from api.runtime import ApplicationConfig
 from sdk.client import BaqylauClient
 from terminal.impl.kitty import plugin as kitty_plugin_module, remote as kitty_remote
 from tests.e2e.testkit import (
+    expected_findings,
     journey_contexts,
     journey_models,
     journeys as journey_testkit,
     policy,
     process as process_testkit,
-    terminals as terminal_testkit,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
     from harness.runtime import HarnessRuntimeConfigs
 
 ORIGIN_WINDOW_ID = os.environ.get("KITTY_WINDOW_ID")
-
-
-@pytest.fixture(scope="session")
-def kitty_data_directory(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Create the data directory of the Kitty test application.
-
-    Returns:
-        The data directory that also holds the isolated harness state.
-
-    """
-    return Path(tmp_path_factory.mktemp("baqylau-kitty-data"))
 
 
 @pytest.fixture
@@ -58,6 +47,12 @@ def isolated_harness_homes(
         isolated_claude_home,
         kitty_data_directory / process_testkit.HARNESS_STATE_DIRECTORY,
     )
+
+
+@pytest.fixture(autouse=True)
+def scenario_signoff(terminal_focus_lock: None, scenario_signoff: None) -> None:
+    """Hold the focus lock until the sessions of the scenario are closed."""
+    assert (terminal_focus_lock, scenario_signoff) == (None, None)
 
 
 @pytest.fixture(autouse=True)
@@ -112,7 +107,24 @@ def application_process(
 
 
 @pytest.fixture(scope="session")
-def client(application_process: process_testkit.ApplicationProcess) -> Iterator[BaqylauClient]:
+def expected_audit_errors() -> expected_findings.ExpectedAuditErrors:
+    """Collect the audit rows that the journeys of this worker cause on purpose.
+
+    A worker can run live scenarios too. Their test application is another
+    one, with its own audit cursors, so the journeys keep their own rows.
+
+    Returns:
+        An empty collection.
+
+    """
+    return expected_findings.ExpectedAuditErrors()
+
+
+@pytest.fixture(scope="session")
+def client(
+    application_process: process_testkit.ApplicationProcess,
+    expected_audit_errors: expected_findings.ExpectedAuditErrors,
+) -> Iterator[BaqylauClient]:
     """Open a client and check diagnostics when terminal tests end.
 
     Yields:
@@ -128,6 +140,7 @@ def client(application_process: process_testkit.ApplicationProcess) -> Iterator[
         process_testkit.assert_clean_diagnostics(
             "the real-terminal E2E run has pipeline findings",
             running.diagnostics.report(start, end),
+            expected_audit_errors.cursors,
         )
 
 
@@ -160,17 +173,3 @@ def journey_driver(
         yield driver
     finally:
         driver.close()
-
-
-@pytest.fixture
-def real_terminal_driver(
-    client: BaqylauClient,
-    wait_policy: policy.WaitPolicy,
-) -> terminal_testkit.RealTerminalDriver:
-    """Build the real-terminal test driver.
-
-    Returns:
-        The driver with the supplied client, Kitty plugin, and wait policy.
-
-    """
-    return terminal_testkit.RealTerminalDriver(client, kitty_plugin_module.kitty_plugin(), wait_policy)

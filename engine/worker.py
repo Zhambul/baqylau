@@ -8,6 +8,7 @@ from threading import Event
 
 from audit.failures import FailureContext
 from core.input_events import InputEvents
+from core.input_paths import ResolvedPaths
 from core.work_queue import WorkKind, WorkQueue
 from engine import (
     extension_services,
@@ -19,8 +20,7 @@ from engine import (
     source_processing,
     work_batch,
 )
-from engine.interpret.loop import Interpreter
-from engine.interpret.output_source import MAXIMUM_LIFETIME_SECONDS
+from engine.interpret import loop, output_source
 from engine.react.loop import ReactionLoop
 from extensions.processing_contract import ExtensionProcessingBatch
 
@@ -47,7 +47,7 @@ class EngineWorker:
 
     def __init__(
         self,
-        interpreter: Interpreter,
+        interpreter: loop.Interpreter,
         reaction_loop: ReactionLoop,
         work_queue: WorkQueue,
         profiles: tuple[Path, ...],
@@ -65,6 +65,7 @@ class EngineWorker:
             self.extension_services.runtime, work_queue,
             partial(interpreter.failures.record, "extension lifecycle", FailureContext()),
         )
+        self._source_references = ResolvedPaths()
         changed = partial(work_queue.put, WorkKind.SOURCES)
         self.inputs = InputEvents(changed, profiles, partial(work_queue.put, WorkKind.PROCESSES))
         interpreter.puller.watch_files = self.inputs.watch_files
@@ -103,8 +104,10 @@ class EngineWorker:
     ) -> None:
         if work_kind is WorkKind.PROCESSES:
             # A file notice uses the windows of the last second. An exit
-            # changes them, so the source read samples them again.
+            # changes them, so the source read samples them again, and it
+            # reads each process again.
             self.interpreter.terminal_snapshots.invalidate()
+            self.interpreter.puller.process_probe.exited()
         if work_kind is WorkKind.RETENTION:
             _remove_old_journals(self, raw_waiting=self._raw_share.waiting)
         if work_kind in {WorkKind.EXTENSIONS, WorkKind.PROCESSES, WorkKind.RETENTION}:
@@ -141,18 +144,20 @@ class EngineWorker:
             for following in dependencies.repositories.shell_output.find_for_session(session.session_id)
         )
         self.inputs.update(
-            {Path(session.source_reference).resolve().parent for session in sessions},
+            {path.parent for path in self._source_references.resolve(session.source_reference for session in sessions)},
             {Path(following.source_path).resolve() for following in outputs},
         )
-        self.inputs.watch_processes({
+        process_ids = frozenset(
             session.harness_process_id for session in sessions if session.harness_process_id is not None
-        })
+        )
+        self.inputs.watch_processes(set(process_ids))
+        self.interpreter.puller.process_probe.exit_watched = process_ids
 
     def _expiry_deadline(self) -> None:
         dependencies = self.interpreter.dependencies
         oldest = dependencies.repositories.shell_output.oldest_created_at()
         if oldest is not None:
-            delay = oldest + MAXIMUM_LIFETIME_SECONDS - dependencies.runtime.clock()
+            delay = oldest + output_source.MAXIMUM_LIFETIME_SECONDS - dependencies.runtime.clock()
             self.work_queue.schedule(WorkKind.SOURCES, delay, key="output expiry")
 
 

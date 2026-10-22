@@ -5,7 +5,11 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from app import provider_audit_storage, provider_reaction_resources as resource_providers
+from app import (
+    provider_audit_storage,
+    provider_reaction_resources as resource_providers,
+    provider_session_writers,
+)
 from app.injection import singleton
 from dashboard.services import queued_prompts
 from engine.interpret import reactions as interpreter_reactions
@@ -19,6 +23,7 @@ from terminal.panes.reaction_thread import PaneReactionThread
 def pane_reaction(
     terminal_resources: resource_providers.ReactionTerminal,
     audit: provider_audit_storage.Recorder,
+    tab_colors: provider_session_writers.TabColors,
 ) -> PaneReactionThread:
     """Return the pane reaction, which runs on its own thread.
 
@@ -31,6 +36,7 @@ def pane_reaction(
             terminal_resources.terminal_adapter,
             terminal_resources.session_repository,
             terminal_resources.pane_width_service,
+            tab_colors,
         ),
         audit,
     )

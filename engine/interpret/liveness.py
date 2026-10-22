@@ -46,23 +46,41 @@ class ProcessProbe:
         """Initialize the object."""
         self._verified: set[str] = set()
         self._terminal_owners: dict[str, tuple[str, TerminalWindows]] = {}
+        # The processes whose exit sends a kernel notice (the engine sets them
+        # on each source pass), and the identities found alive since the last
+        # exit notice.
+        self.exit_watched: frozenset[int] = frozenset()
+        self._alive: set[str] = set()
 
     def alive(self, identity: str, process_id: int, process_name: str) -> bool:
-        """Return the alive.
+        """Tell if the process of a source identity runs.
+
+        A process that was alive and whose exit sends a kernel notice is not
+        read again until an exit notice comes (`exited`). Before, each source
+        pass read the process status of each running session, and on a busy
+        daemon this read was about 10% of the engine time.
 
         Returns:
-            Alive.
+            True while the process runs.
 
         """
+        if identity in self._alive:
+            return True
         if identity in self._verified:
-            if process_is_alive(process_id):
-                return True
-            self._verified.discard(identity)
-            return False
-        if not process_alive(process_id, process_name):
-            return False
-        self._verified.add(identity)
-        return True
+            running = process_is_alive(process_id)
+            if not running:
+                self._verified.discard(identity)
+        else:
+            running = process_alive(process_id, process_name)
+            if running:
+                self._verified.add(identity)
+        if running and process_id in self.exit_watched:
+            self._alive.add(identity)
+        return running
+
+    def exited(self) -> None:
+        """Read each process again after a kernel notice that a watched process exited."""
+        self._alive.clear()
 
     def terminal_reassigned(self, identity: str, owner: str | None, terminal_windows: TerminalWindows) -> bool:
         """Confirm one changed terminal owner on two consecutive terminal reads.
@@ -202,7 +220,10 @@ class SessionLivenessSource(HarnessRawEventSource):
         must not depend on the tag. When one CLI changed its session, for
         example with `/clear`, the newer session keeps the window. A CLI that the
         owner runs from one of its tools is a descendant in the owner's window,
-        so the owner does not displace it.
+        so the owner does not displace it. A tag of a session that does not
+        run gives the window to no session: `/new` ends the old session before
+        the pane thread tags the window again (live e2e: the new session
+        finished 0.5 s after its start).
 
         Returns:
             True when this session keeps the window.
@@ -211,7 +232,7 @@ class SessionLivenessSource(HarnessRawEventSource):
         # The running sessions are newest first.
         order = [str(session.session_id) for session in self._running_sessions]
         if owner not in order:
-            return False
+            return True
         owner_process_id = self._running_sessions[order.index(owner)].harness_process_id
         if owner_process_id is None:
             return False

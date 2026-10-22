@@ -4,8 +4,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-import bashlex  # type: ignore[import-untyped]
+if TYPE_CHECKING:
+    # The shell scan loads bashlex on its first use. The dataclass below keeps
+    # its annotations as text and no code reads them, so it needs no runtime import.
+    import bashlex  # type: ignore[import-untyped]  # noqa: TC004 -- See the note above.
 
 
 @dataclass(frozen=True)

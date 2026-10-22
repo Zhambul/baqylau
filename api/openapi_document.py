@@ -7,7 +7,6 @@ from collections.abc import Callable, Mapping
 from functools import partial
 from typing import cast
 
-import yaml
 from fastapi import FastAPI, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.openapi.models import Components, PathItem
@@ -69,5 +68,7 @@ def _remove_validation_schemas(published_open_api: PublishedOpenAPI) -> None:
 
 
 def _yaml(web: FastAPI) -> Response:
+    import yaml  # noqa: PLC0415 -- Only this route uses YAML, so the daemon start does not load it.
+
     document = yaml.safe_dump(web.openapi(), sort_keys=False, allow_unicode=True)
     return Response(document, media_type="application/yaml")

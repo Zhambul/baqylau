@@ -8,7 +8,7 @@ from time import monotonic
 from core.work_queue import WorkKind, WorkQueue
 from engine import stage_continuation
 from extensions.interpretation_contract import CoreInterpretation
-from extensions.processing_contract import ExtensionProcessingBatch
+from extensions.processing_contract import INTERPRETATION_BATCH_SIZE, ExtensionProcessingBatch
 
 MIXED_SECONDS = 1.0
 CONTINUATION_KEY = "mixed raw continuation"
@@ -40,6 +40,12 @@ def read_mixed(
     One completed original can exceed it. Timed yield starts only after
     the first original so that a slow page read cannot prevent progress.
 
+    A page that was not full, with no yield, read all the pending input. A
+    later commit of input puts its own raw notice, so only a full page or a
+    yield asks for one more pass. Before, each page that did work asked for
+    one more pass, and that pass found no input: about one empty pass for
+    each raw event while an agent works.
+
     Returns:
         True when the page did work, so more input can wait.
 
@@ -47,5 +53,6 @@ def read_mixed(
     interval = ProcessingSlice(monotonic() + seconds)
     completed = batch.interpret_pending(core, stopped, yield_requested=interval.expired)
     pending = not stopped() and completed > 0
-    stage_continuation.continue_stage(work_queue, WorkKind.RAW, CONTINUATION_KEY, worked=pending)
+    more = pending and (completed >= INTERPRETATION_BATCH_SIZE or interval.expired())
+    stage_continuation.continue_stage(work_queue, WorkKind.RAW, CONTINUATION_KEY, worked=more)
     return pending

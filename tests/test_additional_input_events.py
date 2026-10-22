@@ -2,10 +2,13 @@
 """Verify native watches for extension inputs with no harness file suffix."""
 
 import sys
+from contextlib import closing
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
+from core.input_events import InputEvents
 from core.input_paths import InputGroup
 from tests import additional_input_fixture as fixture
 
@@ -89,3 +92,19 @@ def test_missing_top_source_keeps_watches(tmp_path: Path) -> None:
     with fixture.watching(path) as source:
         source.inputs.update({missing}, set())
         source.append()
+
+
+def test_same_inputs_keep_directory_watches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A source pass that selects the same additional inputs does not find the watch roots again."""
+    path = tmp_path / "selected.log"
+    path.touch()
+    inputs = InputEvents(Mock(), ())
+    update = Mock(wraps=inputs.update)
+    monkeypatch.setattr(inputs, "update", update)
+    inputs.start()
+    with closing(inputs):
+        inputs.watch_files({path}, input_group=InputGroup.ADDITIONAL)
+        inputs.watch_files({path}, input_group=InputGroup.ADDITIONAL)
+        assert update.call_count == 1
+        inputs.watch_files(set(), input_group=InputGroup.ADDITIONAL)
+        assert update.call_count == len(("selected", "cleared"))

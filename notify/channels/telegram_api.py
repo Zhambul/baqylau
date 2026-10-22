@@ -4,7 +4,6 @@
 import dataclasses
 from http import HTTPStatus
 
-import httpx
 from pydantic import ValidationError
 
 from notify.channels import telegram_credentials, telegram_models
@@ -82,6 +81,8 @@ def _request_response(
     call_parameters: telegram_models.TelegramCallParams,
     bot_token: str,
 ) -> telegram_models.TelegramResponse | telegram_models.Result:
+    import httpx  # noqa: PLC0415 -- Only a call uses the HTTP client, so the daemon start does not load it.
+
     api_url = f"{telegram_credentials.api_base()}/bot{bot_token}/{method}"
     try:
         response = httpx.post(

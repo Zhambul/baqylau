@@ -21,12 +21,15 @@ def expected_audit_errors() -> fixture_dependencies.drivers.expected_findings.Ex
     return fixture_dependencies.drivers.expected_findings.ExpectedAuditErrors()
 
 
-@fixture_dependencies.application.pytest.fixture(scope=SESSION_SCOPE)
+@fixture_dependencies.application.pytest.fixture
 def pipeline_check(
     client: fixture_dependencies.harness.BaqylauClient,
     expected_audit_errors: fixture_dependencies.drivers.expected_findings.ExpectedAuditErrors,
 ) -> fixture_dependencies.drivers.expected_findings.PipelineCheck:
     """Check the pipeline of the test application with the rows that scenarios expect.
+
+    A worker can run tests of two layers, and each layer has its own test
+    application and client. So each test gets the check of its own client.
 
     Returns:
         The pipeline check.

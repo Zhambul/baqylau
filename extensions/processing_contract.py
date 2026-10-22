@@ -11,6 +11,10 @@ from extensions.models.observations import StoredObservation
 from extensions.registry_package import RegistryPackage
 from extensions.source_processing_contract import ExtensionSourceBatch
 
+# One `interpret_pending` call reads at most this many originals. A call that
+# completes fewer, with no stop and no yield, read all the pending input.
+INTERPRETATION_BATCH_SIZE = 100
+
 
 class ExtensionProcessingBatch(ExtensionSourceBatch, Protocol):
     """Keep source calls and mixed interpretation in one active runtime."""

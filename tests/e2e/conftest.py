@@ -2,6 +2,7 @@
 """Load E2E fixture plug-ins."""
 
 pytest_plugins = (
+    "tests.e2e.e2e_process_headroom",
     "tests.e2e.e2e_fixture_reporting",
     "tests.e2e.e2e_fixture_usage",
     "tests.e2e.e2e_fixture_workspace",
@@ -11,6 +12,7 @@ pytest_plugins = (
     "tests.e2e.e2e_fixture_accounts",
     "tests.e2e.e2e_fixture_journeys",
     "tests.e2e.e2e_fixture_turns",
+    "tests.e2e.e2e_fixture_credentials",
     "tests.e2e.e2e_fixture_work",
     "tests.e2e.e2e_fixture_planning",
     "tests.e2e.e2e_fixture_actors",

@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 import psutil
 
 if TYPE_CHECKING:
-    import threading
     from collections.abc import Mapping
 
 type ObservedProcess = psutil.Process
@@ -69,52 +68,6 @@ def open_process(
     return process, controller
 
 
-def observe_descendants(
-    root_pid: int,
-    identities: dict[int, float],
-    lock: threading.Condition,
-) -> tuple[ObservedProcess, ...]:
-    """Store descendants while they still have a link to the root process.
-
-    Returns:
-        The descendants that the process has now.
-
-    """
-    try:
-        found = tuple(psutil.Process(root_pid).children(recursive=True))
-    except (psutil.Error, OSError, SystemError):
-        return ()
-    found_identities: dict[int, float] = {}
-    for process in found:
-        with contextlib.suppress(psutil.Error, OSError, SystemError):
-            found_identities[process.pid] = process.create_time()
-    with lock:
-        identities.update(found_identities)
-    return found
-
-
-def owned_descendants(
-    root_pid: int,
-    identities: dict[int, float],
-    lock: threading.Condition,
-) -> tuple[ObservedProcess, ...]:
-    """Return stored descendants that are still live.
-
-    Returns:
-        The live descendants.
-
-    """
-    observed = {child.pid: child for child in observe_descendants(root_pid, identities, lock)}
-    with lock:
-        stored_identities = tuple(identities.items())
-    for pid, created_at in stored_identities:
-        if pid not in observed:
-            candidate = _matching_process(pid, created_at)
-            if candidate is not None:
-                observed[pid] = candidate
-    return tuple(observed.values())
-
-
 def close_process_tree(
     process: psutil.Popen,
     descriptor: int,
@@ -136,18 +89,6 @@ def close_process_tree(
         psutil.wait_procs(alive, timeout=descendant_timeout)
     with contextlib.suppress(OSError):
         os.close(descriptor)
-
-
-def _matching_process(pid: int, created_at: float) -> ObservedProcess | None:
-    try:
-        candidate = psutil.Process(pid)
-    except (psutil.Error, OSError, SystemError):
-        return None
-    try:
-        has_matching_identity = candidate.create_time() == created_at
-    except (psutil.Error, OSError, SystemError):
-        return None
-    return candidate if has_matching_identity else None
 
 
 def _stop_root_process(

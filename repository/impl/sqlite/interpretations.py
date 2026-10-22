@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Expose complete mixed interpretation writes and bounded history reads."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from baqylau_extension_api.models.canonical import CoreFact, CoreStateSnapshot
@@ -26,8 +27,10 @@ class SqliteInterpretationRepository(SqliteFactReads, InterpretationRepository):
 
         """
         checked = InterpretationCommit.model_validate(request)
-        with self.database.write(*_work_notices(checked), notify_readers=False) as connection:
-            return interpretation_writes.commit_interpretation(connection, checked)
+        with self.database.write(notify_readers=False) as connection:
+            outcome = interpretation_writes.commit_interpretation(connection, checked)
+        self._put_work(_work_notices(checked, outcome))
+        return outcome
 
     def record_interpretations(
         self, requests: tuple[InterpretationCommit, ...],
@@ -42,9 +45,13 @@ class SqliteInterpretationRepository(SqliteFactReads, InterpretationRepository):
 
         """
         checked = tuple(InterpretationCommit.model_validate(request) for request in requests)
-        notices = frozenset(notice for request in checked for notice in _work_notices(request))
-        with self.database.write(*notices, notify_readers=False) as connection:
-            return tuple(interpretation_writes.commit_interpretation(connection, request) for request in checked)
+        with self.database.write(notify_readers=False) as connection:
+            outcomes = tuple(interpretation_writes.commit_interpretation(connection, request) for request in checked)
+        self._put_work(frozenset(
+            notice for request, outcome in zip(checked, outcomes, strict=True)
+            for notice in _work_notices(request, outcome)
+        ))
+        return outcomes
 
     def translator_state(self, key: interpretation_reads.TranslationStateKey) -> TranslationState:
         """Capture complete state before calling the pure extension decoder.
@@ -68,11 +75,28 @@ class SqliteInterpretationRepository(SqliteFactReads, InterpretationRepository):
         with self.database.read() as connection:
             return interpretation_snapshot.capture_snapshot(connection, selected)
 
+    def _put_work(self, work_kinds: Iterable[WorkKind]) -> None:
+        """Wake the stages that read the new facts, after the commit."""
+        if self.database.work_queue is not None:
+            for work_kind in work_kinds:
+                self.database.work_queue.put(work_kind)
 
-def _work_notices(request: InterpretationCommit) -> tuple[WorkKind, ...]:
-    if request.proposal.binding.mode == "replay" or not request.proposal.facts:
+
+def _work_notices(request: InterpretationCommit, outcome: InterpretationOutcome) -> tuple[WorkKind, ...]:
+    """Wake the stages that read the new facts of a live commit.
+
+    A deduplicated fact is already stored, and its own commit woke these
+    stages. Each Claude Code hook proposes the start of its session again, so
+    each hook started one more source pass and one more canonical stage that
+    found nothing new.
+
+    Returns:
+        The canonical stage after a new fact, and the source stage also after a new session start or finish.
+
+    """
+    if request.proposal.binding.mode == "replay" or not outcome.accepted:
         return ()
-    core = (fact for fact in request.proposal.facts if isinstance(fact, CoreFact))
+    core = (stored.fact for stored in outcome.accepted if isinstance(stored.fact, CoreFact))
     if any(fact.payload.kind in {"session.started", "session.finished"} for fact in core):
         return WorkKind.CANONICAL, WorkKind.SOURCES
     return (WorkKind.CANONICAL,)

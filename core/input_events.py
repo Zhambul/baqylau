@@ -2,7 +2,7 @@
 """Receive native input changes without scanning on a timer."""
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from threading import Lock
@@ -52,13 +52,20 @@ class InputEvents(FileSystemEventHandler):
         self._kernel.start()
 
     def watch_files(self, paths: set[Path], *, input_group: InputGroup = InputGroup.CORE) -> None:
-        """Register direct writes before the next read, including replacement files."""
+        """Register direct writes before the next read, including replacement files.
+
+        The directory watches change only when the additional inputs change.
+        Each source pass asks for the same inputs again, and the core update
+        of that pass already found the watch roots.
+        """
+        selected = frozenset(paths)
         with self._lock:
+            new_additional = input_group is InputGroup.ADDITIONAL and selected != self._paths.additional
             if input_group is InputGroup.CORE:
-                self._paths = replace(self._paths, core_files=frozenset(paths))
+                self._paths = replace(self._paths, core_files=selected)
             else:
-                self._paths = replace(self._paths, additional=frozenset(paths))
-        if input_group is InputGroup.ADDITIONAL:
+                self._paths = replace(self._paths, additional=selected)
+        if new_additional:
             self.update(set(self._paths.source_directories), set(self._paths.output_files))
         if self._kernel.update_files(set(self._paths.core_files | self._paths.additional)):
             self._changed()
@@ -89,13 +96,24 @@ class InputEvents(FileSystemEventHandler):
             )
 
     def on_any_event(self, event: FileSystemEvent) -> None:
-        """Signal only input writes, moves, and deletions."""
+        """Signal only input writes, moves, and deletions.
+
+        On macOS the kernel queue also watches each open input file, and it
+        sends its notice before the directory observer. So a write to that
+        file sent two notices, and the second one started one more source
+        pass that found nothing new: about one empty pass for each line that
+        an agent wrote. A write to a file that the kernel queue watches now
+        sends only the kernel notice. A new, moved or deleted file still
+        sends the observer notice.
+        """
         if event.event_type not in {"created", "modified", "moved", "deleted"}:
             return
         paths = (
             Path(str(event.src_path)),
             Path(str(event.dest_path)),
         )
+        if _kernel_sees(event, self._kernel.watched_inodes):
+            return
         with self._lock:
             relevant = any(
                 self._paths.matches(path, is_directory=event.is_directory) or _is_harness_input(path)
@@ -109,6 +127,29 @@ class InputEvents(FileSystemEventHandler):
         self._observer.stop()
         self._observer.join()
         self._kernel.close()
+
+
+def _kernel_sees(event: FileSystemEvent, watched_inodes: Mapping[Path, int]) -> bool:
+    """Tell if the kernel queue also sent a notice of this change.
+
+    It is so only for a change of a file whose descriptor the queue watches
+    and that is still the file at the path, not a file that a rename or a new
+    file replaced.
+
+    Returns:
+        True when the kernel queue sees this change.
+
+    """
+    if event.event_type != "modified" or event.is_directory:
+        return False
+    path = Path(str(event.src_path))
+    inode = watched_inodes.get(path)
+    if inode is None:
+        return False
+    try:
+        return path.stat().st_ino == inode
+    except OSError:
+        return False
 
 
 def _is_harness_input(path: Path) -> bool:

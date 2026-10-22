@@ -81,14 +81,14 @@ class HeldPaneCase:
 
         """
         terminal = fake_terminal.FakeTerminal([_hosting_window()])
-        sessions = Sessions()
-        terminal_adapter = adapter.TerminalAdapter(terminal.plugin(), sessions)
+        terminal_adapter = adapter.TerminalAdapter(terminal.plugin(), Sessions())
         widths = HeldWidths()
+        painter = tabs.TabColorPainter(terminal_adapter, Sessions())
         panes = reaction_thread.PaneReactionThread(
-            reaction.PaneCanonicalEventReaction(terminal_adapter, sessions, widths), Mock(),
+            reaction.PaneCanonicalEventReaction(terminal_adapter, Sessions(), widths, painter), Mock(),
         )
         panes.react(replace(foundation_test_events.session_started_event(), session_id=SESSION))
-        return cls(terminal, tabs.TabColorPainter(terminal_adapter, sessions), panes, widths)
+        return cls(terminal, painter, panes, widths)
 
     def release(self) -> None:
         """Let the pane thread tag the window, and wait until it stops."""

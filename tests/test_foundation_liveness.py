@@ -25,6 +25,12 @@ OWN_PROCESS_NAME = foundation_dependencies.standard.Path(
 ).name
 FIXTURE_PROCESS_ID = 4242
 SECOND_SESSION_ID_TEXT = "session-two"
+# A newer running session of the CLI of this process.
+NEWER_SESSION = foundation_dependencies.standard.replace(
+    foundation_test_events.example_session(),
+    session_id=foundation_dependencies.domain.domain_ids.SessionId(SECOND_SESSION_ID_TEXT),
+    harness_process_id=foundation_dependencies.standard.os.getpid(),
+)
 WINDOW_ID_TEXT = "window-one"
 TERMINAL_COLUMNS = 120
 TERMINAL_LINES = 40
@@ -56,8 +62,9 @@ def test_terminal_ownership_transfer_finishes_old(
             ),
         ),
     )
+    # The tag names a newer running session of the same CLI.
     source = foundation_components.liveness.SessionLivenessSource(
-        session, foundation_components.liveness.ProcessProbe(), (window,),
+        session, foundation_components.liveness.ProcessProbe(), (window,), running_sessions=(NEWER_SESSION, session),
     )
     assert not source.read(None)
     # The next scan reads the terminal again; one read used again confirms nothing.

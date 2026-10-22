@@ -7,6 +7,7 @@ from typing import override
 import psutil
 
 from terminal.contract import TerminalMetadata
+from terminal.impl.pty import descendants
 from terminal.impl.pty.registry import PtyWindows
 from terminal.impl.pty.window import PtyWindow
 from terminal.models.metadata import WindowTagRequest, WindowTagResponse
@@ -106,9 +107,9 @@ def window_processes(pty_window: PtyWindow) -> tuple[WindowProcess, ...]:
 
 def _process_tree(pty_window: PtyWindow) -> tuple[psutil.Process, ...]:
     root_process = psutil.Process(pty_window.process.pid)
-    descendants = (
+    below = (
         pty_window.observe_descendants()
         if isinstance(pty_window, PtyWindow)
-        else tuple(root_process.children(recursive=True))
+        else descendants.live_descendants(root_process.pid)
     )
-    return (root_process, *descendants)
+    return (root_process, *below)

@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 
 import pyte
 
-from terminal.impl.pty import runtime
+from terminal.impl.pty import descendants, runtime
 from terminal.impl.pty.query import TerminalQueryResponder
 from terminal.models.values import WindowId
 
@@ -123,7 +123,7 @@ class PtyWindow:
             Result items.
 
         """
-        return runtime.observe_descendants(
+        return descendants.observe_descendants(
             self.process.pid,
             self.descendant_identities,
             self.lock,
@@ -136,7 +136,7 @@ class PtyWindow:
             Result items.
 
         """
-        return runtime.owned_descendants(
+        return descendants.owned_descendants(
             self.process.pid,
             self.descendant_identities,
             self.lock,

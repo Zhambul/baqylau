@@ -9,10 +9,10 @@ import pytest
 from core import work_queue
 from engine import mixed_processing, stage_continuation
 from extensions.interpretation_contract import CoreInterpretation
-from extensions.processing_contract import ExtensionProcessing, ExtensionProcessingBatch
+from extensions.processing_contract import INTERPRETATION_BATCH_SIZE, ExtensionProcessing, ExtensionProcessingBatch
 from tests.extension_host import source_engine_fixture as engines, source_processing_fixture as sources
 
-PAGE_COUNT = 100
+PAGE_COUNT = INTERPRETATION_BATCH_SIZE
 OTHER_DELAY = 2.0
 CLOCK_NAME = "monotonic"
 
@@ -31,7 +31,8 @@ def test_one_mixed_page_precedes_reactions(monkeypatch: pytest.MonkeyPatch, comp
     assert trace.mock_calls == [
         call.interpret(engine.interpreter.translation, ANY, yield_requested=ANY), call.react(ANY, None),
     ]
-    delay = stage_continuation.CONTINUATION_SECONDS if completed else None
+    # Only a full page can leave input; a later commit of input puts its own notice.
+    delay = stage_continuation.CONTINUATION_SECONDS if completed == PAGE_COUNT else None
     engine.queue.set_deadline.assert_called_once_with(
         work_queue.WorkKind.RAW, delay, mixed_processing.CONTINUATION_KEY,
     )
@@ -55,7 +56,7 @@ def test_continuation_delivers_once(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(work_queue, CLOCK_NAME, clock)
     monkeypatch.setattr(mixed_processing, CLOCK_NAME, clock)
     queue = work_queue.WorkQueue()
-    batch = Mock(spec=ExtensionProcessingBatch, interpret_pending=Mock(side_effect=[1, 0]))
+    batch = Mock(spec=ExtensionProcessingBatch, interpret_pending=Mock(side_effect=[PAGE_COUNT, 0]))
     mixed_processing.read_mixed(batch, Mock(spec=CoreInterpretation), queue, bool)
     clock.now += stage_continuation.CONTINUATION_SECONDS
     queue.put(work_queue.WorkKind.CANONICAL)
@@ -84,3 +85,34 @@ def test_empty_read_keeps_other_raw_deadline(monkeypatch: pytest.MonkeyPatch) ->
     clock.now += OTHER_DELAY
     queue.put(work_queue.WorkKind.CANONICAL)
     assert queue.take() == {work_queue.WorkKind.RAW, work_queue.WorkKind.CANONICAL}
+
+
+class _SlowPage:
+    """Complete one original, and let the interval end during the page when it is slow."""
+
+    def __init__(self, clock: sources.SourceClock, *, slow: bool) -> None:
+        self.clock = clock
+        self.slow = slow
+
+    def __call__(self, *_arguments: object, **_keywords: object) -> int:
+        if self.slow:
+            self.clock.now += mixed_processing.MIXED_SECONDS
+        return 1
+
+
+@pytest.mark.parametrize("slow", [False, True])
+def test_partial_page_continues_after_yield(monkeypatch: pytest.MonkeyPatch, *, slow: bool) -> None:
+    """A page that was not full read all pending input, unless the interval ended and the page yielded."""
+    clock = sources.SourceClock()
+    monkeypatch.setattr(work_queue, CLOCK_NAME, clock)
+    monkeypatch.setattr(mixed_processing, CLOCK_NAME, clock)
+    queue = work_queue.WorkQueue()
+    page = Mock(side_effect=_SlowPage(clock, slow=slow))
+    batch = Mock(spec=ExtensionProcessingBatch, interpret_pending=page)
+    assert mixed_processing.read_mixed(batch, Mock(spec=CoreInterpretation), queue, bool)
+    clock.now += stage_continuation.CONTINUATION_SECONDS
+    queue.put(work_queue.WorkKind.CANONICAL)
+    expected = {work_queue.WorkKind.CANONICAL}
+    if slow:
+        expected.add(work_queue.WorkKind.RAW)
+    assert queue.take() == expected

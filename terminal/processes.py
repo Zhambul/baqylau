@@ -7,12 +7,11 @@ the native server as a CHILD, and that child is the process that reports every
 event. A window that reports only its own program therefore cannot answer the
 one question ownership asks — does this window host the process of my session?
 
-The parent of each process comes from one table of the whole machine, because a
-process can be at any depth below a window. That table keeps each parent
-between reads (`terminal.process_parents`), and the command is read only for
-the processes below a window. A terminal reports only its own programs, and
-only a reader that asks which process a window hosts adds the processes below
-them with `with_descendants`.
+A process can be at any depth below a window, so the children of each process
+below the window's programs are read (`core.process_children`), and the
+command is read only for those processes. A terminal reports only its own
+programs, and only a reader that asks which process a window hosts adds the
+processes below them with `with_descendants`.
 """
 
 from __future__ import annotations
@@ -22,17 +21,15 @@ from typing import TYPE_CHECKING
 
 import psutil
 
+from core import process_children
 from terminal.models.values import WindowInfo, WindowProcess
-from terminal.process_parents import ParentTable
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
 
-_PARENTS = ParentTable()
-
 
 class ProcessTree:
-    """Answer for the live children of a process from one read of the table."""
+    """Answer for the live children of a process from one read of the process tree."""
 
     def __init__(self, children: Mapping[int, Sequence[WindowProcess]]) -> None:
         """Keep the children of each process."""
@@ -46,11 +43,8 @@ class ProcessTree:
             The tree of the processes that were alive below the roots at this moment.
 
         """
-        below: dict[int, list[int]] = {}
-        for process_id, parent_id in _PARENTS.parents().items():
-            below.setdefault(parent_id, []).append(process_id)
-        hosts = _subtree(below, roots) & below.keys()
-        children = {host: _described(below[host]) for host in hosts}
+        below = process_children.descendants(roots)
+        children = {host: _described(found) for host, found in below.items() if found}
         return cls(children)
 
     def descendants(self, process_id: int | None) -> tuple[WindowProcess, ...]:
@@ -112,25 +106,6 @@ def with_descendants(windows: tuple[WindowInfo, ...]) -> tuple[WindowInfo, ...]:
 
 def _hosting(window_info: WindowInfo, process_tree: ProcessTree) -> WindowInfo:
     return replace(window_info, processes=process_tree.hosted(window_info.processes))
-
-
-def _subtree(
-    below: Mapping[int, Sequence[int]], roots: Collection[int],
-) -> set[int]:
-    """Find the roots and every process below them.
-
-    Returns:
-        The process ids of the roots and their descendants.
-
-    """
-    found = set(roots)
-    pending = list(roots)
-    while pending:
-        for process_id in below.get(pending.pop(), ()):
-            if process_id not in found:
-                found.add(process_id)
-                pending.append(process_id)
-    return found
 
 
 def _described(process_ids: Sequence[int]) -> tuple[WindowProcess, ...]:

@@ -9,7 +9,7 @@ import pytest
 
 from core.input_paths import InputGroup
 from core.work_queue import WorkKind
-from engine import mixed_processing, stage_continuation
+from engine import mixed_processing
 from engine.source_processing import SOURCE_DEADLINE_KEY
 from extensions.registry_snapshot import prepare_snapshot
 from tests import storage_reads
@@ -71,9 +71,10 @@ def test_source_failure_keeps_core_work(tmp_path: Path, monkeypatch: pytest.Monk
     engine.run({WorkKind.SOURCES})
     engine.interpreter.translation.accept_interpretation.assert_called_once()
     engine.reactions.drain.assert_called_once()
+    # The one original was a page that was not full, so the raw stage asks for no more pass.
     assert engine.queue.set_deadline.call_args_list == [
         call(WorkKind.EXTENSION_SOURCES, source.runtime.policy.retry_seconds, SOURCE_DEADLINE_KEY),
-        call(WorkKind.RAW, stage_continuation.CONTINUATION_SECONDS, mixed_processing.CONTINUATION_KEY),
+        call(WorkKind.RAW, None, mixed_processing.CONTINUATION_KEY),
     ]
 
 

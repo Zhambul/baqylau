@@ -15,6 +15,7 @@ so a change between them paints nothing.
 
 from __future__ import annotations
 
+from threading import Lock
 from typing import TYPE_CHECKING, Protocol
 
 from engine.sessiondata.contract import AppliedActorListener
@@ -63,22 +64,43 @@ class TabColorPainter(AppliedActorListener):
         """Initialize the object."""
         self._terminal = session_tab_painter
         self._sessions = session_finder
-        # The colours that each tab got from this painter. None is a cleared tab.
+        # The colours that each tab must show, and the colours that it got from
+        # this painter. None is a cleared tab.
+        self._wanted: dict[SessionId, TabAppearance | None] = {}
         self._painted: dict[SessionId, TabAppearance | None] = {}
+        # The engine thread paints at a change of the lead, and the pane thread
+        # paints after it tags a window.
+        self._lock = Lock()
 
     def applied(self, session_id: SessionId, actors: Sequence[ActorFacts]) -> None:
         """Paint the tab when the colour of the lead's status changed.
 
-        The pane thread tags the window of a new session, and the first paint
-        can come before the tag. That paint finds no window and fails, so the
-        painter keeps only a colour that it painted, and tries again at the
-        next change of the lead.
+        The pane thread tags the window of a new session, and a paint can come
+        before the tag. That paint finds no window and fails. The painter keeps
+        the colour that the tab must show, and paints it when the pane thread
+        tags the window (`window_tagged`) or at the next change of the lead.
         """
         lead = self._lead(session_id, actors)
         if lead is None:
             return
         # A finished session shows no state, so its tab shows no colour.
         appearance = None if lead.status is None else tab_appearance(lead.status)
+        with self._lock:
+            self._wanted[session_id] = appearance
+            self._paint(session_id)
+
+    def window_tagged(self, session_id: SessionId) -> None:
+        """Paint the colour that a paint before the window's tag could not show.
+
+        A resumed session can end its last turn before the pane thread tags its
+        window. With no later change of the lead, its tab kept no colour.
+        """
+        with self._lock:
+            if session_id in self._wanted:
+                self._paint(session_id)
+
+    def _paint(self, session_id: SessionId) -> None:
+        appearance = self._wanted[session_id]
         if session_id in self._painted and self._painted[session_id] == appearance:
             return
         if appearance is None:

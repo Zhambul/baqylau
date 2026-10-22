@@ -8,9 +8,10 @@ import selectors
 import socket
 import stat
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from threading import Event, Thread
+from types import MappingProxyType
 
 from core.process_subscriptions import NativeQueue, ProcessSubscriptions
 
@@ -41,6 +42,9 @@ class KernelEvents:
             self._queue = None
         self._processes = ProcessSubscriptions(self._selector, self._queue, self._exited)
         self._files: dict[Path, tuple[int, int]] = {}
+        # The inode of each watched file: a write to the file that is at the
+        # path now sends a kernel notice. The observer thread reads it.
+        self.watched_inodes: Mapping[Path, int] = MappingProxyType({})
         self._stopping = Event()
         self._thread = Thread(target=self._run, name="baqylau-process-events", daemon=True)
 
@@ -65,6 +69,8 @@ class KernelEvents:
         for path in paths:
             with contextlib.suppress(FileNotFoundError):
                 added = self._watch_file(path) or added
+        inodes = {watched: watch[1] for watched, watch in self._files.items()}
+        self.watched_inodes = MappingProxyType(inodes)
         return added
 
     def close(self) -> None:
@@ -102,11 +108,17 @@ class KernelEvents:
         if previous is not None:
             os.close(self._files.pop(path)[0])
         descriptor = os.open(path, os.O_RDONLY)
+        # A truncate sends only NOTE_ATTRIB. The directory observer sends no
+        # notice of a change to a watched file (`InputEvents`), so this queue
+        # must see each change that the observer sees.
         event = select.kevent(
             descriptor,
             filter=select.KQ_FILTER_VNODE,
             flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR,
-            fflags=select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND | select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME,
+            fflags=(
+                select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND | select.KQ_NOTE_ATTRIB
+                | select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME
+            ),
         )
         try:
             self._queue.control([event], 0)

@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Keep independent native input subscriptions in one complete selection."""
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -53,6 +54,35 @@ class InputPaths:
             *(path.parent for path in self.output_files),
             *(_additional_root(path) for path in self.additional),
         }
+
+
+class ResolvedPaths:
+    """Resolve each path once while it stays selected.
+
+    A resolve reads each folder of a path, and each source pass selects the
+    same paths again. A harness does not change the links of its folders
+    while its session runs, so a selected path keeps its first resolve. A
+    path that leaves the selection is resolved again when it comes back.
+    """
+
+    def __init__(self) -> None:
+        """Start with no resolved path."""
+        self._resolved: dict[str, Path] = {}
+
+    def resolve(self, paths: Iterable[str]) -> set[Path]:
+        """Resolve the new paths, and forget the paths that are not selected now.
+
+        Returns:
+            The physical path of each selected path.
+
+        """
+        known = self._resolved
+        self._resolved = {path: _resolve_once(known, path) for path in paths}
+        return set(self._resolved.values())
+
+
+def _resolve_once(known: Mapping[str, Path], path: str) -> Path:
+    return known.get(path) or Path(path).resolve()
 
 
 def existing_parent(path: Path) -> Path:

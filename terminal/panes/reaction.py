@@ -71,6 +71,14 @@ class PaneWidthReader(Protocol):
         ...
 
 
+class TabRepainter(Protocol):
+    """Paint a session tab again after its window got the session tag."""
+
+    def window_tagged(self, session_id: SessionId) -> None:
+        """Paint the colour that a paint before the tag could not show."""
+        ...
+
+
 class PaneCanonicalEventReaction(CanonicalEventReaction):
     """Represent pane canonical event reaction.
 
@@ -83,11 +91,13 @@ class PaneCanonicalEventReaction(CanonicalEventReaction):
         session_pane_controller: SessionPaneController,
         session_finder: SessionFinder,
         pane_width_reader: PaneWidthReader,
+        tab_repainter: TabRepainter | None = None,
     ) -> None:
         """Initialize the object."""
         self.terminal = session_pane_controller
         self.sessions = session_finder
         self.widths = pane_width_reader
+        self.tabs = tab_repainter
 
     def react(self, canonical_event: CanonicalEvent[EventPayload]) -> None:
         """Return the react."""
@@ -182,3 +192,5 @@ class PaneCanonicalEventReaction(CanonicalEventReaction):
                 self.widths.width_percent(session.working_directory or ""),
             ),
         )
+        if self.tabs is not None:
+            self.tabs.window_tagged(session_id)

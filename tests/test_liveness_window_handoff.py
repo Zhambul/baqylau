@@ -11,9 +11,11 @@ cases must not finish a session that still runs:
   is a descendant in the owner's window, and the owner does not displace it.
 - One OpenCode2 terminal shows its sessions as tabs. A session in a tab that
   is not shown goes on with its turn, and the native plugin ends its run.
-- A new CLI runs in the window of a finished session. The engine keeps one read
-  of the windows for up to one second, and many source passes use it. Only a
-  new read can confirm the change, because the tag can be old in that read.
+- `/new` ends the old session, and the tag still names it. A tag of a session
+  that does not run gives the window to no session.
+- The engine keeps one read of the windows for up to one second, and many
+  source passes use it. Only a new read can confirm a new owner, because the
+  tag can be old in that read.
 """
 
 from __future__ import annotations
@@ -66,10 +68,19 @@ def test_session_in_hidden_tab_is_not_displaced() -> None:
     assert not scans.displaced((_tagged(NEW, cli),))
 
 
-def test_one_read_confirms_no_new_owner() -> None:
-    """The read that shows the tag of the finished session is used again; it does not displace the new session."""
+def test_finished_session_tag_keeps_new_session() -> None:
+    """After `/new`, the tag of the ended session does not displace the new session of the same CLI."""
     cli = os.getpid()
     scans = Scans((cli_session(NEW, cli),))
 
-    assert not scans.displaced_in_one_read((_tagged(OLD, cli),))
-    assert scans.displaced((_tagged(OLD, cli),)) == [NEW]
+    assert not scans.displaced((_tagged(OLD, cli),))
+
+
+def test_one_read_confirms_no_new_owner() -> None:
+    """A read that shows the tag of another running session is used again; it does not displace the session."""
+    cli = os.getpid()
+    owner = cli_session(OWNER, os.getppid())
+    scans = Scans((cli_session(NEW, cli), owner))
+
+    assert not scans.displaced_in_one_read((_tagged(OWNER, cli),))
+    assert scans.displaced((_tagged(OWNER, cli),)) == [NEW]

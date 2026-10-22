@@ -9,6 +9,9 @@ from time import monotonic
 from audit.failures import CoalescingFailureRecorder, FailureContext
 from core.work_queue import WorkKind, WorkQueue
 
+# The stages whose input an earlier stage of the same pass can write.
+_JOINING_STAGES = frozenset((WorkKind.RAW, WorkKind.CANONICAL))
+
 
 def ready_stages(pending: set[WorkKind]) -> set[WorkKind]:
     """Include dependent stages once without adding a core scan to an extension deadline.
@@ -56,16 +59,17 @@ class EngineWorkBatch:
     def _due(self, work_kind: WorkKind, pending: set[WorkKind]) -> bool:
         """Tell whether a stage runs in this pass.
 
-        A commit of facts puts a canonical notice. A notice that an earlier
-        stage of this pass put, for example the raw stage, joins this pass, so
-        the new facts fold at once and do not start one more pass. A pass that
-        commits no fact runs no canonical stage.
+        A commit of raw input puts a raw notice, and a commit of facts puts a
+        canonical notice. A notice that an earlier stage of this pass put, for
+        example the source stage or the raw stage, joins this pass. So the new
+        input is interpreted and its facts fold at once, and they do not start
+        one more pass. A pass that commits no fact runs no canonical stage.
 
         Returns:
             True when the stage is pending or got its notice in this pass.
 
         """
-        if work_kind is WorkKind.CANONICAL:
+        if work_kind in _JOINING_STAGES:
             noticed = self.queue.take_notice(work_kind)
             return noticed or work_kind in pending
         return work_kind in pending
