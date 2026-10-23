@@ -69,6 +69,7 @@ make test-drift E2E="--e2e-model claude-opus-5"        # every scenario, one mod
 make test-drift E2E="--e2e-data-dir /tmp/drift"        # keep the databases after
 make test-drift E2E_WORKERS=1                           # isolate one scenario for debug
 make terminal-live-e2e                                 # real Kitty journeys, four at a time
+make live-e2e                                          # every live layer in one pool
 make e2e                                                # every live + browser E2E layer
 ```
 
@@ -101,12 +102,21 @@ focus. So a scenario with the `@terminal_focus` tag runs alone: it takes a
 file lock alone, and each other journey shares that lock. A waiting focus
 scenario also holds a gate lock, so that no new journey starts before it.
 
+`make live-e2e` runs every live layer in one pool of eight workers: the live
+scenarios, the real Kitty journeys and the live-browser scenarios. A worker
+takes the next test of any layer, so no layer waits for the end of another,
+and the first failure stops them all. A worker that runs tests of two layers
+keeps one test application for each, and each test checks the pipeline of its
+own application. All 139 Claude Code tests passed in 5 min 37 s; the three
+layers one after the other took 7 min 23 s. Eight workers kept the median CPU
+at 84% of the machine, so more workers only wait for CPU. Override
+`LIVE_E2E_WORKERS` for another machine.
+
 `make e2e` is the complete end-to-end gate. It runs audit replay and static
 Playwright first, because they spend no tokens: their failure stops the gate
-before a model is called. Then it runs the live scenarios, the real Kitty
-journeys and the live-browser scenarios, each on its own pool of workers. The
-Kitty layer requires a running Kitty instance with remote control. Its command
-fails if that instance cannot be reached. Playwright rebuilds the production
+before a model is called. Then it runs `make live-e2e`. The Kitty layer
+requires a running Kitty instance with remote control. Its command fails if
+that instance cannot be reached. Playwright rebuilds the production
 application before its suite. Cases do not share ports, data directories,
 harness homes, or workspaces.
 

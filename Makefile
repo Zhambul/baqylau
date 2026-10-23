@@ -3,6 +3,7 @@ PY ?= .venv/bin/python
 NPM ?= npm
 E2E_WORKERS ?= 6
 TERMINAL_E2E_WORKERS ?= 4
+LIVE_E2E_WORKERS ?= 8
 BROWSER_E2E_WORKERS ?= 6
 E2E_DIST ?= load
 FRONTEND_DIR = dashboard/frontend
@@ -122,16 +123,20 @@ terminal-live-e2e:
 	kitten @ ls > /dev/null
 	BAQYLAU_E2E_REAL_TERMINAL=1 $(PY) -m pytest tests/e2e/real_terminal -q -x -n $(TERMINAL_E2E_WORKERS) --dist $(E2E_DIST) --maxschedchunk 1 $(E2E)
 
+# Every live layer in one pool of workers: the scenarios, the real Kitty
+# journeys and the live browser. A worker takes the next test of any layer, so
+# no layer waits for the end of another, and the first failure stops them all.
+live-e2e:
+	kitten @ ls > /dev/null
+	BAQYLAU_E2E_REAL_TERMINAL=1 BAQYLAU_E2E_BROWSER=1 $(PY) -m pytest tests/e2e/test_scenarios.py tests/e2e/test_chrome_permission.py tests/e2e/real_terminal tests/e2e/browser -q -x -n $(LIVE_E2E_WORKERS) --dist $(E2E_DIST) --maxschedchunk 1 $(E2E)
+
 # Complete end-to-end gate. The two layers that spend no tokens run first, so
-# that their failure stops the gate before a model is called. Each live layer
-# then runs on its own pool, with the parallelism that it passed with.
-# Playwright rebuilds the frontend before its suite.
+# that their failure stops the gate before a model is called. Then one pool
+# runs every live layer. Playwright rebuilds the frontend before its suite.
 e2e: build-frontend
 	$(MAKE) --no-print-directory test-audit-replay
 	$(MAKE) --no-print-directory browser-static-e2e
-	$(MAKE) --no-print-directory test-drift
-	$(MAKE) --no-print-directory terminal-live-e2e
-	$(MAKE) --no-print-directory browser-live-e2e
+	$(MAKE) --no-print-directory live-e2e
 
 # Alias for the (now default-parallel) suite; kept for muscle memory.
 test-par: test
@@ -228,4 +233,4 @@ lint-fix:
 deadcode:
 	$(PY) -m baqylau_dev check --gate deadcode
 
-.PHONY: release-artifacts test-template-web test-release-consumers frontend-install extension-web-install build-frontend test-frontend test-extension-web test-dev-tools-web test-browser browser-static-e2e test-python test test-seq test-extension-api test-all e2e test-drift test-browser-drift browser-live-e2e terminal-live-e2e test-par lint lint-fix typecheck wemake deadcode policy-check policy-generate
+.PHONY: release-artifacts test-template-web test-release-consumers frontend-install extension-web-install build-frontend test-frontend test-extension-web test-dev-tools-web test-browser browser-static-e2e test-python test test-seq test-extension-api test-all e2e live-e2e test-drift test-browser-drift browser-live-e2e terminal-live-e2e test-par lint lint-fix typecheck wemake deadcode policy-check policy-generate

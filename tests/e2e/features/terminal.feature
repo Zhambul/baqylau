@@ -135,12 +135,13 @@ Feature: a real terminal owns one composable session surface
     Then journey session "primary" has its exact terminal pane set
     When I continue journey session "primary" from the dashboard as turn "after pane restart" with prompt
       """
-      Continue the software dashboard continuity test. If you remember
-      pane-restart-284, do not use tools and reply only with
-      AFTER_PANE_RESTART.
+      Continue the software dashboard continuity test. Do not use tools.
+      Reply only with AFTER_PANE_RESTART and the marker from the first
+      message of this conversation.
       """
     Then turn "after pane restart" completes
     And turn "after pane restart" has one final answer containing 'AFTER_PANE_RESTART'
+    And turn "after pane restart" has one final answer containing 'pane-restart-284'
 
     Examples:
       | harness     | model                           |
