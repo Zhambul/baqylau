@@ -17,7 +17,6 @@ from tests.e2e.testkit import (
     journey_launch,
     journey_models,
     journey_new_conversation,
-    journey_opencode,
     references,
     resume,
     selector_turns,
@@ -56,9 +55,6 @@ class _JourneyDriverState:
         for window_id in tuple(self._windows):
             self._terminal.tabs.close_tab(terminal_models.tabs.TabCloseRequest(window_id))
             self._windows.discard(window_id)
-        for entry in self._runtime_configs.entries():
-            if entry.harness == OPENCODE_HARNESS:
-                journey_opencode.stop_service(entry.config)
 
 
 class _JourneyTerminalInput(_JourneyDriverState):

@@ -3,9 +3,6 @@
 
 from __future__ import annotations
 
-import os
-import socket
-import subprocess  # noqa: S404 -- Stop only the isolated native test service.
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
@@ -19,19 +16,26 @@ if TYPE_CHECKING:
     from sdk.client import SessionRef
     from tests.e2e.testkit.references import SessionSpec
 
-SERVICE_STOP_TIMEOUT_SECONDS = 15
+# Each terminal starts its own private server, as a dashboard launch does.
+# Without this option, the CLI uses the native background service and starts it
+# when it does not run. All OpenCode2 servers on this computer use one native
+# store. At its start, a service resumes each session that has a claim in that
+# store, also a session that a live private server runs. It stops the tool of
+# that session and runs the next step itself. Thus a service start in one test
+# stops the work of the other tests and of the person who uses this computer.
+PRIVATE_SERVER_OPTION = "--standalone"
 
 
 def launch_arguments(resume: SessionRef | None, prompt: str) -> tuple[str, ...]:
     """Return OpenCode2 launch arguments.
 
-    The native TUI reads the installed configuration and uses its shared server.
+    The native TUI reads the installed configuration and starts a private server.
 
     Returns:
         OpenCode2 launch arguments.
 
     """
-    arguments: list[str] = []
+    arguments = [PRIVATE_SERVER_OPTION]
     if resume is not None:
         arguments.extend(("--session", resume.session_id))
     if prompt.strip():
@@ -67,7 +71,6 @@ def launch_environment(
     (native_directory / "opencode.json").write_text(
         TerminalConfiguration(model=native_model(spec)).model_dump_json(),
     )
-    ServiceConfiguration.write(native_directory / "service.json")
     environment = {
         "XDG_CONFIG_HOME": str(configuration_home),
         "OPENCODE_CONFIG_DIR": str(native_directory),
@@ -86,39 +89,5 @@ class TerminalConfiguration(BaseModel):
     model: str
 
 
-class ServiceConfiguration(BaseModel):
-    """Keep the native test service off the user's service port."""
-
-    hostname: str = "127.0.0.1"
-    port: int
-
-    @classmethod
-    def write(cls, path: Path) -> None:
-        """Set a private service port once for this test profile."""
-        if path.exists():
-            return
-        with socket.socket() as listener:
-            listener.bind(("127.0.0.1", 0))
-            port = listener.getsockname()[1]
-        path.write_text(cls(port=port).model_dump_json(), encoding="utf-8")
-
-
 def _configuration_home(runtime: HarnessRuntimeConfig) -> Path:
     return runtime.configuration_directory.parent / "opencode2-terminal-home"
-
-
-def stop_service(runtime: HarnessRuntimeConfig) -> None:
-    """Stop the native service created by a terminal journey."""
-    configuration_home = _configuration_home(runtime)
-    if not configuration_home.exists():
-        return
-    subprocess.run(  # noqa: S603 -- Fixed command with an isolated service configuration.
-        (runtime.executable, "service", "stop"),
-        env={
-            **os.environ,
-            "XDG_CONFIG_HOME": str(configuration_home),
-            "OPENCODE_CONFIG_DIR": str(configuration_home / "opencode"),
-            "XDG_STATE_HOME": str(configuration_home / "state"),
-        },
-        check=True, capture_output=True, timeout=SERVICE_STOP_TIMEOUT_SECONDS,
-    )

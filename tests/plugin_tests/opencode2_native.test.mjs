@@ -29,6 +29,25 @@ test("model discovery keeps all enabled Go models and native variants", async ()
   ] });
 });
 
+test("usage reads limits with the sign-in that the Go provider names", async (context) => {
+  const usage = { rolling: { percent: 6, resetsAt: "2026-10-23T23:20:49.000Z" } };
+  context.mock.method(globalThis, "fetch", async () => Response.json({ usage }));
+  let handlers;
+  await registerUsage({
+    rpc: { register: async (_contract, methods) => { handlers = methods; } },
+    catalog: { provider: { get: async ({ providerID }) => ({ data: providerID === "opencode-go"
+      ? { integrationID: "opencode", headers: { "x-opencode-org-id": "org_one" } } : undefined }) } },
+    integration: { connection: {
+      active: async (integrationID) => integrationID === "opencode" ? { type: "credential", id: "cred_one" } : undefined,
+      resolve: async () => ({ type: "oauth", access: "access-one", refresh: "refresh-one", expires: 0 }),
+    } },
+  });
+  assert.deepEqual(await handlers.usage(), { status: 200, usage });
+  const [url, request] = globalThis.fetch.mock.calls[0].arguments;
+  assert.equal(url, "https://opencode.ai/zen/go/v1/usage");
+  assert.deepEqual(request.headers, { "x-opencode-org-id": "org_one", Authorization: "Bearer access-one" });
+});
+
 test("text admission keeps the prompt and sends file content once", async (context) => {
   const directory = await mkdtemp(join(tmpdir(), "baqylau-attachment-"));
   context.after(() => rm(directory, { recursive: true }));

@@ -84,10 +84,14 @@ model catalog. It caches the result for 60 seconds. The new-session form reads
 these choices with the native compact and effort commands.
 
 The usage reader starts a private native API process and calls the plugin's
-usage RPC. The native credential interface resolves the active OpenCode Go
-key, which stays in that process. The RPC calls
-`https://opencode.ai/zen/go/v1/usage` and returns the reported five-hour,
-weekly, and monthly percentages and reset times. The dashboard caches a
+usage RPC. The native catalog entry of the `opencode-go` provider names the
+integration that signs its model calls. In 0.0.0-beta-19242 this is the
+`opencode` account sign-in, not the older `opencode-go` key. The native
+credential interface resolves the token of that integration, which stays in
+that process. The provider headers select the workspace of the sign-in. The
+RPC calls `https://opencode.ai/zen/go/v1/usage` with the token and these
+headers. It returns the reported five-hour, weekly, and monthly percentages
+and reset times. The dashboard caches a
 successful read for 60 seconds. A failed read produces an error row and is
 retried after five seconds. Token use for a session remains separate from
 these account limits.
@@ -97,6 +101,13 @@ these account limits.
 The launcher uses `--standalone` and `OPENCODE_CONFIG_CONTENT`. This keeps the
 process separate from the user's shared server, while it uses the signed-in
 native profile. The shared E2E runtime stores event logs in its test directory.
+
+All native servers on the computer use one native store. When the background
+service (`serve --service`) starts, it resumes each session that has a claim in
+that store. This includes a session that a live private server runs, for
+example a dashboard launch. The service stops the running tool with "Tool
+execution interrupted", adds "The server restarted while you were working",
+and runs the next step itself. A private server does not do this at its start.
 
 The launcher waits for the initial draft and selected model before it sends Enter: `--prompt`
 alone does not submit it. A successful key write is not enough. The launcher
@@ -191,7 +202,8 @@ Passwords are not saved in the event log.
 The control reports success only after a new native reply event confirms the
 requested decision. The shared live scenarios check Allow once, Always allow,
 and Reject. Reject aborts the native turn. A real Kitty scenario also checks
-the shared-server path.
+an answer in a terminal session. No live scenario checks the shared-server
+path; see Tests.
 
 ## Native Plan agent
 
@@ -302,9 +314,11 @@ command does not verify them.
 
 The shared catalog and account-limit scenarios include OpenCode2. The
 real-terminal journeys install the plugin in an isolated native configuration
-directory and run the normal CLI with a shared service. That service has its
-own port and state directory. Cleanup uses the same configuration and state
-paths, so it cannot stop the user's service.
+directory and start the normal CLI with `--standalone`, as dashboard launches
+do. No E2E test starts the background service: its start would take over the
+running sessions of the other tests and of the user (see Launch). A test of the
+journey launch command keeps this rule. Thus no live scenario checks the
+service path of the native API client, which reads the native service profile.
 
 Test skills use the native `.agents/skills` location. The native `skill` tool
 takes an `id`, with no argument field; its called and completed records supply

@@ -73,6 +73,10 @@ Feature: background work reaches the session feed
       | opencode2   | opencode-go/deepseek-v4.1-flash | Use the native shell tool in the foreground with background set to false.  |
 
   Scenario Outline: a subagent owns background work through completion
+    # Harness limit: codex, claude_code only. OpenCode2 gives a child no tool to wait for its own background shell.
+    # OpenCode2 ends the assignment of a child when the first run of the child ends, so the parent
+    # gets the "waiting" reply. The later reply to the shell notice is a turn of the child, not the
+    # assignment result (tests/plugin_tests/test_opencode2_events.py checks the notice).
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" and assign work "complete child job" to the subagent with prompt
       """
@@ -94,7 +98,6 @@ Feature: background work reaches the session feed
       | harness     | model                           | completion_instruction                                                                                                                                                                  |
       | codex       | gpt-5.6-luna                    | Use the shell execution tool with a 1000 ms yield time. Use the process wait operation after it yields.                                                                                 |
       | claude_code | haiku                           | Your first tool call must be Bash with run_in_background set to true; do not call ToolSearch or another tool first. After Bash returns, wait for its automatic completion notification. |
-      | opencode2   | opencode-go/deepseek-v4.1-flash | Your first tool call must be the native shell tool with background set to true. After it returns, wait for its automatic completion notification.                                       |
 
   Scenario Outline: a command backgrounded mid-run keeps reporting
     # Harness limit: claude_code, opencode2 only. Codex has no native control to background a running command.

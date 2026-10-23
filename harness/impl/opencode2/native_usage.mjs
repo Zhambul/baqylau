@@ -26,11 +26,15 @@ export async function registerUsage(context) {
         .map(({ id, name, variants }) => ({ id, name, variants: variants.map(({ id }) => ({ id })) })) };
     },
     usage: async () => {
-      const connection = await context.integration.connection.active("opencode-go");
+      // The Go provider names the integration that signs its model calls. Its
+      // headers select the workspace of that sign-in.
+      const provider = (await context.catalog.provider.get({ providerID: "opencode-go" })).data;
+      const connection = provider ? await context.integration.connection.active(provider.integrationID) : undefined;
       const credential = connection ? await context.integration.connection.resolve(connection) : undefined;
-      if (!credential?.key) return { status: 401 };
+      const token = credential?.type === "oauth" ? credential.access : credential?.key;
+      if (!token) return { status: 401 };
       const response = await fetch("https://opencode.ai/zen/go/v1/usage", {
-        headers: { Authorization: `Bearer ${credential.key}` },
+        headers: { ...provider.headers, Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) return { status: response.status };
