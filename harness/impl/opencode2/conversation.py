@@ -23,7 +23,9 @@ def payloads(native_record: NativeRecord) -> tuple[EventPayload, ...]:
     )
     if event_type == "session.inbox.delivered":
         return _delivered(native_record)
-    if event_type in STEP_END_TYPES and native_record.message is not None:
+    # A step can end with only white space, as a reasoning can. The feed
+    # refuses an empty message entry, so such a step has no message.
+    if event_type in STEP_END_TYPES and native_record.message is not None and native_record.message.strip():
         return (_message(native_record),)
     if event_type in {"session.step.started", "baqylau.terminal.attached"} and model is not None:
         return _selection(model)

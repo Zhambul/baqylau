@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Shared safety settings and E2E step plug-ins for the complete test suite."""
+"""Shared safety settings, the parallel test order, and E2E step plug-ins for the complete test suite."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 pytest_plugins = (
+    "tests.parallel_order",
     "tests.client_test_servers",
     "tests.foundation_test_liveness",
     "tests.foundation_test_primitives",

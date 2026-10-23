@@ -21,6 +21,7 @@ CLIENT = ROOT / "client"
 SHARED = (
     "_daemon.py",
     "_daemon_exchange.py",
+    "_daemon_post.py",
     "_extension_actions.py",
     "_extension_changes.py",
     "_extension_focus.py",
@@ -132,7 +133,11 @@ WCWIDTH_DEPENDENCIES = ("wcwidth",)
 PYTHON_FILE_PATTERN = "*.py"
 
 
-OWN_DIRECTORY = "str(Path(__file__).resolve().parent)"
+# A hook process does not import `pathlib` (about 4 ms), so it uses the second form.
+OWN_DIRECTORY = frozenset((
+    "str(Path(__file__).resolve().parent)",
+    "os.path.dirname(os.path.realpath(__file__))",
+))
 
 
 ROOT_ANCHORS = ("bin/baqylau_dashboard.py", "bin/baqylau_raw_events_audit.py")
@@ -240,7 +245,7 @@ def _root_anchor_violations(path: Path) -> list[str]:
     for node in _parsed_nodes(path):
         if _is_root_anchor_call(node):
             anchor = ast.unparse(node.args[1])
-            if anchor != OWN_DIRECTORY:
+            if anchor not in OWN_DIRECTORY:
                 violations.append(f"{relative_path} anchors on {anchor}")
     return violations
 

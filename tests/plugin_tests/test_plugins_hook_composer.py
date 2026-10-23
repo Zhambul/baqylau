@@ -14,6 +14,7 @@ from harness.impl.claude_code.controls import (
 )
 from harness.services.terminal_driver import TerminalDriver
 from tests.fake_terminal import FakeTerminal
+from tests.fake_time import FakeTime
 from tests.plugin_tests import support_terminal, vocabulary as fixture
 from tests.plugin_tests.hook_composer_support import (
     ClearComposerDriver,
@@ -85,16 +86,18 @@ def test_type_command_rejects_screen(monkeypatch: pytest.MonkeyPatch) -> None:
     assert terminal.inserted == terminal.submitted == []
 
 
-def test_claude_clear_input_removes_each_restored() -> None:
+def test_claude_clear_input_removes_each_restored(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify claude clear input removes each restored logical line."""
     driver = ClearComposerDriver(["first line", "second line", "third line"])
     line_count = len(driver.lines)
+    clock = FakeTime()
+    clock.install(monkeypatch, composer_clear)
 
     killed = composer_clear.clear_input(
         driver,
         WindowId(fixture.WINDOW_ONE_ID),
         "first line second line third line",
-        sleep=lambda _seconds: None,
+        sleep=clock.sleep,
     )
 
     assert killed == line_count
@@ -111,19 +114,21 @@ def test_claude_clear_input_removes_each_restored() -> None:
     ]
 
 
-def test_claude_clear_input_waits_for_delayed() -> None:
+def test_claude_clear_input_waits_for_delayed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify claude clear input waits for delayed screen updates."""
     driver = ClearComposerDriver(
         ["restored first line", "restored second line"],
         clear_is_delayed=True,
     )
     line_count = len(driver.lines)
+    clock = FakeTime()
+    clock.install(monkeypatch, composer_clear)
 
     killed = composer_clear.clear_input(
         driver,
         WindowId(fixture.WINDOW_ONE_ID),
         "restored first line\nrestored second line",
-        sleep=lambda _seconds: None,
+        sleep=clock.sleep,
     )
 
     assert killed == line_count

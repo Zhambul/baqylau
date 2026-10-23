@@ -1,13 +1,19 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Start the actual dashboard application with private data and package roots."""
 
+import os
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from api.runtime import ApplicationConfig
+from harness.services.usage_state import USAGE_INITIAL_DELAY_VARIABLE
 from sdk.client import BaqylauClient
 from tests.e2e.testkit.process import ApplicationProcess
+
+# An open page reads the plan limits, and each read starts the installed harness
+# programs. These tests do not check the limits, so the first read comes after the test.
+USAGE_DELAY_SECONDS = "3600"
 
 
 def application_config(directory: Path, *, read_only: bool = False) -> ApplicationConfig:
@@ -21,6 +27,7 @@ def application_config(directory: Path, *, read_only: bool = False) -> Applicati
         data_directory=directory, extension_roots=(directory / "packages",), port=0,
         terminal="pty", notify_telegram=False, notify_webpush=False,
         extension_read_only=read_only,
+        base_environment={**os.environ, USAGE_INITIAL_DELAY_VARIABLE: USAGE_DELAY_SECONDS},
     )
 
 

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).with_name("fixtures")
 GATE_TIMEOUT = 20
 TEST_DIRECTORY = "tests"
+TYPE_CACHE_NAME = "mypy-cache"
 
 
 def create_package(directory: Path) -> Path:

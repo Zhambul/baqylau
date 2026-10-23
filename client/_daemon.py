@@ -1,11 +1,12 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 # client/_daemon.py — the whole transport, shared by every client here.
 #
-# `http.client`, not `urllib.request`: measured 43 ms against 50 ms of total
-# process lifetime for a hook that does nothing else (the interpreter floor is
-# 23 ms), and a POST to a fixed local port needs nothing urllib adds. For the
-# same reason this module does not import `dataclasses`: with `inspect`, it
-# added about 8 ms of CPU to each hook process.
+# A POST goes through `_daemon_post.py`, which does not import `http.client`,
+# because a hook process lives for one POST and the harness waits for it. The
+# reads use `http.client`, not `urllib.request`: a read from a fixed local port
+# needs nothing that urllib adds. For the same reason this module does not
+# import `dataclasses`: with `inspect`, it added about 8 ms of CPU to each
+# client process.
 #
 # A failure never leaves this module. A client that cannot reach the daemon does
 # NOTHING — no debug row, no fallback store, no retry — because it must never
@@ -17,15 +18,13 @@ from __future__ import annotations
 from http import HTTPStatus, client as http_client
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 
-from _daemon_exchange import connection, get_exchange, post_exchange, stream_lines
+import _daemon_post
+from _daemon_exchange import connection, get_exchange, stream_lines
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
-# Hooks are local, but a busy workstation can briefly deschedule both the
-# harness client and its daemon while many sessions start together. Keep the
-# bound finite without dropping canonical events during that startup burst.
-TIMEOUT_SECONDS = 5.0
+TIMEOUT_SECONDS = _daemon_post.TIMEOUT_SECONDS
 
 
 class ConnectionOptions(NamedTuple):
@@ -58,15 +57,7 @@ def post(
         Byte data.
 
     """
-    active_connection = connection(options.host, options.port, options.timeout)
-    try:
-        response_status, payload = post_exchange(active_connection, path, body, headers)
-    except (OSError, http_client.HTTPException, UnicodeError):
-        return None
-    else:
-        return payload if response_status == HTTPStatus.OK else None
-    finally:
-        active_connection.close()
+    return _daemon_post.post(path, body, headers, (options.host, options.port), options.timeout)
 
 
 def post_json(

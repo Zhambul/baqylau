@@ -62,7 +62,7 @@ def codex_hook_state_lines(
     return hook_state_lines
 
 
-def isolated_codex_config(workspace: str, hook_state_lines: list[str]) -> str:
+def isolated_codex_config(workspace: str, hook_state_lines: list[str], catalog_lines: list[str]) -> str:
     """Build the Codex configuration for an isolated test profile.
 
     Returns:
@@ -70,6 +70,7 @@ def isolated_codex_config(workspace: str, hook_state_lines: list[str]) -> str:
 
     """
     return "\n".join((
+        *catalog_lines,
         'approval_policy = "never"',
         'sandbox_mode = "danger-full-access"',
         'service_tier = "default"',

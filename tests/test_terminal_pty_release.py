@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from contextlib import closing
 from pathlib import Path
@@ -17,15 +18,19 @@ DESCRIPTORS = Path("/dev/fd")
 
 
 def test_refused_launch_keeps_no_descriptor() -> None:
-    """A command that the system refuses fails the tab open, and both PTY descriptors are closed."""
+    """A command that the system refuses fails the tab open, and both PTY descriptors are closed.
+
+    Threads that earlier tests left in this worker can open and close other
+    files at the same time, so the test compares only the terminal descriptors.
+    """
     plugin = pty_plugin(PtyWindows())
-    before = len(tuple(DESCRIPTORS.iterdir()))
+    before = _terminal_descriptors()
 
     with closing(plugin):
         opened = plugin.tabs.open_tab(TabOpenRequest(pty_fixture.TEST_WORKING_DIRECTORY, ("/bin/echo", "a\x00b"), ""))
 
     assert not opened.succeeded
-    assert len(tuple(DESCRIPTORS.iterdir())) == before
+    assert _terminal_descriptors() <= before
 
 
 def test_close_stops_the_group_after_an_exit(terminal: pty_fixture.PtyFixture, tmp_path: Path) -> None:
@@ -54,3 +59,8 @@ def test_close_stops_the_group_after_an_exit(terminal: pty_fixture.PtyFixture, t
 
     assert plugin.tabs.close_tab(TabCloseRequest(window_id)).succeeded
     pty_waits.wait_for_process_exit(child_pid)
+
+
+def _terminal_descriptors() -> frozenset[int]:
+    descriptors = (int(entry.name) for entry in DESCRIPTORS.iterdir())
+    return frozenset(filter(os.isatty, descriptors))

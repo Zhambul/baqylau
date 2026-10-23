@@ -117,7 +117,7 @@ def test_no_module_of_ours_imports_a_client() -> None:
             importers.extend(
                 path.relative_to(ROOT).as_posix()
                 for imported in imported_names(path)
-                if imported.split(".")[0] in {"client", "_http", "_daemon"}
+                if imported.split(".")[0] in {"client", "_http", "_daemon", "_daemon_post"}
             )
     assert not importers
 

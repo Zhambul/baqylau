@@ -22,7 +22,7 @@ HOST_PACKAGES = frozenset((
 ])
 def test_wheel_contains_only_its_package(tmp_path: Path, root: Path, package: str) -> None:
     """Every file is in the package or its metadata; the typing marker is present; no host module is packed."""
-    wheel = next(build_wheels(tmp_path, root).glob(f"{package}-*.whl"))
+    wheel = next(build_wheels(tmp_path, root, dependencies=False).glob(f"{package}-*.whl"))
 
     names = zipfile.ZipFile(wheel).namelist()
 
@@ -36,7 +36,8 @@ def test_wheel_contains_only_its_package(tmp_path: Path, root: Path, package: st
 
 def test_policy_wheel_ships_the_template(tmp_path: Path) -> None:
     """The package template is data in the policy wheel, so `baqylau-dev new` works from an installed wheel."""
-    wheel = next(build_wheels(tmp_path, PACKAGES / "dev-tools").glob("baqylau_dev-*.whl"))
+    wheels = build_wheels(tmp_path, PACKAGES / "dev-tools", dependencies=False)
+    wheel = next(wheels.glob("baqylau_dev-*.whl"))
 
     names = frozenset(zipfile.ZipFile(wheel).namelist())
 

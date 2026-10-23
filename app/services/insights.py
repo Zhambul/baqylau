@@ -28,7 +28,7 @@ class ApplicationInsightsService:
     ) -> None:
         """Create a service with canonical and operational readers."""
         self.read_model = application_insight_resources.session_data_repository
-        self.terminal = application_insight_resources.terminal_session_reader
+        self.terminal = application_insight_resources.terminal_adapter
         self.audit = application_insight_resources.audit_read_repository
         self.repositories = application_insight_resources.repository_queries
         self.aggregator = InsightAggregator(application_insight_resources.top_project_count)
@@ -50,9 +50,13 @@ class ApplicationInsightsService:
         self,
         error_counts: Mapping[SessionId, int],
     ) -> tuple[models.SessionInsight, ...]:
+        visible = self.read_model.visible()
+        # The last terminal read tells which sessions are on screen. A new
+        # terminal read for each session made this page wait about one second.
+        shown = self.terminal.shown_sessions(session_data.session.session_id for session_data in visible)
         rows: list[models.SessionInsight] = []
-        for session_data in self.read_model.visible():
-            session_insight = self._session_insight(session_data, error_counts)
+        for session_data in visible:
+            session_insight = self._session_insight(session_data, error_counts, shown)
             if session_insight is not None:
                 rows.append(session_insight)
         return tuple(rows)
@@ -61,6 +65,7 @@ class ApplicationInsightsService:
         self,
         session_data: SessionData,
         error_counts: Mapping[SessionId, int],
+        shown: frozenset[SessionId],
     ) -> models.SessionInsight | None:
         session = session_data.session
         if session.started_at is None:
@@ -72,7 +77,7 @@ class ApplicationInsightsService:
             ),
             started_at=session.started_at,
             finished=session.state == "finished",
-            active=self.terminal.state(session.session_id).window_id is not None,
+            active=session.session_id in shown,
             token_count=sum(_token_count(actor.usage.tokens) for actor in session_data.actors),
             cost_in_usd=sum(float(actor.usage.cost_in_usd or 0) for actor in session_data.actors),
             error_count=error_counts.get(session.session_id, 0),

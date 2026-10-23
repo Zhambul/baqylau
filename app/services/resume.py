@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from itertools import islice
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 
 from domain.ids import HarnessName, SessionId
 from domain.references import AccountReference, ModelReference
@@ -15,20 +15,10 @@ if TYPE_CHECKING:
 
     from core.repository import RepositoryQueries
     from domain.session_state import SessionData, SessionFacts
-    from harness.models.probe import (
-        TerminalSessionState,
-    )
     from repository.contract.session_data import SessionDataRepository
+    from terminal.adapter import TerminalAdapter
 
 UNKNOWN_ACTIVITY_TIME = float(0)
-
-
-class TerminalSessionReader(Protocol):
-    """Read current terminal state for one session."""
-
-    def state(self, session_id: SessionId) -> TerminalSessionState:
-        """Return current terminal state for one session."""
-        ...
 
 
 @dataclass(frozen=True)
@@ -51,13 +41,13 @@ class ResumableSessionService:
     def __init__(
         self,
         session_data_repository: SessionDataRepository,
-        terminal_session_reader: TerminalSessionReader,
+        terminal_adapter: TerminalAdapter,
         repository_queries: RepositoryQueries,
         result_limit: int,
     ) -> None:
         """Create a query service with session and terminal readers."""
         self.read_model = session_data_repository
-        self.terminal = terminal_session_reader
+        self.terminal = terminal_adapter
         self.repositories = repository_queries
         self.result_limit = result_limit
 
@@ -80,7 +70,10 @@ class ResumableSessionService:
             requested_directory,
             search_text,
         )
-        return tuple(self._resumable(session_data) for session_data in islice(matching_sessions, self.result_limit))
+        selected = tuple(islice(matching_sessions, self.result_limit))
+        # The last terminal read tells which sessions are on screen, without a terminal read for each row.
+        shown = self.terminal.shown_sessions(session_data.session.session_id for session_data in selected)
+        return tuple(self._resumable(session_data, shown) for session_data in selected)
 
     def _matching_sessions(
         self,
@@ -106,7 +99,7 @@ class ResumableSessionService:
         )
         return session_directory == requested_directory
 
-    def _resumable(self, session_data: SessionData) -> ResumableSession:
+    def _resumable(self, session_data: SessionData, shown: frozenset[SessionId]) -> ResumableSession:
         summary = session_data.session
         lead_actor = next(
             (actor for actor in session_data.actors if actor.actor_id == summary.lead_actor_id),
@@ -116,7 +109,7 @@ class ResumableSessionService:
             session_id=summary.session_id,
             title=summary.title,
             last_activity_at=_last_activity(session_data),
-            active=self.terminal.state(summary.session_id).window_id is not None,
+            active=summary.session_id in shown,
             harness=summary.harness,
             model=None if lead_actor is None else lead_actor.model,
             effort=None if lead_actor is None else lead_actor.effort,

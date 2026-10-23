@@ -126,6 +126,7 @@ def test_owned_packages_never_use_raw() -> None:
         "audit/failures.py": {"_states"},
         "audit/record.py": {"_recorders"},
         "client/_daemon_exchange.py": {"request_headers"},
+        "client/_daemon_post.py": {"sent_headers"},
         "client/_handoff.py": {"NO_TARGETS", "published_targets"},
         "client/_http.py": {"PANE_COMMAND_PATHS"},
         "client/_model_session.py": {"_entries", "_shells", "_places", ACTORS_REGISTRY},

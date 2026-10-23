@@ -15,16 +15,21 @@ from extensions.models.interpretation_storage_steps import (
 from extensions.models.interpretations import InterpretationBinding, InterpretationProposal
 
 
-class NormalizedJournalHeader(base.WireModel):
+class JournalHeader(base.WireModel):
     """Bind one normalized journal to its input, verdict, and final fact references."""
 
-    codec_version: Literal[2] = 2
     binding: InterpretationBinding
     translator_version: base.NonemptyText
     decision: RecordedTranslationDecision
     reason: base.NonemptyText | None = None
     format_version: Literal[1, 2] = 1
     facts: tuple[BodyRef, ...] = ()
+
+
+class NormalizedJournalHeader(JournalHeader):
+    """Keep the header of a codec 2 journal, whose steps are rows of their own table."""
+
+    codec_version: Literal[2] = 2
 
 
 class NormalizedJournal(base.WireModel):
@@ -55,7 +60,7 @@ def normalize_proposal(proposal: InterpretationProposal) -> tuple[NormalizedJour
 
 
 def expand_journal(
-    header: NormalizedJournalHeader, steps: tuple[StoredInterpretationStep, ...], store: BodyStore,
+    header: JournalHeader, steps: tuple[StoredInterpretationStep, ...], store: BodyStore,
 ) -> InterpretationProposal:
     """Restore the complete logical proposal from its references.
 

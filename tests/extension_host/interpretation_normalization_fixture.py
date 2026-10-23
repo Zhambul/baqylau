@@ -13,13 +13,16 @@ from tests.extension_host.interpretation_large_fixture import (
 )
 from tests.extension_host.processing_pipeline_fixture import PipelineCase
 
-NORMALIZED_CODEC_VERSION = 2
 DEFAULT_HISTORY = "default"
+# A codec 3 journal keeps its bodies in its row, and each one there is its link.
 _BODY_COUNT_SQL = (
-    "SELECT (SELECT COUNT(*) FROM interpretation_bodies WHERE kind='canonical_fact') AS facts, "
-    "(SELECT COUNT(*) FROM interpretation_bodies WHERE kind='prior_state') AS priors, "
-    "(SELECT COUNT(*) FROM interpretation_bodies) AS bodies, "
-    "(SELECT COUNT(*) FROM interpretation_journal_bodies) AS links"
+    "WITH inline(kind, digest) AS (SELECT json_extract(body.value, '$.kind'), json_extract(body.value, '$.digest') "
+    "FROM interpretation_journals AS journal, json_each(journal.proposal, '$.bodies') AS body), "
+    "kept(kind, digest) AS (SELECT kind, digest FROM interpretation_bodies UNION ALL SELECT kind, digest FROM inline) "
+    "SELECT (SELECT COUNT(*) FROM kept WHERE kind='canonical_fact') AS facts, "
+    "(SELECT COUNT(*) FROM kept WHERE kind='prior_state') AS priors, "
+    "(SELECT COUNT(DISTINCT digest) FROM kept) AS bodies, "
+    "(SELECT COUNT(*) FROM interpretation_journal_bodies) + (SELECT COUNT(*) FROM inline) AS links"
 )
 
 
@@ -90,21 +93,3 @@ def journal_count(case: fixtures.InterpretationCase) -> int:
     """
     with case.store.database.read() as connection:
         return int(connection.execute("SELECT COUNT(*) FROM interpretation_journals").fetchone()[0])
-
-
-def stored_step_stages(case: fixtures.InterpretationCase) -> tuple[int, int, tuple[str, ...]]:
-    """Read the journal codec, old-view row count, and stored step stages.
-
-    Returns:
-        The codec version, the inline-view count, and the owned step stages.
-
-    """
-    with case.store.database.read() as connection:
-        codec = connection.execute("SELECT codec_version FROM interpretation_journals").fetchone()[0]
-        view_count = len(connection.execute("SELECT * FROM interpretation_steps").fetchall())
-        stages = tuple(
-            row[0] for row in connection.execute(
-                "SELECT stage FROM interpretation_journal_steps ORDER BY step_index",
-            ).fetchall()
-        )
-    return (int(codec), view_count, stages)

@@ -8,7 +8,9 @@ the name is a published API. Add a new path first, repoint the config, and
 remove the old file only once those sessions have ended. The installer
 (`harness/impl/claude_code/install.py`) writes that config: only the events
 that baqylau reads, and `python -I -S`, because this process imports only the
-standard library.
+standard library. The harness waits for this process, so it imports only what
+it uses: `_daemon_post.py`, not `http.client`, and no `pathlib` or `typing`
+(tests/test_client_hook_post.py).
 
 It reads its stdin, stamps the flat values only this process can observe, POSTs
 the exact bytes and writes back whatever comes. It parses nothing, decides
@@ -23,11 +25,14 @@ from __future__ import annotations
 import contextlib
 import os
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # my own directory
+# My own directory. `pathlib` costs about 4 ms in a hook process.
+sys.path.insert(
+    0,
+    os.path.dirname(os.path.realpath(__file__)),  # noqa: PTH120
+)
 
-import _daemon
+import _daemon_post
 import _http
 
 HARNESS = "claude_code"
@@ -42,7 +47,7 @@ def main() -> None:
     # raw event of anybody's session, so they are read and dropped.
     if os.environ.get(_http.PROBE_VARIABLE):
         return
-    reply = _daemon.post(
+    reply = _daemon_post.post(
         _http.HOOK_PATH % HARNESS,
         payload,
         {

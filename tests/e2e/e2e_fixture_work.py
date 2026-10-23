@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from tests.e2e import (
+    e2e_codex_models,
     e2e_fixture_dependencies as fixture_dependencies,
     e2e_fixture_journeys,
 )
@@ -118,7 +119,7 @@ def isolated_codex_home(
     tmp_path_factory: fixture_dependencies.application.pytest.TempPathFactory,
     workspace: str,
 ) -> fixture_dependencies.application.Path:
-    """Create a test profile with the current Codex credentials and hooks.
+    """Create a test profile with the current Codex credentials, hooks and model list.
 
     Returns:
         The isolated Codex profile directory.
@@ -140,8 +141,9 @@ def isolated_codex_home(
     if len(hook_state_lines) == 1:
         message = "Codex E2E hooks have no trusted source entries"
         raise AssertionError(message)
+    catalog_lines = e2e_codex_models.model_catalog_lines(source, destination)
     (destination / "config.toml").write_text(
-        e2e_fixture_journeys.isolated_codex_config(workspace, hook_state_lines),
+        e2e_fixture_journeys.isolated_codex_config(workspace, hook_state_lines, catalog_lines),
         encoding=TEXT_ENCODING,
     )
     return destination

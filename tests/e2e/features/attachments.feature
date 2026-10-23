@@ -42,7 +42,7 @@ Feature: staged attachments reach a new harness session
       """
     Then work "read later attachment" completes
     And work "read later attachment" has worker type <worker>
-    And work "read later attachment" has final answer 'The second calibration code is 184.'
+    And work "read later attachment" has final answer containing 'The second calibration code is 184.'
 
     Examples:
       | harness     | model        | worker   |

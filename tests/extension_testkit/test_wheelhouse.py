@@ -3,9 +3,10 @@
 
 from pathlib import Path
 
+import pytest
 from baqylau_extension_testkit.wheelhouse import build_environment
 
-from tests.extension_host import wheel_fixture
+from tests.extension_host import shared_wheel_fixture
 
 PYPROJECT = """[project]
 name = "example"
@@ -14,21 +15,9 @@ dependencies = ["baqylau-extension-api==0.1.0a1", "bashlex"]
 """
 
 
-def sdk_wheel(directory: Path) -> Path:
-    """Build the SDK wheel into a new directory.
-
-    Returns:
-        The wheel.
-
-    """
-    build = directory / "build"
-    build.mkdir()
-    return next(wheel_fixture.build_wheels(build).glob("baqylau_extension_api-*.whl"))
-
-
-def test_the_lock_names_the_package_dependencies(tmp_path: Path) -> None:
+def test_the_lock_names_the_package_dependencies(tmp_path: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
     """A dependency in pyproject.toml, and the built SDK wheel, are in the lock and the wheelhouse."""
-    wheel = sdk_wheel(tmp_path)
+    wheel = shared_wheel_fixture.shared_sdk_wheel(tmp_path_factory)
     package = tmp_path / "package"
     package.mkdir()
     (package / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")

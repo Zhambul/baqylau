@@ -7,9 +7,9 @@ from fastapi import Depends
 
 from app import (
     provider_audit_storage as audit_providers,
-    provider_control_support as control_providers,
     provider_runtime as runtime_providers,
     provider_session_storage as session_providers,
+    provider_terminal as terminal_providers,
 )
 from app.injection import singleton
 from app.services import insight_resources, insights, resume
@@ -19,7 +19,7 @@ from dashboard import config as dashboard_config
 @singleton
 def application_insights(
     read_model: session_providers.SessionDataStore,
-    terminal_input: control_providers.TerminalInput,
+    terminal: terminal_providers.Terminal,
     audit_reader: audit_providers.AuditReads,
     checkouts: runtime_providers.Repositories,
 ) -> insights.ApplicationInsightsService:
@@ -32,7 +32,7 @@ def application_insights(
     return insights.ApplicationInsightsService(
         insight_resources.ApplicationInsightResources(
             read_model,
-            terminal_input,
+            terminal,
             audit_reader,
             checkouts,
             dashboard_config.INSIGHTS_PROJECT_LIMIT,
@@ -49,7 +49,7 @@ Insights = Annotated[
 @singleton
 def resumable_sessions(
     read_model: session_providers.SessionDataStore,
-    terminal_input: control_providers.TerminalInput,
+    terminal: terminal_providers.Terminal,
     checkouts: runtime_providers.Repositories,
 ) -> resume.ResumableSessionService:
     """Return the session resume query service.
@@ -60,7 +60,7 @@ def resumable_sessions(
     """
     return resume.ResumableSessionService(
         read_model,
-        terminal_input,
+        terminal,
         checkouts,
         result_limit=dashboard_config.RESUMABLE_SESSION_LIMIT,
     )

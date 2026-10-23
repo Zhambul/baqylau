@@ -9,13 +9,15 @@
 # tests/test_canonical_clients.py::test_the_http_module_matches_the_daemon fails
 # the moment any value here drifts from the module that reads it.
 #
-# Import-pure: one env read and literals.
+# Import-pure: one env read and literals. A hook process imports it, so it does
+# not import `typing` (about 4 ms).
 from __future__ import annotations
 
 import os
 from types import MappingProxyType
-from typing import TYPE_CHECKING
 
+# The flag of `typing`, without the import of `typing`.
+TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Mapping
 

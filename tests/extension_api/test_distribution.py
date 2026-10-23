@@ -7,8 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.run_directory import share_type_cache
+
 ROOT = Path(__file__).resolve().parents[2]
 IMPORT_TIMEOUT_SECONDS = 30
+TYPE_CACHE_NAME = "sdk-mypy-cache"
 
 
 def test_sdk_imports_without_host_on_search_path(tmp_path: Path) -> None:
@@ -37,6 +40,12 @@ def test_example_imports_without_host(tmp_path: Path) -> None:
         capture_output=True, text=True, check=False, timeout=IMPORT_TIMEOUT_SECONDS,
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.fixture(autouse=True)
+def shared_type_cache(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Give the type checks of this file one mypy cache in the run, so that mypy reads the SDK one time."""
+    share_type_cache(monkeypatch, tmp_path_factory, TYPE_CACHE_NAME)
 
 
 @pytest.mark.parametrize(("contract_module", "protocol_name", "method_name", "request_type"), [
@@ -73,7 +82,7 @@ def test_mypy_rejects_incorrect_capability(
     )
     result = subprocess.run(  # noqa: S603 -- Check fixed source with the installed type checker, without a shell.
         [sys.executable, "-m", "mypy", "--strict", "--config-file", str(ROOT / "mypy.ini"),
-         "--cache-dir", str(tmp_path / "cache"), str(source)],
+         str(source)],
         cwd=tmp_path, capture_output=True, text=True, check=False, timeout=60,
     )
     assert result.returncode == 1, result.stderr

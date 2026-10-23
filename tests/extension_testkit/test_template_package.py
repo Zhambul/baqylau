@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests import host_launcher
-from tests.extension_host import wheel_fixture
+from tests.extension_host import shared_wheel_fixture
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,16 +35,14 @@ def created(directory: Path) -> Path:
     return package
 
 
-def runner_environment(directory: Path) -> dict[str, str]:
+def runner_environment(factory: pytest.TempPathFactory) -> dict[str, str]:
     """Give the runner the host executable and a built SDK wheel, and nothing from this checkout.
 
     Returns:
         The environment.
 
     """
-    build = directory / "build"
-    build.mkdir()
-    sdk_wheel = next(wheel_fixture.build_wheels(build).glob("baqylau_extension_api-*.whl"))
+    sdk_wheel = shared_wheel_fixture.shared_sdk_wheel(factory)
     return {
         "PATH": os.defpath, "HOME": os.environ["HOME"],
         "BAQYLAU_HOST_EXECUTABLE": str(host_launcher.host_executable()), "BAQYLAU_SDK_WHEEL": str(sdk_wheel),
@@ -52,13 +50,13 @@ def runner_environment(directory: Path) -> dict[str, str]:
 
 
 @pytest.mark.timeout(TEST_TIMEOUT_SECONDS)
-def test_template_passes_its_own_case(tmp_path: Path) -> None:
+def test_template_passes_its_own_case(tmp_path: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
     """The runner finds complete coverage for the worker, API, web, and terminal surfaces, and the case passes."""
     package = created(tmp_path)
 
     finished = subprocess.run(  # noqa: S603 -- Fixed arguments, no shell.
         (sys.executable, "-I", "-m", "baqylau_extension_testkit.runner", str(package)), cwd=package,
-        env=runner_environment(tmp_path), capture_output=True, text=True, check=False, timeout=RUN_SECONDS,
+        env=runner_environment(tmp_path_factory), capture_output=True, text=True, check=False, timeout=RUN_SECONDS,
     )
 
     assert finished.returncode == 0, finished.stdout + finished.stderr

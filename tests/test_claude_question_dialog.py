@@ -5,27 +5,23 @@ import pytest
 
 from domain.ids import WindowId
 from harness.impl.claude_code.canonical.records import Question, QuestionOption
-from harness.impl.claude_code.controls import ask_flow, ask_navigation, askdialog
+from harness.impl.claude_code.controls import ask_flow, ask_navigation, askdialog, screen_driver
 from harness.impl.claude_code.controls.ask_models import AskError, AskOutcome, AskRequest, NavigationContext
 from harness.impl.claude_code.controls.askdialog_screen import current_question
-from harness.impl.claude_code.controls.screen_driver import (
-    SCREEN_LIMIT,
-    StepError,
-    failure_detail,
-)
+from tests.fake_time import FakeTime
 from tests.question_dialog_drivers import ClippedCursorDriver, FrozenCursorDriver, ResizeDriver
 
 
 def test_screen_driver_failure_keeps_only_bounded() -> None:
     """Verify screen driver failure keeps only a bounded screen tail."""
-    screen_tail = "x" * SCREEN_LIMIT
+    screen_tail = "x" * screen_driver.SCREEN_LIMIT
     screen = f"discarded-prefix:{screen_tail}"
 
-    detail = failure_detail(StepError("open", "menu missing", screen))
+    detail = screen_driver.failure_detail(screen_driver.StepError("open", "menu missing", screen))
 
     assert detail.startswith("open: menu missing; screen=")
     assert "discarded-prefix" not in detail
-    assert "x" * SCREEN_LIMIT in detail
+    assert "x" * screen_driver.SCREEN_LIMIT in detail
 
 
 def test_cursor_navigation_reveals_selected_row() -> None:
@@ -41,13 +37,15 @@ def test_cursor_navigation_reveals_selected_row() -> None:
     assert "\u276f 1. Blue" in screen
 
 
-def test_cursor_navigation_does_not_repeat() -> None:
+def test_cursor_navigation_does_not_repeat(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify cursor navigation does not repeat an unverified down key."""
     driver = FrozenCursorDriver()
+    clock = FakeTime()
+    clock.install(monkeypatch, screen_driver)
 
     with pytest.raises(AskError, match="down key had no visible effect"):
         ask_navigation.cursor_to(
-            NavigationContext(driver, WindowId("window"), lambda _seconds: None),
+            NavigationContext(driver, WindowId("window"), clock.sleep),
             lambda row: row.digit == "2",
             "option 2",
         )

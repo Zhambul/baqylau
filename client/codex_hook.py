@@ -17,11 +17,14 @@ from __future__ import annotations
 import contextlib
 import os
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # my own directory
+# My own directory. `pathlib` costs about 4 ms in a hook process.
+sys.path.insert(
+    0,
+    os.path.dirname(os.path.realpath(__file__)),  # noqa: PTH120
+)
 
-import _daemon
+import _daemon_post
 import _http
 
 HARNESS = "codex"
@@ -32,7 +35,7 @@ def main() -> None:
     if os.environ.get(_http.INTERNAL_MODEL_VARIABLE):
         return
     payload = sys.stdin.buffer.read()
-    reply = _daemon.post(
+    reply = _daemon_post.post(
         _http.HOOK_PATH % HARNESS,
         payload,
         {

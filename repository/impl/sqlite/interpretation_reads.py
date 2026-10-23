@@ -40,13 +40,14 @@ def read_journal(
     if row is None:
         return None
     completed_at = float(row["completed_at"])
-    if int(row["codec_version"]) == 1:
+    codec_version = int(row["codec_version"])
+    if codec_version == 1:
         return InterpretationCommit(
             proposal=InterpretationProposal.model_validate_json(row["proposal"]), completed_at=completed_at,
         )
     return InterpretationCommit(
         proposal=interpretation_expansion.expand_normalized(
-            connection, history_revision, raw_event_id, str(row["proposal"]),
+            connection, history_revision, raw_event_id, str(row["proposal"]), codec_version,
         ),
         completed_at=completed_at,
     )

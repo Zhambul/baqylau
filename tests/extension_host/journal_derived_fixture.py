@@ -12,7 +12,7 @@ from extensions.mapper.core_events import public_candidate
 from extensions.models import interpretation_steps as steps, interpretations, processing_input
 from repository.impl.sqlite import raw_events
 from tests import sqlite_test_fixtures as native
-from tests.extension_host import interpretation_fixture as fixtures
+from tests.extension_host import interpretation_fixture as fixtures, journal_codec_fixture as codecs
 
 if TYPE_CHECKING:
     from baqylau_extension_api.models.canonical import CoreFact
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 HISTORY = "default"
 TRANSLATOR = "core-v1"
-STORED_KINDS_SQL = "SELECT kind FROM interpretation_bodies ORDER BY kind"
+STORED_KINDS_SQL = codecs.KEPT_KINDS_SQL
 LINKS_SQL = "SELECT digest FROM interpretation_journal_bodies"
 
 

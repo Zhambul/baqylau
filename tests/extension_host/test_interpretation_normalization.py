@@ -13,6 +13,7 @@ from tests.extension_host import (
     interpretation_fixture as fixtures,
     interpretation_normalization_fixture as evidence,
     interpretation_transforms as declarations,
+    journal_codec_fixture as codecs,
     processing_pipeline_fixture as pipeline,
 )
 
@@ -78,16 +79,27 @@ def test_oversized_journal_keeps_input_pending(tmp_path: Path, monkeypatch: pyte
     assert counts[2:] == (0, 0)
 
 
-def test_new_journal_uses_normalized_read_path(tmp_path: Path) -> None:
-    """A new journal stores codec version 2 steps in their own table, not in the old view."""
+def test_new_journal_keeps_its_steps_in_its_row(tmp_path: Path) -> None:
+    """A new codec 3 journal keeps its steps in its own row: not in the step table, not in the old view."""
     case = fixtures.installed(tmp_path)
     request = fixtures.proposal(case)
     case.store.record_interpretation(request)
 
-    codec, view_count, stages = evidence.stored_step_stages(case)
-    assert codec == evidence.NORMALIZED_CODEC_VERSION
-    assert view_count == 0
-    assert stages == ("extension_translation",)
+    assert codecs.stored_steps(case) == (codecs.INLINE_CODEC_VERSION, 0, (), ("extension_translation",))
     assert storage_reads.find_interpretation(case.store,
         evidence.DEFAULT_HISTORY, request.proposal.binding.raw_event_id,
     ) == request
+
+
+def test_older_journal_reads_and_repeats_exactly(tmp_path: Path) -> None:
+    """A journal of an older daemon, with its steps in the step table, reads back and repeats exactly."""
+    case = fixtures.installed(tmp_path)
+    request = fixtures.proposal(case)
+    case.store.record_interpretation(request)
+    codecs.store_as_normalized_rows(case)
+
+    assert codecs.stored_steps(case) == (codecs.NORMALIZED_CODEC_VERSION, 0, ("extension_translation",), ())
+    assert storage_reads.find_interpretation(case.store,
+        evidence.DEFAULT_HISTORY, request.proposal.binding.raw_event_id,
+    ) == request
+    assert case.store.record_interpretation(request).repeated

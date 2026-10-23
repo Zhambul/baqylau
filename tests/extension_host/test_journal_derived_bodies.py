@@ -16,6 +16,7 @@ from tests import sqlite_test_fixtures as native, storage_reads
 from tests.extension_host import (
     interpretation_fixture as fixtures,
     journal_body_fixture as bodies,
+    journal_codec_fixture as codecs,
     journal_derived_fixture as journals,
 )
 
@@ -54,6 +55,7 @@ def test_old_journal_reads_the_same(tmp_path: Path) -> None:
     case = fixtures.installed(tmp_path)
     request = journals.core_request(case, native.a_raw_event(), journals.started_fact(native.FIRST_RAW_EVENT_ID))
     case.store.record_interpretation(request)
+    codecs.store_as_normalized_rows(case)
 
     bodies.store_every_body(case, request)
 

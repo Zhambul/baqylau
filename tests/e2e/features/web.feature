@@ -49,11 +49,11 @@ Feature: web activity stays on the work that requested it
       """
       Use the web page fetch tool. Fetch the exact URL
       https://example.com without a web search. Read the page. When the work is
-      complete, reply with the exact marker WEB_FETCH_DONE and no other text.
+      complete, reply with the exact marker EXAMPLE_PAGE_READ and no other text.
       """
     Then work "fetch example" completes
     And work "fetch example" has worker type <worker>
-    And work "fetch example" has final answer 'WEB_FETCH_DONE'
+    And work "fetch example" has final answer 'EXAMPLE_PAGE_READ'
     When I name the web fetch in work "fetch example" for URL 'https://example.com' "example page"
     Then web fetch "example page" has state succeeded
     # Since 2026-10 the "Example Domain" heading is only in the HTML title, and

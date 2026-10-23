@@ -47,8 +47,11 @@ def change(client: BaqylauClient, action: Literal["enable", "disable"], request_
     assert lifecycle.wait_operation(client, admitted.operation.operation_id).status == "succeeded"
 
 
-def session_page(cleanup: ExitStack, client: BaqylauClient) -> Page:
+def session_page(cleanup: ExitStack, client: BaqylauClient, *, fake_clock: bool = False) -> Page:
     """Open the session's feed in a headless browser.
+
+    The fake clock of a page moves with the real time. The test can also move it
+    forward, so that a timer of the page runs without a wait.
 
     Returns:
         The page.
@@ -57,6 +60,8 @@ def session_page(cleanup: ExitStack, client: BaqylauClient) -> Page:
     browser = cleanup.enter_context(sync_playwright()).chromium.launch()
     cleanup.callback(browser.close)
     page = browser.new_page()
+    if fake_clock:
+        page.clock.install()
     host_url = str(client.transport.client.base_url)
     page.goto(f"{host_url}#/s/{SESSION}")
     return page

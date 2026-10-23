@@ -16,8 +16,10 @@ from extensions.preparation_runner import BoundedPreparationRunner
 SDK_ROOT = Path(__file__).resolve().parents[2] / "packages" / "extension-api"
 
 
-def build_wheels(directory: Path, package_root: Path = SDK_ROOT) -> Path:
+def build_wheels(directory: Path, package_root: Path = SDK_ROOT, *, dependencies: bool = True) -> Path:
     """Build one real package, the SDK by default, and pack its installed mandatory dependencies for tests.
+
+    A test of the package wheel alone does not pack the dependencies.
 
     Returns:
         Offline wheel files with regenerated RECORD data, not a release wheelhouse.
@@ -31,6 +33,8 @@ def build_wheels(directory: Path, package_root: Path = SDK_ROOT) -> Path:
         "pip", "wheel", str(source), "--no-build-isolation", "--no-deps", "--no-index",
         "--no-cache-dir", "--wheel-dir", str(wheelhouse),
     ))
+    if not dependencies:
+        return wheelhouse
     distributions = metadata.distributions(path=[str(source / "src")])
     for name in dependency_names(next(iter(distributions))):
         _pack_distribution(directory, wheelhouse, name)

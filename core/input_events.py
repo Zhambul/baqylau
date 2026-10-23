@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from watchdog.events import FileSystemEvent, FileSystemEventHandler
 
-from core.input_paths import InputGroup, InputPaths, existing_parent
+from core.input_paths import InputGroup, InputPaths, WatchRoots
 from core.kernel_events import KernelEvents
 
 if sys.platform == "darwin":
@@ -43,6 +43,7 @@ class InputEvents(FileSystemEventHandler):
         self._observer = native_observer()
         self._watches: dict[Path, ObservedWatch] = {}
         self._paths = InputPaths()
+        self._roots = WatchRoots()
         self._lock = Lock()
         self._kernel = KernelEvents(changed, exited)
 
@@ -80,8 +81,7 @@ class InputEvents(FileSystemEventHandler):
             self._paths = replace(
                 self._paths, source_directories=frozenset(source_directories), output_files=frozenset(output_files),
             )
-        roots = self._paths.roots(self._profiles)
-        roots = {existing_parent(root) for root in roots}
+        roots = self._roots.find(self._paths.roots(self._profiles))
         # A missing input at the top of the file system must not watch the whole disk.
         roots = {root for root in roots if root != root.parent}
         roots = {

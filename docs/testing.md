@@ -8,6 +8,20 @@ Most of it is ordinary pytest over the Python tree. Two tiers are not, and both
 are referenced from the files themselves, so this page exists to say what they
 are and how to run them.
 
+## The Python suite in parallel
+
+`make test-python` runs the Python suite on xdist workers. xdist gives a worker
+one test at a time (`--maxschedchunk=1` in `pytest.ini`), and
+`tests/parallel_order.py` gives the workers the tests with a longer declared
+time limit (`@pytest.mark.timeout`) first. Thus all workers stop at almost the
+same time, and no worker runs a queue of long tests at the end alone. A long
+test must declare its time limit, also for this order.
+
+The test processes of one run share some files in the temporary directory of
+the run (`tests/run_directory.py`): the SDK test wheels, which the first
+process builds under a file lock, and the mypy caches of the type checks. A
+test must not change the wheels.
+
 ## Frontend tests — Vitest and Playwright
 
 The Svelte frontend has two test layers. `make test-frontend` runs strict type
