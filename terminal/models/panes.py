@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from terminal.models.values import WindowId
@@ -67,6 +67,8 @@ class PaneOpenRequest:
     same_tab_as: str
     tags: Mapping[str, str]
     keep_focus: bool = True
+    # Environment values that the terminal sets for the pane process.
+    environment: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Validate the initialized object.

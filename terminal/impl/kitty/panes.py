@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Provide kitty pane operations."""
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 from terminal.contract import TerminalMetadata, TerminalPanes
 from terminal.impl.kitty import match, remote as kitty_remote_api
@@ -48,11 +48,23 @@ def _pane_open_arguments(pane_open_request: PaneOpenRequest, anchor_tab: str, *,
         # the OS window and macOS activates kitty over the user's current app.
         arguments.append("--keep-focus")
     arguments.extend(("--cwd", pane_open_request.working_directory or "current"))
-    for tag_name, tag_content in pane_open_request.tags.items():
-        arguments.extend(("--var", f"{tag_name}={tag_content}"))
+    arguments.extend(_named_values("--var", pane_open_request.tags))
+    arguments.extend(_named_values("--env", pane_open_request.environment))
     if pane_open_request.title:
         arguments.extend(("--title", pane_open_request.title))
     return arguments
+
+
+def _named_values(option: str, named: Mapping[str, str]) -> Iterator[str]:
+    """Yield the option, and then `name=value`, for each named value.
+
+    Yields:
+        The launch arguments.
+
+    """
+    for name, named_value in named.items():
+        yield option
+        yield f"{name}={named_value}"
 
 
 class KittyPanes(TerminalPanes):

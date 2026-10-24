@@ -32,7 +32,9 @@ Feature: web activity stays on the work that requested it
     And work "search example" has final answer containing 'WEB_SEARCH_DONE'
     When I name the search in work "search example" with query containing 'IANA Example Domain reserved' "example search"
     Then search "example search" has state succeeded
-    And search "example search" has result containing 'Example Domain'
+    # A source address of the result, not a word of the query. Since 2026-10-24
+    # the OpenCode2 search gives IANA pages with no "Example Domain" text.
+    And search "example search" has result containing 'iana.org'
 
     Examples:
       | harness     | model                           | worker   |

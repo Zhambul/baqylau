@@ -3,14 +3,12 @@
 
 A busy mirror used up to a third of a core: it painted its whole scrollback
 again after each stream frame. The scoreboard wrote the same picture at each
-clock tick.
+clock tick (tests/test_client_pane_scoreboards.py).
 """
 
 from __future__ import annotations
 
 import json
-import re
-import time
 from typing import TYPE_CHECKING
 
 from tests import client_test_models, test_client_loading
@@ -21,10 +19,7 @@ if TYPE_CHECKING:
 WIDTH = 80
 SESSION = "session-paint-count"
 CLEAR = "\x1b[H\x1b[2J\x1b[3J"
-# The start of a whole picture, or of a write of the changed rows in place.
-WRITE = re.compile(r"\x1b\[H\x1b\[2J\x1b\[3J|\x1b\[\d+H\x1b\[J")
 FRAME_COUNT = 50
-TICK_COUNT = 10
 
 
 class _NoSections:
@@ -60,11 +55,11 @@ class _Alarm:
         self.alarms.append(seconds)
 
 
-def _pane(monkeypatch: pytest.MonkeyPatch, kind: str, alarm: _Alarm | None = None) -> object:
+def _pane(monkeypatch: pytest.MonkeyPatch, alarm: _Alarm) -> object:
     monkeypatch.setenv("COLUMNS", str(WIDTH))
     monkeypatch.setattr(test_client_loading.load_shared("_handoff"), "publish", lambda *_arguments: None)
-    pane_type = test_client_loading.load_shared("terminal_pane").Pane
-    return pane_type(kind, SESSION, _NoSections(), alarm or _Alarm())
+    pane_type = test_client_loading.load_shared("_pane").Pane
+    return pane_type(SESSION, lambda _kind: _NoSections(), alarm)
 
 
 def _frame(row: int) -> str:
@@ -75,9 +70,12 @@ def _frame(row: int) -> str:
 
 
 def test_burst_of_frames_paints_once(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """Fifty frames set one alarm, and the alarm paints all of them in one picture; the mirror sets no next alarm."""
+    """Fifty frames set one alarm, and the alarm paints all of them in one picture.
+
+    With no scoreboard, the pane sets no next alarm.
+    """
     alarm = _Alarm()
-    pane = _pane(monkeypatch, "mirror", alarm)
+    pane = _pane(monkeypatch, alarm)
 
     for row in range(1, FRAME_COUNT + 1):
         pane.apply("sessionData", _frame(row))  # type: ignore[attr-defined]
@@ -86,31 +84,6 @@ def test_burst_of_frames_paints_once(monkeypatch: pytest.MonkeyPatch, capsys: py
     pictures = capsys.readouterr().out.split(CLEAR)[1:]
 
     assert not before_tick
-    assert alarm.alarms == [test_client_loading.load_shared("_pane_signals").PAINT_DELAY_SECONDS, 0]
+    assert alarm.alarms == [test_client_loading.load_shared("_pane_state").PAINT_DELAY_SECONDS]
     assert len(pictures) == 1
     assert f"message {FRAME_COUNT}" in pictures[0]
-
-
-def _ticked_pictures(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, active: bool,
-) -> int:
-    now = [1000.0]
-    monkeypatch.setattr(time, "monotonic", lambda: now[0])
-    pane = _pane(monkeypatch, "scoreboard")
-    pane.model.apply_snapshot({  # type: ignore[attr-defined]
-        "cursor": 1,
-        "session": {"session_id": SESSION, "lead_actor_id": "lead"},
-        "actors": [{"actor_id": "lead", "statistics": {"active_seconds": 5.0, "active": active}}],
-    })
-    for _ in range(TICK_COUNT):
-        now[0] += 1
-        pane.ticked()  # type: ignore[attr-defined]
-    return len(WRITE.findall(capsys.readouterr().out))
-
-
-def test_clock_tick_writes_only_a_changed_picture(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Ten ticks of a stopped clock write one picture, and ten ticks of a running clock write ten."""
-    assert _ticked_pictures(monkeypatch, capsys, active=False) == 1
-    assert _ticked_pictures(monkeypatch, capsys, active=True) == TICK_COUNT

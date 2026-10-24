@@ -71,8 +71,8 @@ class ResumableSessionService:
             search_text,
         )
         selected = tuple(islice(matching_sessions, self.result_limit))
-        # The last terminal read tells which sessions are on screen, without a terminal read for each row.
-        shown = self.terminal.shown_sessions(session_data.session.session_id for session_data in selected)
+        # One new terminal read tells which sessions are on screen, not a terminal read for each row.
+        shown = self.terminal.sessions_on_screen_now(session_data.session.session_id for session_data in selected)
         return tuple(self._resumable(session_data, shown) for session_data in selected)
 
     def _matching_sessions(

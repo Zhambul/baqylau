@@ -28,6 +28,9 @@ CODEX_HOOK = "codex_hook.py"
 TERMINAL_PANE = "terminal_pane.py"
 
 
+TERMINAL_SCOREBOARD = "terminal_scoreboard.py"
+
+
 TERMINAL_KEYS = "terminal_keys.py"
 
 
@@ -107,8 +110,8 @@ def test_client_says_how_to_use_it_and_refuses() -> None:
         completed = run_client(name, ["nonsense"])
         assert completed.returncode == INVALID_ARGUMENT_EXIT_CODE, name
         assert b"usage:" in completed.stderr, name
-    for name in (TERMINAL_PANE, CLAUDE_OTEL):
-        completed = subprocess.run(  # noqa: S603 -- Only the two fixed local entry names are used, without a shell.
+    for name in (TERMINAL_PANE, TERMINAL_SCOREBOARD, CLAUDE_OTEL):
+        completed = subprocess.run(  # noqa: S603 -- Only fixed local entry names are used, without a shell.
             [sys.executable, clients.path(name)],
             capture_output=True,
             timeout=CLIENT_USAGE_TIMEOUT_SECONDS,

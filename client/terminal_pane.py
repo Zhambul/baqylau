@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Paint one session mirror or scoreboard in a terminal pane."""
+"""Paint one session: the mirror in this terminal pane, and the scoreboard in its window.
 
-from __future__ import annotations
+The scoreboard window runs `terminal_scoreboard.py`, which sends its terminal
+to this process (`_pane_scoreboards.py`). Thus one model and one daemon stream
+serve both views.
+"""
 
+import functools
 import signal
 import sys
 import time
@@ -13,72 +17,43 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _extension_sections
 import _handoff
-import _model
+import _handoff_paths
+import _pane
 import _pane_connection
-import _pane_rendering
 import _pane_signals
-import _pane_state
 
 RECONNECT_DELAY_SECONDS = 2.0
-PANE_ARGUMENT_COUNT = 4
-
-
-class Pane(_pane_rendering.PaneRendering, _pane_signals.PaneSignals, _pane_state.PaneState):
-    """Hold state for one terminal-pane connection."""
-
-    def __init__(
-        self,
-        kind: str,
-        session_id: str,
-        sections: _extension_sections.SectionCache,
-        alarm: _pane_signals.Alarm = _pane_signals.no_alarm,
-    ) -> None:
-        """Initialize the object."""
-        self.kind = kind
-        self.session_id = session_id
-        self.sections = sections
-        # One SIGALRM after the seconds; zero seconds stops it. The alarm paints
-        # a burst of frames once, and it ticks the scoreboard.
-        self.alarm = alarm
-        self.model = _model.SessionModel()
-        self.width = _pane_rendering.terminal_width()
-        self._busy = False
-        self._resized = False
-        self._widest = 0
-        self._opened = _handoff.opened(session_id, kind)
-        self._due = False
-        self._publish_due = False
-        self._written = _pane_rendering.NOTHING_WRITTEN
+PANE_ARGUMENT_COUNT = 3
 
 
 def main(arguments: list[str]) -> None:
     """Run the command."""
-    host, port, session_id, kind = _arguments(arguments)
-    _run_pane(host, port, session_id, kind)
+    host, port, session_id = _arguments(arguments)
+    _run_pane(host, port, session_id)
 
 
-def _arguments(arguments: list[str]) -> tuple[str, int, str, str]:
+def _arguments(arguments: list[str]) -> tuple[str, int, str]:
     if len(arguments) != PANE_ARGUMENT_COUNT:
-        sys.exit("usage: terminal_pane.py HOST PORT SESSION_ID KIND")
-    host, port_text, session_id, kind = arguments
-    if kind not in {"mirror", "scoreboard"}:
-        sys.exit(f"unknown pane kind: {kind}")
-    return host, int(port_text), session_id, kind
+        sys.exit("usage: terminal_pane.py HOST PORT SESSION_ID")
+    host, port_text, session_id = arguments
+    return host, int(port_text), session_id
 
 
-def _run_pane(host: str, port: int, session_id: str, kind: str) -> None:
+def _run_pane(host: str, port: int, session_id: str) -> None:
     # One pane for the life of the process: a connect replaces its model only
     # when the new model is complete, so the pane shows the last session while
     # it connects again.
-    pane = Pane(kind, session_id, _extension_sections.SectionCache(host, port, session_id, kind), _alarm)
-    _pane_signals.quiet_input()
-    signal.signal(signal.SIGWINCH, pane.resized)
-    signal.signal(_handoff.REPAINT_SIGNAL, pane.woken)
-    signal.signal(signal.SIGALRM, pane.ticked)
+    sections = functools.partial(_extension_sections.SectionCache, host, port, session_id)
+    pane = _pane.Pane(session_id, sections, _alarm)
+    connect = functools.partial(_pane_connection.connect, pane, host, port, session_id)
+    _handle_signals(pane)
     while True:
-        _handoff.hold(session_id, kind)
+        # Only the pane that holds the lock gets the scoreboard terminals: a
+        # second mirror of the session does not take the socket.
+        if _handoff.hold(session_id, _pane_signals.MIRROR_KIND):
+            pane.scoreboards.listen(_handoff_paths.handoff_paths.socket_path(session_id))
         try:
-            if _pane_connection.connect(pane, host, port, session_id):
+            if pane.load(connect):
                 # A program can write to the terminal while the pane connects again.
                 pane.paint_whole()
                 _pane_connection.follow(pane, host, port, session_id)
@@ -86,6 +61,15 @@ def _run_pane(host: str, port: int, session_id: str, kind: str) -> None:
             time.sleep(RECONNECT_DELAY_SECONDS)
             continue
         time.sleep(RECONNECT_DELAY_SECONDS)
+
+
+def _handle_signals(pane: _pane.Pane) -> None:
+    """Quiet the keys of the terminal, and give each signal of the pane to its handler."""
+    _pane_signals.quiet_input(sys.stdin)
+    signal.signal(signal.SIGWINCH, pane.resized)
+    signal.signal(_handoff.REPAINT_SIGNAL, pane.woken)
+    signal.signal(signal.SIGALRM, pane.ticked)
+    signal.signal(signal.SIGIO, pane.received)
 
 
 def _alarm(seconds: float) -> None:

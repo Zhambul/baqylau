@@ -48,8 +48,10 @@ SHARED = (
     "_model_terminal.py",
     "_model_terminal_items.py",
     "_model_terminal_text.py",
+    "_pane.py",
     "_pane_connection.py",
     "_pane_rendering.py",
+    "_pane_scoreboards.py",
     "_pane_screen.py",
     "_pane_signals.py",
     "_pane_state.py",
@@ -102,6 +104,9 @@ CODEX_HOOK = "codex_hook.py"
 TERMINAL_PANE = "terminal_pane.py"
 
 
+TERMINAL_SCOREBOARD = "terminal_scoreboard.py"
+
+
 TERMINAL_KEYS = "terminal_keys.py"
 
 
@@ -117,7 +122,7 @@ PUBLISHED = (
 )
 
 
-LAUNCHED = (CLAUDE_OTEL, TERMINAL_PANE, TERMINAL_EXTENSION_PANE)
+LAUNCHED = (CLAUDE_OTEL, TERMINAL_PANE, TERMINAL_SCOREBOARD, TERMINAL_EXTENSION_PANE)
 
 
 PYDANTIC_PACKAGE = "pydantic"

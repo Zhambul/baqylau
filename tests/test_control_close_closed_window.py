@@ -81,3 +81,41 @@ def _dependencies(
     dependencies.terminal_adapter.windows.return_value = open_windows
     dependencies.session_data_repository.read.return_value = None
     return dependencies
+
+
+@pytest.mark.parametrize(
+    ("open_windows", "acknowledged"),
+    [
+        # The window closed after the last terminal read, while the harness closed it.
+        ((), True),
+        # The window is still open, so the refusal of the harness stays.
+        ((SimpleNamespace(window_id=STORED_WINDOW),), False),
+    ],
+)
+def test_refused_close_of_closed_window(
+    open_windows: tuple[SimpleNamespace, ...],
+    *,
+    acknowledged: bool,
+) -> None:
+    """Acknowledge a refused close when a new terminal read shows the window closed.
+
+    The last terminal read still showed the window, so the close went to the
+    harness. A terminal refuses to close a window that is gone.
+    """
+    controller = Mock()
+    controller.execute.side_effect = lambda request, _context: control_models.ControlResult(
+        request.request_id, control_models.ControlAcknowledgement.REJECTED, HARNESS_REFUSAL,
+    )
+    dependencies = _dependencies(STORED_WINDOW, open_windows, controller)
+    dependencies.terminal_adapter.window_for_session.return_value = STORED_WINDOW
+
+    closed = control_services.HarnessControlService(dependencies).close_session(
+        control_models.CloseSession(control_values.TEST_SESSION_ID, domain_ids.RequestId("close-two")),
+    )
+
+    expected = (control_models.ControlAcknowledgement.REJECTED, HARNESS_REFUSAL)
+    if acknowledged:
+        expected = (control_models.ControlAcknowledgement.ACKNOWLEDGED, control_services.WINDOW_CLOSED_REASON)
+
+    assert controller.execute.called
+    assert (closed.status, closed.reason) == expected

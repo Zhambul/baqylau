@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import MappingProxyType
+
+import pytest
 
 from core.daemon.contract import HOST_ADDRESS, PORT_NUMBER
 from terminal.adapter import SessionPaneRequest, TerminalAdapter
@@ -14,6 +17,11 @@ from tests.plugin_tests.support_terminal import pane_terminal
 from tests.plugin_tests.terminal_plugin_values import PRIMARY_SESSION, PRIMARY_WINDOW
 
 SCOREBOARD_LINE_COUNT = 5
+LONE_PANE_ID = "lone-pane"
+CLIENT_DIRECTORY = Path(__file__).parents[2] / "client"
+MIRROR_CLIENT = str(CLIENT_DIRECTORY / "terminal_pane.py")
+SCOREBOARD_CLIENT = str(CLIENT_DIRECTORY / "terminal_scoreboard.py")
+MIRROR_ENVIRONMENT = MappingProxyType({"MallocLargeCache": "0"})
 
 
 def test_terminal_adapter_opens_canon_processes() -> None:
@@ -26,13 +34,17 @@ def test_terminal_adapter_opens_canon_processes() -> None:
 
     assert result.succeeded
     _assert_terminal_pane_layout(terminal)
-    # One client program, told where the daemon listens and which stream to open:
-    # a pane imports nothing of ours, so everything it cannot observe is argv.
-    pane_client = str(Path(__file__).parents[2] / "client" / "terminal_pane.py")
+    # The mirror client is told where the daemon listens and which stream to
+    # open: a pane imports nothing of ours, so everything it cannot observe is
+    # argv. The scoreboard client only sends its terminal to the mirror process
+    # of the session, so it gets the session and no daemon address.
     assert [request.command[1:] for request in terminal.opened_panes] == [
-        (pane_client, HOST_ADDRESS, str(PORT_NUMBER), fixture.SESSION_ONE_ID, "mirror"),
-        (pane_client, HOST_ADDRESS, str(PORT_NUMBER), fixture.SESSION_ONE_ID, "scoreboard"),
+        (MIRROR_CLIENT, HOST_ADDRESS, str(PORT_NUMBER), fixture.SESSION_ONE_ID),
+        ("-I", "-S", SCOREBOARD_CLIENT, fixture.SESSION_ONE_ID),
     ]
+    # Only the mirror process keeps a model, and it gives freed large blocks back.
+    environments = [dict(request.environment) for request in terminal.opened_panes]
+    assert environments == [MIRROR_ENVIRONMENT, {}]
 
 
 def _assert_terminal_pane_layout(terminal: FakeTerminal) -> None:
@@ -93,6 +105,30 @@ def test_terminal_adapter_leaves_panes_it_finds() -> None:
     adapter.open_session_panes(SessionPaneRequest(PRIMARY_SESSION, PRIMARY_WINDOW, fixture.PANE_WIDTH_PERCENT))
 
     assert terminal.opened_panes == []
+
+
+@pytest.mark.parametrize("lone_tag", [ACTIVITY_PANE_TAG, SCOREBOARD_PANE_TAG])
+def test_adapter_opens_a_lone_pane_as_a_pair(lone_tag: str) -> None:
+    """A pane whose pair is gone closes first, and then both panes open.
+
+    The scoreboard program sends its terminal to the mirror process of its
+    session. An old mirror whose scoreboard closed does not listen for it, so a
+    new scoreboard needs a new mirror.
+    """
+    lone_pane = window(LONE_PANE_ID, tags={lone_tag: fixture.SESSION_ONE_ID}, is_first_in_tab=False)
+    terminal = FakeTerminal(
+        windows=[window(fixture.WINDOW_ONE_ID, tags={}), lone_pane],
+        current_window=fixture.WINDOW_ONE_ID,
+    )
+    adapter = TerminalAdapter(terminal.plugin(), FakeSessions({fixture.SESSION_ONE_ID: fixture.WINDOW_ONE_ID}))
+
+    result = adapter.open_session_panes(
+        SessionPaneRequest(PRIMARY_SESSION, PRIMARY_WINDOW, fixture.PANE_WIDTH_PERCENT),
+    )
+
+    assert result.succeeded
+    assert terminal.closed_panes == [LONE_PANE_ID]
+    _assert_terminal_pane_layout(terminal)
 
 
 def test_terminal_adapter_close_removes_session() -> None:

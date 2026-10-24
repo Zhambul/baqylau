@@ -74,7 +74,7 @@ def _painted_count(monkeypatch: pytest.MonkeyPatch, pane: object, width: int) ->
 
 
 def _pane() -> object:
-    return test_client_loading.load_shared("terminal_pane").Pane("mirror", SESSION, _NoSections())
+    return test_client_loading.load_shared("_pane").Pane(SESSION, lambda _kind: _NoSections())
 
 
 def test_wide_paint_after_narrow_period(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

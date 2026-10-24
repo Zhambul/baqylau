@@ -786,9 +786,17 @@ So a broken pane is one of three shapes:
   window onto that. Check triage step 0 before suspecting the pane.
 - **The pane is drawing the wrong thing.** The fold and the paint are the client's, so
   this is the one shape that is genuinely the pane's own: run it by hand and watch.
-  `.venv/bin/python client/terminal_pane.py 127.0.0.1 8377 <sid> mirror` prints to your terminal,
+  `.venv/bin/python client/terminal_pane.py 127.0.0.1 8377 <sid>` prints the mirror to your terminal,
   and `tests/test_canonical_clients.py::test_the_pane_folds_a_command_and_paints_it_at_its_own_width`
   is the check to extend if a command folds wrong.
+
+One process paints both panes of a session. The scoreboard window runs
+`client/terminal_scoreboard.py <sid>`. That small program sends its terminal to the mirror
+process of the session on a Unix socket (`baqylau-pane-<uid>-<sid>.sock` in the temporary
+directory), and the mirror process paints the scoreboard there. Only the mirror that holds
+the session lock listens, so a mirror that you run by hand does not take the scoreboard. A
+scoreboard window that closes about 10 s after it opens did not find a mirror process that
+listens: the mirror process is gone, or it is an old process from before this change.
 
 A pane that never opens at all is a different question and still the daemon's: panes are
 opened by `PaneCanonicalEventReaction` on the reaction loop, so a session with no

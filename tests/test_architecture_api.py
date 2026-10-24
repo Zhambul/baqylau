@@ -318,6 +318,8 @@ def test_owned_packages_never_use_raw() -> None:
             "outcomes",
         },
         "terminal/extension_panes.py": {"tags"},
+        "terminal/models/panes.py": {"environment"},
+        "terminal/pane_client.py": {"MIRROR_ENVIRONMENT"},
         "terminal/impl/kitty/metadata.py": {"_window_info"},
         "terminal/impl/kitty/remote.py": {"_socket_directories"},
         "terminal/impl/kitty/remote_commands.py": {"colors"},

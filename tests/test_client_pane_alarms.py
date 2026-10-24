@@ -4,25 +4,25 @@
 Each scoreboard woke each second for its clock, also when the clock did not
 run: about 4 wakeups each second for a pane that showed the same picture. The
 scoreboard now sleeps until its clock shows another time, or until its
-sections are old.
+sections are old (tests/test_client_pane_scoreboards.py). The mirror paints
+only for a frame, a resize or a click.
 """
 
 from __future__ import annotations
 
 import json
-import time
-
-import pytest
+from typing import TYPE_CHECKING
 
 from tests import client_test_models, test_client_loading
+
+if TYPE_CHECKING:
+    import pytest
 
 WIDTH = 80
 SESSION = "session-pane-alarms"
 CLEAR = "\x1b[H\x1b[2J\x1b[3J"
-# Fifty seconds past the hour: the next whole minute comes in ten seconds.
-PAST_THE_HOUR = 3650.0
 EMPTY_REFRESH_SECONDS = test_client_loading.load_shared("_extension_sections").EMPTY_REFRESH_SECONDS
-PAINT_DELAY_SECONDS = test_client_loading.load_shared("_pane_signals").PAINT_DELAY_SECONDS
+PAINT_DELAY_SECONDS = test_client_loading.load_shared("_pane_state").PAINT_DELAY_SECONDS
 
 
 class _NoSections:
@@ -47,10 +47,11 @@ class _NoSections:
         return EMPTY_REFRESH_SECONDS
 
 
-def _pane(monkeypatch: pytest.MonkeyPatch, kind: str, alarms: list[float]) -> object:
+def _pane(monkeypatch: pytest.MonkeyPatch, alarms: list[float]) -> object:
     monkeypatch.setenv("COLUMNS", str(WIDTH))
     monkeypatch.setattr(test_client_loading.load_shared("_handoff"), "publish", lambda *_arguments: None)
-    return test_client_loading.load_shared("terminal_pane").Pane(kind, SESSION, _NoSections(), alarms.append)
+    pane_type = test_client_loading.load_shared("_pane").Pane
+    return pane_type(SESSION, lambda _kind: _NoSections(), alarms.append)
 
 
 def _frame(row: int) -> str:
@@ -60,53 +61,19 @@ def _frame(row: int) -> str:
     return json.dumps({"entries": [message]})
 
 
-def test_paint_shows_the_frames_of_a_set_alarm(
+def test_resize_keeps_the_alarm_of_a_burst(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A resize paint shows the frames of a set alarm and stops it, and a later frame sets a new alarm.
+    """A resize paints the mirror and keeps the alarm of a burst: the alarm paints the later frames.
 
-    If the pane still waited for the stopped alarm, it would paint no later frame.
+    With no scoreboard, the paint of the burst sets no next alarm.
     """
     alarms: list[float] = []
-    pane = _pane(monkeypatch, "mirror", alarms)
+    pane = _pane(monkeypatch, alarms)
     pane.apply("sessionData", _frame(1))  # type: ignore[attr-defined]
     pane.resized()  # type: ignore[attr-defined]
     pane.apply("sessionData", _frame(2))  # type: ignore[attr-defined]
     pane.ticked()  # type: ignore[attr-defined]
 
-    assert alarms == [PAINT_DELAY_SECONDS, 0, PAINT_DELAY_SECONDS, 0]
+    assert alarms == [PAINT_DELAY_SECONDS]
     assert "message 2" in capsys.readouterr().out.split(CLEAR)[-1]
-
-
-@pytest.mark.parametrize(
-    ("active", "active_seconds", "next_alarm"),
-    [
-        # The lead does not work: the scoreboard sleeps until its sections are old.
-        (False, 5.0, EMPTY_REFRESH_SECONDS),
-        # The clock shows seconds: the next whole second.
-        (True, 5.25, 0.75),
-        # The clock shows minutes from one hour: the next whole minute.
-        (True, PAST_THE_HOUR, 10.0),
-    ],
-)
-def test_scoreboard_alarm_is_its_next_change(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    *,
-    active: bool,
-    active_seconds: float,
-    next_alarm: float,
-) -> None:
-    """A scoreboard sets its alarm to the next time that its clock or its sections can change."""
-    monkeypatch.setattr(time, "monotonic", lambda: 1000.0)
-    alarms: list[float] = []
-    pane = _pane(monkeypatch, "scoreboard", alarms)
-    pane.model.apply_snapshot({  # type: ignore[attr-defined]
-        "cursor": 1,
-        "session": {"session_id": SESSION, "lead_actor_id": "lead"},
-        "actors": [{"actor_id": "lead", "statistics": {"active_seconds": active_seconds, "active": active}}],
-    })
-    pane.paint()  # type: ignore[attr-defined]
-    capsys.readouterr()
-
-    assert alarms == [pytest.approx(next_alarm)]

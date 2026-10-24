@@ -64,7 +64,7 @@ def test_narrow_paint_keeps_the_wide_feed(
 ) -> None:
     """A shrink and then a grow show the same feed as before the shrink."""
     monkeypatch.setattr(test_client_loading.load_shared("_handoff"), "publish", lambda *_arguments: None)
-    pane = test_client_loading.load_shared("terminal_pane").Pane("mirror", "session-one", _NoSections())
+    pane = test_client_loading.load_shared("_pane").Pane("session-one", lambda _kind: _NoSections())
     pane.model.apply_page({"items": _shells()})
 
     wide = _paint(monkeypatch, pane, WIDE)
@@ -81,7 +81,7 @@ def test_narrow_frame_keeps_the_wide_feed(
 ) -> None:
     """A frame that a narrow pane paints does not make the pane forget the wide feed."""
     monkeypatch.setattr(test_client_loading.load_shared("_handoff"), "publish", lambda *_arguments: None)
-    pane = test_client_loading.load_shared("terminal_pane").Pane("mirror", "session-one", _NoSections())
+    pane = test_client_loading.load_shared("_pane").Pane("session-one", lambda _kind: _NoSections())
     shells = _shells()
     pane.model.apply_page({"items": shells[:-2]})
 

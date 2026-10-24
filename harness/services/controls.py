@@ -33,6 +33,12 @@ SessionRenaming = control_types.SessionRenaming
 SessionFinder = control_types.SessionFinder
 
 PLAN_NOT_PENDING_REASON = "the plan is not pending"
+WINDOW_CLOSED_REASON = "terminal window is already closed"
+# A harness that cannot close a window gives one of these.
+REFUSED_STATUSES = frozenset((
+    control_models.ControlAcknowledgement.REJECTED,
+    control_models.ControlAcknowledgement.INDETERMINATE,
+))
 
 
 # Every control gesture's OUTCOME, recorded at the one dispatch point every
@@ -80,6 +86,23 @@ class _HarnessControlState:
     def _window_is_closed(self, window_id: WindowId) -> bool:
         open_windows = {str(window.window_id) for window in self._terminal.windows()}
         return str(window_id) not in open_windows
+
+    def _closed_window_result(
+        self, request: control_models.ControlRequest, stored_window: WindowId | None,
+    ) -> control_models.ControlResult | None:
+        """Acknowledge a close of a session whose window is closed now.
+
+        Returns:
+            The acknowledged result, or None for another request or an open window.
+
+        """
+        if not isinstance(request, control_models.CloseSession) or not stored_window:
+            return None
+        if not self._window_is_closed(stored_window):
+            return None
+        return control_models.ControlResult(
+            request.request_id, control_models.ControlAcknowledgement.ACKNOWLEDGED, WINDOW_CLOSED_REASON,
+        )
 
     def _pending_attention_entry(self, request: control_models.ControlRequest) -> domain_entries.SessionEntry | None:
         attention_id = getattr(request, "attention_id", None)
@@ -190,22 +213,14 @@ class _HarnessControlExecution(_HarnessControlState):
         context: control_models.ControlContext,
     ) -> control_models.ControlOutcome:
         stored_window = context.session.terminal_window_id
-        if (
-            isinstance(request, control_models.CloseSession)
-            and stored_window
-            and context.terminal_window_id is None
-            and self._window_is_closed(stored_window)
-        ):
-            # The session's window closed before this request. A snapshot uses the
-            # last terminal read, so it can show the window as live a little longer.
-            # The close asks for what is already true. A session that never had a
-            # window, or whose window belongs to another session, still goes to its
-            # harness, which refuses it.
-            return control_models.ControlResult(
-                request.request_id,
-                control_models.ControlAcknowledgement.ACKNOWLEDGED,
-                "terminal window is already closed",
-            )
+        # The session's window closed before this request. A snapshot uses the
+        # last terminal read, so it can show the window as live a little longer.
+        # The close asks for what is already true. A session that never had a
+        # window, or whose window belongs to another session, still goes to its
+        # harness, which refuses it.
+        closed = self._closed_window_result(request, stored_window) if context.terminal_window_id is None else None
+        if closed is not None:
+            return closed
         if isinstance(request, control_models.DecidePlan) and not isinstance(
             context.pending_attention, event_work.PlanProposed,
         ):
@@ -217,7 +232,13 @@ class _HarnessControlExecution(_HarnessControlState):
                 control_models.ControlAcknowledgement.REJECTED,
                 PLAN_NOT_PENDING_REASON,
             )
-        return controller.execute(request, context)
+        outcome = controller.execute(request, context)
+        if isinstance(outcome, control_models.ControlResult) and outcome.status in REFUSED_STATUSES:
+            # The window can close after the last terminal read, while the
+            # harness closes it, and a terminal refuses to close a window that
+            # is gone. The close then asked for what is already true.
+            return self._closed_window_result(request, stored_window) or outcome
+        return outcome
 
     def _auto_name(
         self,

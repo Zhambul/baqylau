@@ -54,7 +54,7 @@ def _painted_count(monkeypatch: pytest.MonkeyPatch, pane: types.SimpleNamespace,
 def test_collapse_shows_the_feed_again(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """The count of kept items after the collapse is the count before the expansion."""
     monkeypatch.setattr(test_client_loading.load_shared("_handoff"), "publish", lambda *_arguments: None)
-    pane = test_client_loading.load_shared("terminal_pane").Pane("mirror", "session-one", _NoSections())
+    pane = test_client_loading.load_shared("_pane").Pane("session-one", lambda _kind: _NoSections())
     pane.model.apply_page({"items": _feed()})
 
     before = _painted_count(monkeypatch, pane, frozenset())

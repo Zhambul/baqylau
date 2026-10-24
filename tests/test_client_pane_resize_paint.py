@@ -65,10 +65,10 @@ def test_resize_during_a_paint_is_painted(
 ) -> None:
     """Paint again at the new width when the width changes during a paint."""
     monkeypatch.setattr(test_client_loading.load_shared("_handoff"), "publish", lambda *_arguments: None)
-    pane = test_client_loading.load_shared("terminal_pane").Pane("mirror", "session-one", _NoSections())
+    pane = test_client_loading.load_shared("_pane").Pane("session-one", lambda _kind: _NoSections())
     monkeypatch.setenv("COLUMNS", str(OLD_WIDTH))
-    build = _ResizeDuringBuild(pane, pane._picture, monkeypatch)  # noqa: SLF001 -- The signal comes during the build.
-    monkeypatch.setattr(pane, "_picture", build)
+    build = _ResizeDuringBuild(pane, pane._mirror_picture, monkeypatch)  # noqa: SLF001 -- The signal comes during the build.
+    monkeypatch.setattr(pane, "_mirror_picture", build)
 
     pane.paint()
 

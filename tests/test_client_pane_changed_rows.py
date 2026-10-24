@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import os
 import pty
-import sys
 import termios
 from typing import TYPE_CHECKING
 
@@ -53,7 +52,7 @@ def _painted_mirror(monkeypatch: pytest.MonkeyPatch) -> object:
     monkeypatch.setenv("COLUMNS", str(WIDTH))
     monkeypatch.setenv("LINES", str(LINES))
     monkeypatch.setattr(test_client_loading.load_shared("_handoff"), "publish", lambda *_arguments: None)
-    pane = test_client_loading.load_shared("terminal_pane").Pane("mirror", SESSION, _NoSections())
+    pane = test_client_loading.load_shared("_pane").Pane(SESSION, lambda _kind: _NoSections())
     for row in range(1, MESSAGE_COUNT + 1):
         pane.apply("sessionData", _frame(row))
     pane.paint()
@@ -95,11 +94,10 @@ def test_resize_and_connect_paint_whole(
     assert CLEAR in connected
 
 
-def test_pane_shows_no_typed_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pane_shows_no_typed_key() -> None:
     """The terminal does not show a typed key, because a line feed would move the rows that the pane wrote."""
     controller, terminal = pty.openpty()
     with os.fdopen(terminal, "r") as typed, os.fdopen(controller, "rb"):
-        monkeypatch.setattr(sys, "stdin", typed)
-        test_client_loading.load_shared("_pane_signals").quiet_input()
+        test_client_loading.load_shared("_pane_signals").quiet_input(typed)
 
         assert not termios.tcgetattr(typed)[3] & termios.ECHO

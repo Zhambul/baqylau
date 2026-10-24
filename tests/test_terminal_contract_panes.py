@@ -12,6 +12,8 @@ from tests.terminal_contract_remote import FakeRemote, RemoteArgument
 
 WINDOW_ID_TEXT = "7"
 PANE_SIZE_PERCENT = 25
+SESSION_ONE = "session-one"
+MIRROR_COMMAND = ("python3", "mirror.py")
 
 
 def flag_value(arguments: tuple[RemoteArgument, ...], flag: str) -> RemoteArgument:
@@ -32,14 +34,14 @@ def test_pane_anchor_rendering() -> None:
     window_id = WindowId(WINDOW_ID_TEXT)
     plugin.panes.open_pane(
         PaneOpenRequest(
-            ("python3", "mirror.py"),
+            MIRROR_COMMAND,
             "",
             "mirror",
             SplitAxis.VERTICAL,
             PANE_SIZE_PERCENT,
             PaneAnchor(window_id=window_id),
             WINDOW_ID_TEXT,
-            {ACTIVITY_PANE_TAG: "session-one"},
+            {ACTIVITY_PANE_TAG: SESSION_ONE},
         ),
     )
     plugin.panes.open_pane(
@@ -49,7 +51,7 @@ def test_pane_anchor_rendering() -> None:
             "scoreboard",
             SplitAxis.HORIZONTAL,
             5,
-            PaneAnchor(tag=(ACTIVITY_PANE_TAG, "session-one")),
+            PaneAnchor(tag=(ACTIVITY_PANE_TAG, SESSION_ONE)),
             WINDOW_ID_TEXT,
             {},
         ),
@@ -71,7 +73,7 @@ def assert_window_launch(launch: tuple[RemoteArgument, ...]) -> None:
 
 def assert_tag_launch(launch: tuple[RemoteArgument, ...]) -> None:
     """Verify a tag anchor launch."""
-    assert flag_value(launch, "--next-to") == f"var:{ACTIVITY_PANE_TAG}=session-one"
+    assert flag_value(launch, "--next-to") == f"var:{ACTIVITY_PANE_TAG}={SESSION_ONE}"
     assert "--location=hsplit" in launch
 
 
@@ -81,19 +83,44 @@ def test_pane_keeps_focus_only_while_frontmost() -> None:
         remote = FakeRemote(tree=[{"is_focused": focused}], printed="101")
         kitty_plugin(remote).panes.open_pane(
             PaneOpenRequest(
-                ("python3", "mirror.py"),
+                MIRROR_COMMAND,
                 "",
                 "mirror",
                 SplitAxis.VERTICAL,
                 PANE_SIZE_PERCENT,
                 PaneAnchor(window_id=WindowId(WINDOW_ID_TEXT)),
                 WINDOW_ID_TEXT,
-                {ACTIVITY_PANE_TAG: "session-one"},
+                {ACTIVITY_PANE_TAG: SESSION_ONE},
             ),
         )
 
         launch = next(call for call in remote.calls if call[0] == "launch")
         assert ("--keep-focus" in launch) is expected
+
+
+def test_pane_environment_reaches_the_launch() -> None:
+    """Verify each environment value of a pane request reaches the kitty launch, before the command."""
+    remote = FakeRemote(printed="101")
+    plugin = kitty_plugin(remote)
+    for environment in ({"MallocLargeCache": "0"}, {}):
+        plugin.panes.open_pane(
+            PaneOpenRequest(
+                MIRROR_COMMAND,
+                "",
+                "mirror",
+                SplitAxis.VERTICAL,
+                PANE_SIZE_PERCENT,
+                PaneAnchor(window_id=WindowId(WINDOW_ID_TEXT)),
+                WINDOW_ID_TEXT,
+                {ACTIVITY_PANE_TAG: SESSION_ONE},
+                environment=environment,
+            ),
+        )
+
+    with_environment, without_environment = (call for call in remote.calls if call[0] == "launch")
+    assert flag_value(with_environment, "--env") == "MallocLargeCache=0"
+    assert with_environment.index("--env") < with_environment.index(MIRROR_COMMAND[0])
+    assert "--env" not in without_environment
 
 
 def test_an_anchor_names_exactly_one_thing() -> None:

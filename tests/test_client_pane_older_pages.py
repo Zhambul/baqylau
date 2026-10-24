@@ -4,7 +4,8 @@
 A pane read older pages until each command part had its start. In a session
 with many commands at the same time, almost each page starts with a part of a
 command that started in the page before it. So each connect read twenty-one
-pages, and the scoreboard, which shows no feed item, read them too.
+pages, and the scoreboard, which shows no feed item, read them too. The
+scoreboard now uses the model of the mirror process, and reads no page.
 """
 
 from __future__ import annotations
@@ -98,7 +99,7 @@ def _replies(output_lines: int) -> dict[str, bytes]:
     }
 
 
-def _entry_reads(monkeypatch: pytest.MonkeyPatch, kind: str, output_lines: int) -> int:
+def _entry_reads(monkeypatch: pytest.MonkeyPatch, output_lines: int) -> int:
     """Connect one pane, and count its entry page reads.
 
     Returns:
@@ -109,7 +110,7 @@ def _entry_reads(monkeypatch: pytest.MonkeyPatch, kind: str, output_lines: int) 
     daemon = _Daemon(_replies(output_lines))
     monkeypatch.setenv("COLUMNS", str(WIDTH))
     monkeypatch.setattr(connection._daemon, "get", daemon.get)  # noqa: SLF001 -- Count the daemon reads.
-    pane = test_client_loading.load_shared("terminal_pane").Pane(kind, SESSION_ID, _NoSections())
+    pane = test_client_loading.load_shared("_pane").Pane(SESSION_ID, lambda _kind: _NoSections())
     assert connection.connect(pane, "127.0.0.1", 1, SESSION_ID)
     return sum(1 for path in daemon.reads if "/entries" in path)
 
@@ -121,10 +122,5 @@ def test_full_paint_reads_no_older_page(monkeypatch: pytest.MonkeyPatch) -> None
     a command that fills the scrollback hides all of them.
     """
     scrollback = test_client_loading.load_shared("_render_styles").SCROLLBACK_ROWS
-    assert _entry_reads(monkeypatch, "mirror", output_lines=1) == BOTH_PAGES
-    assert _entry_reads(monkeypatch, "mirror", output_lines=scrollback) == 1
-
-
-def test_scoreboard_reads_only_the_newest_page(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The scoreboard shows no feed item, so it reads no older command start."""
-    assert _entry_reads(monkeypatch, "scoreboard", output_lines=1) == 1
+    assert _entry_reads(monkeypatch, output_lines=1) == BOTH_PAGES
+    assert _entry_reads(monkeypatch, output_lines=scrollback) == 1

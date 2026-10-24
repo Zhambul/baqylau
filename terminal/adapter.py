@@ -65,6 +65,7 @@ SCOREBOARD_RESIZE_SETTLE_SECONDS = 0.08
 MIRROR_PANE_TITLE = "◧ cmd mirror"
 SCOREBOARD_PANE_TITLE = "▪ session"
 PANE_CLIENT = pane_client.PANE_CLIENT
+SCOREBOARD_CLIENT = pane_client.SCOREBOARD_CLIENT
 
 
 class _TerminalAdapterState:
@@ -285,7 +286,20 @@ class _TerminalSessionWindows(_TerminalAdapterState, SessionTerminalState):
 
 
 class _TerminalPaneDiscovery(_TerminalSessionWindows):
-    """Discover and maintain session panes."""
+    """Discover the sessions on screen and maintain session panes."""
+
+    def sessions_on_screen_now(self, session_ids: Iterable[SessionId]) -> frozenset[SessionId]:
+        """Return the sessions whose window one new terminal read shows.
+
+        A read that a person asks for, such as the resume list, must not show
+        a session as active after its window closed. The last read of the engine
+        can be older than one second when the computer is busy.
+
+        Returns:
+            The sessions on screen.
+
+        """
+        return self._sessions_on_screen(session_ids, self._reads.new())
 
     def session_panes_are_open(self, session_id: SessionId) -> bool:
         """Return the session panes are open.
@@ -362,8 +376,8 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
 
         The mirror and scoreboard panes, as one gesture.
 
-                Idempotent by rediscovery: a pane that is already open is found by its
-                tag and left alone, so a toggle survives a daemon restart.
+                Idempotent by rediscovery: a pane pair that is already open is found by its
+                tags and left alone, so a toggle survives a daemon restart.
 
         Returns:
             The session terminal result.
@@ -375,21 +389,8 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
             self._reads.tag_window(
                 metadata_models.WindowTagRequest(anchor_window_id, {terminal_values.SESSION_WINDOW_TAG: session_id}),
             ),
+            *self._open_pane_pair(session_pane_request, anchor_window_id),
         ]
-        if self._tagged(terminal_values.ACTIVITY_PANE_TAG, session_pane_request.session_id) is None:
-            outcomes.append(
-                self._open_activity_pane(session_pane_request, anchor_window_id),
-            )
-        if self._tagged(terminal_values.SCOREBOARD_PANE_TAG, session_pane_request.session_id) is None:
-            outcomes.extend(
-                (
-                    self._open_scoreboard_pane(
-                        session_pane_request.session_id,
-                        anchor_window_id,
-                    ),
-                    self._settle_scoreboard_height(session_pane_request.session_id),
-                ),
-            )
         # Hand inner focus back to the host pane the splits took it from, which
         # restores the host's window title as the visible tab title.
         outcomes.append(self._plugin.panes.focus_window(pane_models.WindowFocusRequest(anchor_window_id)))
@@ -401,6 +402,34 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
             return alive
         return combined_outcomes(outcomes, "terminal pane setup failed")
 
+    def _open_pane_pair(
+        self,
+        session_pane_request: SessionPaneRequest,
+        anchor_window_id: terminal_values.WindowId,
+    ) -> list[TerminalOutcome]:
+        """Open the mirror and the scoreboard of the session as one pair.
+
+        The scoreboard program sends its terminal to the mirror process of its
+        session, and only a mirror process of the current code listens for it.
+        Thus when only one of the two panes is open, for example an old mirror
+        whose scoreboard closed, that pane closes first, and both panes open
+        again. When both panes are open, nothing changes.
+
+        Returns:
+            The outcome of each close, open and resize.
+
+        """
+        session_id = session_pane_request.session_id
+        tags = (terminal_values.ACTIVITY_PANE_TAG, terminal_values.SCOREBOARD_PANE_TAG)
+        if all(self._tagged(tag, session_id) is not None for tag in tags):
+            return []
+        return [
+            *self._close_owned_panes(session_id),
+            self._open_activity_pane(session_pane_request, anchor_window_id),
+            self._open_scoreboard_pane(session_id, anchor_window_id),
+            self._settle_scoreboard_height(session_id),
+        ]
+
     def _open_activity_pane(
         self,
         session_pane_request: SessionPaneRequest,
@@ -408,7 +437,7 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
     ) -> pane_results.PaneOpenResponse:
         return self._plugin.panes.open_pane(
             pane_models.PaneOpenRequest(
-                command=pane_client.command("mirror", session_pane_request.session_id),
+                command=pane_client.mirror_command(session_pane_request.session_id),
                 working_directory="",
                 title=MIRROR_PANE_TITLE,
                 split=pane_models.SplitAxis.VERTICAL,
@@ -416,6 +445,7 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
                 anchor=pane_models.PaneAnchor(window_id=anchor_window_id),
                 same_tab_as=anchor_window_id,
                 tags={terminal_values.ACTIVITY_PANE_TAG: str(session_pane_request.session_id)},
+                environment=pane_client.MIRROR_ENVIRONMENT,
             ),
         )
 
@@ -426,7 +456,7 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
     ) -> pane_results.PaneOpenResponse:
         return self._plugin.panes.open_pane(
             pane_models.PaneOpenRequest(
-                command=pane_client.command("scoreboard", session_id),
+                command=pane_client.scoreboard_command(session_id),
                 working_directory="",
                 title=SCOREBOARD_PANE_TITLE,
                 split=pane_models.SplitAxis.HORIZONTAL,

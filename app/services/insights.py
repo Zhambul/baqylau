@@ -51,9 +51,9 @@ class ApplicationInsightsService:
         error_counts: Mapping[SessionId, int],
     ) -> tuple[models.SessionInsight, ...]:
         visible = self.read_model.visible()
-        # The last terminal read tells which sessions are on screen. A new
-        # terminal read for each session made this page wait about one second.
-        shown = self.terminal.shown_sessions(session_data.session.session_id for session_data in visible)
+        # One new terminal read tells which sessions are on screen. A terminal
+        # read for each session made this page wait about one second.
+        shown = self.terminal.sessions_on_screen_now(session_data.session.session_id for session_data in visible)
         rows: list[models.SessionInsight] = []
         for session_data in visible:
             session_insight = self._session_insight(session_data, error_counts, shown)

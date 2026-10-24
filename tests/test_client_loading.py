@@ -44,6 +44,9 @@ CODEX_HOOK = "codex_hook.py"
 TERMINAL_PANE = "terminal_pane.py"
 
 
+TERMINAL_SCOREBOARD = "terminal_scoreboard.py"
+
+
 TERMINAL_KEYS = "terminal_keys.py"
 
 
@@ -56,7 +59,7 @@ TERMINAL_CONTENT = "terminal_content.py"
 PUBLISHED = (CLAUDE_HOOK, CLAUDE_STATUSLINE, CODEX_HOOK, TERMINAL_KEYS, TERMINAL_VIEW, TERMINAL_CONTENT)
 
 
-LAUNCHED = (CLAUDE_OTEL, TERMINAL_PANE)
+LAUNCHED = (CLAUDE_OTEL, TERMINAL_PANE, TERMINAL_SCOREBOARD)
 
 
 # The installer writes the commands that Claude Code starts, so it names the
@@ -125,6 +128,7 @@ def test_only_launcher_names_its_client_and_only() -> None:
         assert Path(runtime_dependencies.clients.path(name)).is_file(), name
     # The two launchers say which file they run, and those are the two we launch.
     assert runtime_dependencies.terminal_adapter.PANE_CLIENT == TERMINAL_PANE
+    assert runtime_dependencies.terminal_adapter.SCOREBOARD_CLIENT == TERMINAL_SCOREBOARD
     assert runtime_dependencies.otel_launch.RECEIVER_CLIENT == CLAUDE_OTEL
 
     violations = [violation for path in _project_python_paths() for violation in _client_name_violations(path)]

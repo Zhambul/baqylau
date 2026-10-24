@@ -389,7 +389,7 @@ def test_pane_renders_read_model_and_never_sends(
         + "\n\n"
     )
     process = subprocess.Popen(  # noqa: S603 -- Run the fixed terminal-pane client and test arguments without a shell.
-        clients.command(TERMINAL_PANE, TEST_SESSION_ID_TEXT, "mirror"),
+        clients.command(TERMINAL_PANE, TEST_SESSION_ID_TEXT),
         stdout=subprocess.PIPE,
         env={**os.environ, "COLUMNS": "100", "LINES": "40"},
     )

@@ -1,8 +1,10 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Insights and the resume picker take the sessions on screen from the last terminal read.
+"""Insights and the resume picker take the sessions on screen from one new terminal read.
 
-A new terminal read for each stored session made the insights page wait about
-one second in a store of 200 sessions, and longer when the terminal was busy.
+A terminal read for each stored session made the insights page wait about one
+second in a store of 200 sessions, and longer when the terminal was busy. The
+last read of the engine is not enough: it can show a window that closed after
+it, and a busy computer makes it older than one second.
 """
 
 from __future__ import annotations
@@ -28,11 +30,11 @@ PATHS = ("/api/insights", "/api/resumable-sessions?working_directory=%2Fwork")
 
 
 class _CountedTerminal(fake_terminal.FakeTerminal):
-    """Show one window, and count each new read of the window list."""
+    """Count each new read of the window list. The last read shows one window, which can be closed now."""
 
-    def __init__(self, owner: str) -> None:
-        shown = fake_terminal.window(WINDOW, tags={values.SESSION_WINDOW_TAG: owner})
-        super().__init__((shown,))
+    def __init__(self, owner: str, *, open_now: bool) -> None:
+        self.last_read = (fake_terminal.window(WINDOW, tags={values.SESSION_WINDOW_TAG: owner}),)
+        super().__init__(self.last_read if open_now else ())
         self.new_reads = 0
 
     def windows(self) -> tuple[values.WindowInfo, ...]:
@@ -40,7 +42,7 @@ class _CountedTerminal(fake_terminal.FakeTerminal):
         return super().windows()
 
     def last_windows(self) -> tuple[values.WindowInfo, ...]:
-        return tuple(self.windows_on_screen)
+        return self.last_read
 
 
 def _application() -> ProviderGraph:
@@ -58,8 +60,8 @@ def _application() -> ProviderGraph:
     return application
 
 
-def _answers(owner: str) -> tuple[tuple[HttpGetResponse, ...], int]:
-    terminal = _CountedTerminal(owner)
+def _answers(owner: str, *, open_now: bool) -> tuple[tuple[HttpGetResponse, ...], int]:
+    terminal = _CountedTerminal(owner, open_now=open_now)
     application = _application()
     override = (provider_terminal.terminal, TerminalAdapter(terminal.plugin(), application.sessions))
     with http_test_assets.running_server(application, override) as server:
@@ -68,8 +70,8 @@ def _answers(owner: str) -> tuple[tuple[HttpGetResponse, ...], int]:
     return answers, terminal.new_reads
 
 
-def _reads(owner: str) -> tuple[int, int, bool, int]:
-    (insights, resumable), new_reads = _answers(owner)
+def _reads(owner: str, *, open_now: bool = True) -> tuple[int, int, bool, int]:
+    (insights, resumable), new_reads = _answers(owner, open_now=open_now)
     assert (insights.status, resumable.status) == (http.HTTPStatus.OK, http.HTTPStatus.OK)
     return (
         insights.body.json["all_time"]["session_count"],
@@ -80,10 +82,15 @@ def _reads(owner: str) -> tuple[int, int, bool, int]:
 
 
 def test_owned_window_makes_session_active() -> None:
-    """The window that the session owns makes it active; the reads ask the terminal nothing."""
-    assert _reads(runtime.SESSION_ID_TEXT) == (1, 1, True, 0)
+    """The window that the session owns makes it active; each of the two reads asks the terminal once."""
+    assert _reads(runtime.SESSION_ID_TEXT) == (1, 1, True, 2)
 
 
 def test_window_of_other_session_is_not_active() -> None:
     """The stored window shows on screen, but its owner tag names another session."""
-    assert _reads(OTHER_SESSION) == (1, 0, False, 0)
+    assert _reads(OTHER_SESSION) == (1, 0, False, 2)
+
+
+def test_window_closed_now_is_not_active() -> None:
+    """The last read of the engine still shows the window, but the window is closed now."""
+    assert _reads(runtime.SESSION_ID_TEXT, open_now=False) == (1, 0, False, 2)

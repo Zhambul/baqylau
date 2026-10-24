@@ -53,7 +53,7 @@ def _shell_pane(monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> object:
     monkeypatch.setenv("COLUMNS", str(WIDTH))
     lock = test_client_loading.load_shared("_handoff_lock")
     monkeypatch.setattr(lock, "pane_lock", lock.PaneLock())
-    pane = test_client_loading.load_shared("terminal_pane").Pane(KIND, SESSION, _NoSections())
+    pane = test_client_loading.load_shared("_pane").Pane(SESSION, lambda _kind: _NoSections())
     assert test_client_loading.load_shared("_handoff").hold(SESSION, KIND)
     pane.model.apply_page({"items": [
         client_test_models.lead_pane_entry("1", "shell_started", {
