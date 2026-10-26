@@ -93,7 +93,15 @@ class UserRecord(BaseModel):
     source_tool_use_id: Annotated[str | None, Field(alias="sourceToolUseID")] = None
     tool_denial_kind: Annotated[str | None, Field(alias="toolDenialKind")] = None
     turn_companion: Annotated[bool | None, Field(alias="turnCompanion")] = None
+    # Claude Code 2.1.309 names the assistant response that a safety classifier
+    # stopped, on the meta note that tells the model so (corpus:
+    # "msg_011CgK5iwB7XfwfUchAnTJMh"). Nothing here reads it.
+    refused_message_id: Annotated[str | None, Field(alias="refusedMessageId")] = None
     queue_skip_attachments: Annotated[bool | None, Field(alias="queueSkipAttachments")] = None
+    # Claude Code 2.1.299 marks a queued background task notice that only goes
+    # into the transcript (corpus: true). TranscriptDocument reads it: such a
+    # notice opens no turn.
+    queue_transcript_only: Annotated[bool | None, Field(alias="queueTranscriptOnly")] = None
     # Claude Code 2.1.299 marks a queued message from another session that
     # skips slash command parsing (corpus: true). Nothing here reads it.
     queue_skip_slash_commands: Annotated[bool | None, Field(alias="queueSkipSlashCommands")] = None
@@ -231,6 +239,11 @@ class SystemRecord(BaseModel):
     api_refusal_explanation: Annotated[str | None, Field(alias="apiRefusalExplanation")] = None
     direction: str | None = None
     refused_user_message_uuid: Annotated[str | None, Field(alias="refusedUserMessageUuid")] = None
+    # Claude Code 2.1.309 tells on a `model_refusal_fallback` record how long
+    # the fallback model answers and which records it takes back (corpus:
+    # "session", []). Nothing here reads them.
+    scope: str | None = None
+    retracted_message_uuids: Annotated[list[str] | None, Field(alias="retractedMessageUuids")] = None
     request_id: Annotated[str | None, Field(alias="requestId")] = None
     trigger: str | None = None
     url: str | None = None

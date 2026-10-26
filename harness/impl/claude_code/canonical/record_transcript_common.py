@@ -27,6 +27,9 @@ class TranscriptDocument(BaseModel):
     transcript_path: str | None = None
     message: MessageObject | None = None
     origin: Origin | None = None
+    # Claude Code writes a task notification only into the transcript when it
+    # does not call the model with it, for example at a usage limit.
+    queue_transcript_only: Annotated[bool | None, Field(alias="queueTranscriptOnly")] = None
     agent_name: Annotated[str | None, Field(alias="agentName")] = None
     ai_title: Annotated[str | None, Field(alias="aiTitle")] = None
     summary: str | None = None

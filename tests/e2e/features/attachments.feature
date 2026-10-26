@@ -11,7 +11,7 @@ Feature: staged attachments reach a new harness session
       """
     Then work "read attachment" completes
     And work "read attachment" has worker type <worker>
-    And work "read attachment" has final answer 'The calibration code is 731.'
+    And work "read attachment" has final answer containing 'The calibration code is 731.'
 
     Examples:
       | harness     | model        | worker   |

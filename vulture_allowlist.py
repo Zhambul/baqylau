@@ -369,6 +369,8 @@ joined_notice_lengths  # UserRecord Claude 2.1.301 field
 joined_notice_own  # UserRecord Claude 2.1.301 field
 joined_notice_run_ids  # UserRecord Claude 2.1.301 field
 sandboxed  # UserRecord Claude 2.1.307 field
+refused_message_id  # UserRecord Claude 2.1.309 field
+queue_transcript_only  # UserRecord Claude 2.1.299 field
 is_aborted_mid_stream  # AssistantRecord
 is_api_error_message  # AssistantRecord
 api_error_status  # AssistantRecord
@@ -411,6 +413,8 @@ api_refusal_category  # SystemRecord
 api_refusal_explanation  # SystemRecord
 direction  # SystemRecord
 refused_user_message_uuid  # SystemRecord
+scope  # SystemRecord Claude 2.1.309 field
+retracted_message_uuids  # SystemRecord Claude 2.1.309 field
 trigger  # SystemRecord / HookPayload
 iterations  # GoalStatusAttachment
 sentinel  # GoalStatusAttachment

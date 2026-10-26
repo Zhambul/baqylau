@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 def is_task_prompt(document: records.TranscriptDocument) -> bool:
     """Check for a delivered task notification.
 
+    A notification that goes only into the transcript calls no model, so it
+    opens no turn.
+
     Returns:
         True if the record is a task prompt, not a queue update.
 
@@ -31,6 +34,7 @@ def is_task_prompt(document: records.TranscriptDocument) -> bool:
         document.type == "user"
         and document.origin is not None
         and document.origin.kind == "task-notification"
+        and not document.queue_transcript_only
     )
 
 

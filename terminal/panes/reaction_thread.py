@@ -24,6 +24,8 @@ if TYPE_CHECKING:
     from audit.failures import ErrorRecorder
     from domain.event_base import CanonicalEvent, EventPayload
 
+PANES_THREAD = "baqylau-panes"
+
 
 class PaneReactionThread(CanonicalEventReaction):
     """Run one pane reaction on one thread, so that the engine never waits for the terminal."""
@@ -34,7 +36,7 @@ class PaneReactionThread(CanonicalEventReaction):
         self._audit = error_recorder
         # None asks the thread to stop after the facts before it.
         self._facts: queue.Queue[CanonicalEvent[EventPayload] | None] = queue.Queue()
-        self._thread = threading.Thread(target=self._react_until_closed, name="baqylau-panes", daemon=True)
+        self._thread = threading.Thread(target=self._react_until_closed, name=PANES_THREAD, daemon=True)
         self._thread.start()
 
     def react(self, canonical_event: CanonicalEvent[EventPayload]) -> None:
@@ -46,10 +48,19 @@ class PaneReactionThread(CanonicalEventReaction):
         """Wait until the pane reaction ran for each fact that was queued before this call."""
         self._facts.join()
 
-    def close(self) -> None:
-        """Run the pane reaction for the queued facts, then stop the thread."""
+    def close(self, timeout: float | None = None) -> bool:
+        """Run the pane reaction for the queued facts, then stop the thread.
+
+        A busy terminal can hold a pane action for seconds, so a stop gives the
+        queued facts only the time that is left.
+
+        Returns:
+            False when the thread still runs a pane action at the timeout.
+
+        """
         self._facts.put(None)
-        self._thread.join()
+        self._thread.join(timeout)
+        return not self._thread.is_alive()
 
     def _react_until_closed(self) -> None:
         closed = False

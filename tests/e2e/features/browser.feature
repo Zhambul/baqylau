@@ -209,12 +209,12 @@ Feature: the browser controls real harness sessions
     And the browser is on the session list
     When I start browser session "primary" as turn "before browser resume" with prompt
       """
-      Remember the marker browser-resume-824. Reply only with BROWSER_STARTED.
+      Remember the marker browser-resume-824. Reply only with MARKER_NOTED.
       """
     Then turn "before browser resume" completes
-    And turn "before browser resume" has final answer 'BROWSER_STARTED'
+    And turn "before browser resume" has final answer 'MARKER_NOTED'
     And the browser shows session "primary"
-    And the browser shows the exact text 'BROWSER_STARTED'
+    And the browser shows the exact text 'MARKER_NOTED'
     When I rename session "primary" to 'Browser resume title 824' as control "saved browser resume name"
     Then control "saved browser resume name" response is accepted
     And control "saved browser resume name" outcome is acknowledged
@@ -235,12 +235,12 @@ Feature: the browser controls real harness sessions
     When I resume session "primary" from browser session form "parked session picker" as turn "after browser resume" with prompt
       """
       Read the earlier user prompt in this resumed conversation. It contains
-      the marker browser-resume-824. Reply only with BROWSER_RESUMED.
+      the marker browser-resume-824. Reply only with MARKER_FOUND.
       """
     Then turn "after browser resume" completes
-    And turn "after browser resume" has final answer 'BROWSER_RESUMED'
+    And turn "after browser resume" has final answer 'MARKER_FOUND'
     And the browser shows session "primary"
-    And the browser shows the exact text 'BROWSER_RESUMED'
+    And the browser shows the exact text 'MARKER_FOUND'
     And browser resume "primary" keeps its metadata and one live session
     When I close browser session "primary"
     Then session "primary" finishes
