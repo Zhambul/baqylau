@@ -15,8 +15,15 @@ the cursor, so a draft "Add a test" becomes "Add a test/compact", and the
 native submit sends that text to the model as a prompt. A rewind puts the old
 prompt back as a draft, so this case is frequent. The draft is not cleared,
 because the person can still need it.
+
+The command goes in only when OpenCode2 does not work. A command that comes
+while it works is queued, and it runs only after the work. The turn of a
+session ends before the work after it, such as the session title, and on a
+busy computer that work took more than the 10 s that a control waits for its
+command: "native compaction did not start".
 """
 
+from harness.impl.opencode2 import native_screen
 from harness.impl.opencode2.composer import OpenCodeComposer
 from harness.models import controls
 from harness.services.terminal_driver import TerminalDriver
@@ -25,6 +32,9 @@ from terminal.models.values import WindowId
 
 COMPACT = "/compact"
 VARIANTS = "/variants"
+# The line below the composer shows this while OpenCode2 works.
+WORKING_HINT = "esc interrupt"
+IDLE_SECONDS = 15
 
 
 def submit(control_context: controls.ControlContext, command: str) -> str | None:
@@ -37,6 +47,8 @@ def submit(control_context: controls.ControlContext, command: str) -> str | None
     window_id = control_context.terminal_window_id
     if window_id is None:
         return "session has no terminal"
+    if not native_screen.wait_for(control_context, _idle, IDLE_SECONDS):
+        return f"OpenCode2 still works, so {command} was not typed"
     refusal = composer_refusal(control_context, command)
     if refusal is not None:
         return refusal
@@ -69,3 +81,7 @@ def composer_refusal(control_context: controls.ControlContext, typed: str) -> st
     if state.typed_text:
         return f"the OpenCode2 composer has a draft, so {action}. Send or clear the draft, then try again"
     return None
+
+
+def _idle(screen: str) -> bool:
+    return WORKING_HINT not in screen

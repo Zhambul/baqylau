@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from operator import methodcaller
 from typing import TYPE_CHECKING, Literal
 
 from tests.e2e import e2e_fixture_dependencies as fixture_dependencies
@@ -46,13 +48,19 @@ class LiveE2EUsageSource:
         )
 
     def read(self) -> tuple[UsageRow, ...]:
-        """Read usage for all installed harnesses.
+        """Read usage for all installed harnesses at the same time.
+
+        Each read waits for a harness process or a server. One after the
+        other, the reads took 22 to 31 s before the first scenario of each
+        worker, and the Codex read alone takes about 14 s.
 
         Returns:
             The usage rows from each installed reader.
 
         """
-        return tuple(row for source in self.sources for row in source.read())
+        with ThreadPoolExecutor() as pool:
+            readings = tuple(pool.map(methodcaller("read"), self.sources))
+        return tuple(row for rows in readings for row in rows)
 
 
 def copy_claude_credentials(

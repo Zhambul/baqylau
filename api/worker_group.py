@@ -87,6 +87,11 @@ class WorkerGroup:
     def close(self) -> None:
         """Stop the workers, then close their resources in the stop time.
 
+        The workers that must stop get the time first, then the queued pane
+        actions. A worker that need not stop, such as a usage read that waits
+        for a harness process, gets only the time that is left. Before, it could
+        use all of the time, and then an idle pane thread did not stop.
+
         Raises:
             RuntimeError: When a worker or the pane thread did not stop in time.
 
@@ -97,12 +102,14 @@ class WorkerGroup:
         # A naming call can wait on a native model process. Close its private
         # terminal first so the worker can observe cancellation.
         self.model_terminal.close()
-        running = [managed.plan.name for managed in self.workers if not managed.join(deadline)]
+        running = self._join_required(deadline)
         if not running:
             # The engine adds no pane facts now. Finish the queued pane actions
             # before their terminal closes, in the stop time that is left.
             if not self.panes.close(_time_left(deadline)):
                 running.append(PANES_THREAD)
+            for worker in self.workers:
+                worker.join(deadline)
             self.terminal_plugin.close()
             self.extensions.close()
         # The daemon replied to these hooks, and the hooks have no file to read
@@ -113,6 +120,19 @@ class WorkerGroup:
             names = ", ".join(running)
             message = f"daemon worker did not stop: {names}"
             raise RuntimeError(message)
+
+    def _join_required(self, deadline: float) -> list[str]:
+        """Wait for the workers that must stop, at most until the deadline.
+
+        Returns:
+            The names of the workers that must stop and still run.
+
+        """
+        return [
+            managed.plan.name
+            for managed in self.workers
+            if managed.plan.requires_join and not managed.join(deadline)
+        ]
 
 
 def _time_left(deadline: float) -> float:

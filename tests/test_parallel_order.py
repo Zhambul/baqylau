@@ -35,7 +35,9 @@ class StandInTest:
             The timeout marker, if the test has one.
 
         """
-        return self.marker if name == "timeout" else None
+        if self.marker is None or self.marker.name != name:
+            return None
+        return self.marker
 
 
 def limited(name: str, seconds: int, path: Path = UNIT_PATH) -> StandInTest:
@@ -80,6 +82,14 @@ def test_worker_puts_long_limits_first() -> None:
              limited(LONG, LONG_SECONDS), limited("live", LONG_SECONDS, LIVE_PATH)]
 
     assert ordered(tests, worker=True) == [LONG, "short", FIRST, "second", "live"]
+
+
+def test_worker_puts_focus_scenarios_first() -> None:
+    """A focus scenario uses Kitty alone, so it runs before the other workers start terminal scenarios."""
+    tests = [limited(LONG, LONG_SECONDS), StandInTest(FIRST, path=LIVE_PATH),
+             StandInTest("focus", pytest.mark.terminal_focus.mark, LIVE_PATH)]
+
+    assert ordered(tests, worker=True) == ["focus", LONG, FIRST]
 
 
 def test_one_process_keeps_the_order() -> None:

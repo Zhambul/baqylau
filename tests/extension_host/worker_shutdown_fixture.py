@@ -3,7 +3,7 @@
 
 from collections.abc import Callable
 from functools import partial
-from threading import Event, Thread
+from threading import Event, Thread, Timer
 from unittest.mock import Mock
 
 from api.worker_group import ManagedWorker, WorkerGroup
@@ -45,13 +45,17 @@ def held_worker(released: Event) -> ManagedWorker:
     return ManagedWorker.start(plan)
 
 
-def held_pane_thread(released: Event) -> PaneReactionThread:
+def held_pane_thread(released: Event, release_seconds: float | None = None) -> PaneReactionThread:
     """Create an actual pane thread whose queued pane action waits for a release, like a busy terminal.
+
+    With `release_seconds`, the release comes after that time.
 
     Returns:
         The pane thread with one pane action in progress.
 
     """
+    if release_seconds is not None:
+        Timer(release_seconds, released.set).start()
     panes = Mock()
     panes.react.side_effect = partial(_wait_for_pane_release, released)
     pane_thread = PaneReactionThread(panes, Mock())

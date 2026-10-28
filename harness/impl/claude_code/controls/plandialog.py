@@ -23,16 +23,37 @@ IMPLEMENT_PLAN_PROMPT = "Implement the plan."
 SUBMIT_STEP = "submit"
 
 
-def options(screen_driver: ScreenDriver, window_id: WindowId) -> list[Option]:
-    """Return the plan options that are visible now.
+def options(
+    screen_driver: ScreenDriver,
+    window_id: WindowId,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[Option]:
+    """Wait for the plan dialog, and return the plan options that it shows.
+
+    The plan comes to the application from the hook and the transcript before
+    Claude Code draws its dialog. So a request that comes at once after the
+    plan can come before the dialog.
 
     Returns:
         The visible plan options.
 
+    Raises:
+        PlanError: If no plan dialog with option rows comes in time.
+
     """
+    screen, opened = screen_actions.poll_until(
+        screen_driver,
+        window_id,
+        plan_screen.rows,
+        STEP_TIMEOUT_SECONDS,
+        sleep,
+    )
+    if not opened:
+        message = "open"
+        raise PlanError(message, "no plan dialog on screen", screen)
     return [
         Option(row.digit, row.label, row.feedback)
-        for row in plan_screen.open_rows(screen_driver, window_id)
+        for row in plan_screen.rows(screen)
     ]
 
 
@@ -53,31 +74,33 @@ def decide(
 
     """
     plan_selection.decision_row(screen_driver, window_id, digit, label)
-    try:
-        numberedmenu.select(
-            numberedmenu.SelectionContext(
-                screen_driver,
-                window_id,
-                lambda: plan_screen.numbered_rows(screen_driver, window_id),
-                sleep,
-                POLL_SECONDS,
-            ),
-            str(digit),
-        )
-    except numberedmenu.SelectionError as error:
-        message = "option"
-        raise PlanError(message, str(error)) from error
-    screen, dialog_closed = screen_actions.poll_until(
+    selection = numberedmenu.SelectionContext(
         screen_driver,
         window_id,
-        plan_screen.dialog_closed,
-        SUBMIT_TIMEOUT_SECONDS,
+        lambda: plan_screen.numbered_rows(screen_driver, window_id),
         sleep,
+        POLL_SECONDS,
     )
-    if not dialog_closed:
-        raise PlanError(SUBMIT_STEP, "dialog still open after the decision")
-    _submit_implementation_prompt(screen_driver, window_id, screen, sleep)
-    return Decided(label)
+    for _ in range(DISMISS_ATTEMPTS):
+        # A newly drawn dialog can miss the first Enter, as it can miss the
+        # first Escape. The row is selected again only while the dialog is
+        # open, and the selection stops as soon as the dialog closes.
+        try:
+            numberedmenu.select(selection, str(digit))
+        except numberedmenu.SelectionError as error:
+            message = "option"
+            raise PlanError(message, str(error)) from error
+        screen, dialog_closed = screen_actions.poll_until(
+            screen_driver,
+            window_id,
+            plan_screen.dialog_closed,
+            STEP_TIMEOUT_SECONDS,
+            sleep,
+        )
+        if dialog_closed:
+            _submit_implementation_prompt(screen_driver, window_id, screen, sleep)
+            return Decided(label)
+    raise PlanError(SUBMIT_STEP, "dialog still open after the decision")
 
 
 def _implementation_prompt_visible(screen: str) -> bool:

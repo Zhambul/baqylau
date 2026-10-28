@@ -148,6 +148,7 @@ def test_owned_packages_never_use_raw() -> None:
         "core/kernel_events.py": {"_files", "inodes", "watched_inodes"},
         "core/process_children.py": {"below", "found"},
         "core/process_subscriptions.py": {"_descriptors"},
+        "core/repository.py": {"_recent"},
         "core/work_queue.py": {"_deadlines"},
         "dashboard/cli.py": {"command"},
         "dashboard/cli_models.py": {"variables"},

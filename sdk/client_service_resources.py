@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
+import httpx
 from pydantic import ValidationError
 
 from sdk import application_models, sse, transport, wait_states
@@ -199,6 +201,16 @@ class StreamsResource:
             msg = f"session stream returned an invalid frame: {error}"
             raise transport.ApiFailureError(msg) from error
         return SessionStreamUpdate(_stream_cursor(raw), frame)
+
+    def wait_for_session_change(self, session: SessionRef, *, after_cursor: int, seconds: float) -> None:
+        """Wait until the session changes after the cursor, but not longer than the time.
+
+        The session stream sends a frame only after a change. Any frame ends
+        the wait, because the caller reads the session again after it.
+        """
+        path = f"/sessionData/{session.path_segment}/stream?after_cursor={after_cursor}&include_application=false"
+        with contextlib.suppress(httpx.TimeoutException), self.transport.event_stream(path, timeout=seconds) as lines:
+            next(sse.events(lines), None)
 
     def next_global_update(
         self,

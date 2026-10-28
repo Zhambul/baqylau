@@ -298,7 +298,7 @@ Feature: the browser controls real harness sessions
       as a foreground shell command. Do not run it in the background. Wait for
       it, and then reply only with BROWSER_TIMED_DONE.
       """
-    And I name the only running command in turn "timed work" containing '<release_marker>' "timed command"
+    And I name the only running command in turn "timed work" containing 'while [ ! -f <release_marker> ]' "timed command"
     And I open session "primary" in the browser
     Then the browser running operation time for command "timed command" is at least 3 seconds
     When I reload browser session "primary"

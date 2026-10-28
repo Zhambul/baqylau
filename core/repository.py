@@ -5,21 +5,51 @@ from __future__ import annotations
 
 import shutil
 import subprocess  # noqa: S404 -- Run a bounded local Git status query.
+import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from core.git_status import RepositoryStatus, parse_status
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 GIT_TIMEOUT_SECONDS = 2
 # Every query here only reads. Without this option `git status` can take the index lock to refresh the
 # index; the time limit then kills it and leaves `.git/index.lock`, so the user's next Git command fails.
 READ_ONLY = "--no-optional-locks"
 GIT_EXECUTABLE = shutil.which("git") or "git"
+# A session page and each wait of a test read the status of the same directory
+# many times each second. Each read starts a Git process, which uses about 20 ms
+# of CPU in a small repository and 50 ms in a large one. A read in this time
+# after the last read of the directory gives that status again.
+STATUS_REUSE_SECONDS = 1.0
 
 
 class RepositoryQueries:
     """Resolve the stable project directory used to group sessions."""
 
     git_executable = GIT_EXECUTABLE
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        """Start with no recent status."""
+        self._clock = clock
+        self._recent: dict[str, tuple[float, RepositoryStatus | None]] = {}
+
+    def recent_status(self, working_directory: str) -> RepositoryStatus | None:
+        """Return the Git status of a working directory, read at most `STATUS_REUSE_SECONDS` ago.
+
+        Returns:
+            The status of the last read in that time, or of a new read.
+
+        """
+        now = self._clock()
+        recent = self._recent.get(working_directory)
+        if recent is not None and 0 <= now - recent[0] < STATUS_REUSE_SECONDS:
+            return recent[1]
+        found = self.status(working_directory)
+        self._recent[working_directory] = (now, found)
+        return found
 
     @classmethod
     def canonical_directory(cls, working_directory: str) -> str:

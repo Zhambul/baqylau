@@ -124,6 +124,8 @@ def _apply_plan_decision(
     terminal_driver: TerminalDriver,
     window_id: WindowId,
 ) -> control_models.ControlResult:
+    # The options come first, because their read waits for the dialog.
+    rows = plandialog.options(terminal_driver, window_id)
     # Report only a state and feedback that the transcript gives too, so the
     # control and the transcript write one resolution.
     if request.feedback is not None:
@@ -134,7 +136,6 @@ def _apply_plan_decision(
         # Escape rejects the plan, and the transcript records it so.
         plandialog.dismiss(terminal_driver, window_id)
         return _applied(request, PlanState.REJECTED)
-    rows = plandialog.options(terminal_driver, window_id)
     row = next((row for row in rows if row.digit == request.decision), None)
     if row is None:
         return control_models.ControlResult(

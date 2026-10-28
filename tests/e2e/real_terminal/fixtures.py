@@ -13,12 +13,14 @@ import pytest
 
 from terminal.impl.kitty import plugin as kitty_plugin_module
 from tests.e2e.testkit import (
+    orphan_watch,
     policy,
     references as refs,
     status_colors,
     terminal_models,
     terminals as terminal_testkit,
 )
+from tests.parallel_order import FOCUS_MARKER
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -40,6 +42,21 @@ def kitty_data_directory(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return Path(tmp_path_factory.mktemp("baqylau-kitty-data"))
 
 
+@pytest.fixture(scope="session")
+def stayed_process_sweep(workspace: str) -> Iterator[None]:
+    """Kill the processes that still work in the session workspace when the worker ends.
+
+    A CLI stays after its Kitty tab closed when it ignores the hangup, as the
+    OpenCode2 beta can (see `orphan_watch`).
+
+    Yields:
+        Nothing, while the worker runs.
+
+    """
+    yield
+    orphan_watch.kill_processes_in(Path(workspace))
+
+
 @pytest.fixture
 def terminal_focus_lock(request: pytest.FixtureRequest) -> Iterator[None]:
     """Run a scenario that reads the Kitty focus alone.
@@ -52,7 +69,7 @@ def terminal_focus_lock(request: pytest.FixtureRequest) -> Iterator[None]:
         Nothing, while the scenario holds the lock.
 
     """
-    exclusive = request.node.get_closest_marker("terminal_focus") is not None
+    exclusive = request.node.get_closest_marker(FOCUS_MARKER) is not None
     with FOCUS_GATE.open("a") as gate, FOCUS_LOCK.open("a") as lock:
         # A waiting focus scenario holds the gate, so that no new scenario
         # starts before it.

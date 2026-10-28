@@ -130,8 +130,12 @@ class HttpTransport:
         path: str,
         *,
         headers: Mapping[str, str] | None = None,
+        timeout: float | None = None,
     ) -> Iterator[Iterator[str]]:
         """Return the event stream.
+
+        A `timeout` replaces the time limit of the client for each network
+        step, such as the read of the next line.
 
         Yields:
             Iterator over decoded response lines.
@@ -140,7 +144,8 @@ class HttpTransport:
             ApiFailureError: If the API request fails.
 
         """
-        with self.client.stream("GET", path, headers=headers) as response:
+        limit = httpx.USE_CLIENT_DEFAULT if timeout is None else timeout
+        with self.client.stream("GET", path, headers=headers, timeout=limit) as response:
             if response.status_code != HTTPStatus.OK:
                 message = _failure_message(
                     "GET",

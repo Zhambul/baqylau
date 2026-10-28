@@ -124,9 +124,12 @@ def scenario_signoff(
 
     A harness CLI can stay in its terminal after its session finished. A
     restart of the application closes each terminal that it owns, so a failed
-    check or a remaining child process restarts it. Otherwise the next
-    scenario uses the same application: a restart took about 1.5 s, a third of
-    the teardown of each scenario.
+    check or a process in a terminal window of the application restarts it.
+    Otherwise the next scenario uses the same application: a restart took about
+    1.5 s, a third of the teardown of each scenario. A child process with no
+    window, such as a usage probe, ends without a restart, and a restart while
+    it ran waited 8 s for it. A CLI in Kitty is a process of Kitty, and each
+    journey closes its own Kitty windows.
     """
     client = pipeline_check.client
     for name in BACKGROUND_OUTPUT_FIXTURES:
@@ -138,5 +141,7 @@ def scenario_signoff(
         e2e_fixture_catalogs.finish_scenario_sessions(client, sessions, wait_policy)
         end = client.diagnostics.wait_until_drained(wait_policy.pipeline)
         pipeline_check.assert_clean("the scenario has pipeline findings", start, end)
-        if not application_process.runs_child_processes():
+        if application_process.config.terminal != "pty" or not any(
+            window.processes for window in client.diagnostics.terminal().windows
+        ):
             cleanup.pop_all()

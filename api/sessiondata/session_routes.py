@@ -33,7 +33,7 @@ def session_data(
     return mapper.session_data(
         session_record,
         live=lookups.is_live(terminal, session_record),
-        repository_status=repositories.status(
+        repository_status=repositories.recent_status(
             session_record.session.working_directory,
         ),
         project_directory=lookups.project_directory(

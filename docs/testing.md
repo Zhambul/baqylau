@@ -91,13 +91,14 @@ Each worker has one private data directory, one automatic port, one Codex home,
 one state home, and one Git workspace copy. It cannot use the normal application
 on port 8377. It uses the installed harness credentials and hooks. The state home
 keeps what a harness writes there out of the files of the person: OpenCode2
-records in it the effort that a new session starts with. After every scenario the
-worker restarts its private application; application shutdown closes every PTY
-process group. The next scenario therefore gets a fresh daemon, terminal, and
-harness process boundary without paying for a new xdist worker or workspace.
+records in it the effort that a new session starts with. After a scenario, the
+worker restarts its private application only when a check failed or a process
+continues to run in one of its PTY windows. The shutdown closes every PTY
+process group, so the next scenario gets a new terminal and harness process
+boundary. Otherwise the next scenario uses the same application.
 The only run-scoped shared resource is a locked, atomic snapshot of read-only
 account usage, which prevents every daemon from launching the same native usage
-probes.
+probes. The first worker reads the usage of all harnesses at the same time.
 
 The default is six live scenarios at a time and six frontend browser tests.
 The suite is dominated by subprocess, socket, and remote-model waits rather
@@ -114,7 +115,13 @@ application, so a journey shares only the Kitty program with the other
 workers. A launch, a pane or a closed tab on one worker can move the Kitty
 focus. So a scenario with the `@terminal_focus` tag runs alone: it takes a
 file lock alone, and each other journey shares that lock. A waiting focus
-scenario also holds a gate lock, so that no new journey starts before it.
+scenario also holds a gate lock, so that no new journey starts before it. In a
+worker, `tests/parallel_order.py` puts the focus scenarios before all other
+tests. Thus in `make live-e2e` they run at the start, while the other workers
+run tests with no terminal. When a worker ends, each process that still works
+in its session workspace is killed with a warning: the OpenCode2 beta
+(0.0.0-beta-19242) sometimes stays after its tab closed, and then it ignores
+SIGHUP and SIGTERM.
 
 `make live-e2e` runs every live layer in one pool of eight workers: the live
 scenarios, the real Kitty journeys and the live-browser scenarios. A worker
@@ -168,6 +175,10 @@ The suite has these layers:
 
 - A session snapshot reads the aggregate first. It then reads all feed pages at
   the aggregate cursor. Thus, all data in the snapshot is from one boundary.
+
+- A wait for a session state reads the snapshot again at once after a change
+  of the session: between two reads it keeps the session stream open. It reads
+  again at the latest after one second.
 
 - `testkit.references` stores scenario names such as `"greeting"`,
   `"hello command"`, and `"ticker actor"`. A selector must find exactly one

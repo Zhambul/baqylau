@@ -9,29 +9,8 @@ from app.provider_harness_sessions import Sessions
 from app.provider_runtime import Repositories
 from app.provider_session_storage import SessionDataStore
 from app.provider_terminal import Terminal
-from core.git_status import RepositoryStatus
 
 router = APIRouter()
-
-
-class _RepositoryStatusCache:
-    def __init__(self, repositories: Repositories) -> None:
-        self.repositories = repositories
-        self.known: list[tuple[str, RepositoryStatus | None]] = []
-
-    def status(self, working_directory: str) -> RepositoryStatus | None:
-        """Return one cached repository status.
-
-        Returns:
-            The repository status.
-
-        """
-        for known_directory, cached_status in self.known:
-            if known_directory == working_directory:
-                return cached_status
-        repository_status = self.repositories.status(working_directory)
-        self.known.append((working_directory, repository_status))
-        return repository_status
 
 
 @router.get("/sessionData")
@@ -48,7 +27,6 @@ def session_data_list(
 
     """
     cursor = read_model.high_water_cursor()
-    repository_statuses = _RepositoryStatusCache(repositories)
     visible = read_model.running()
     live = terminal.shown_sessions(session_record.session.session_id for session_record in visible)
     return SessionDataListResponse(
@@ -57,7 +35,7 @@ def session_data_list(
             mapper.session_data(
                 session_record,
                 live=True,
-                repository_status=repository_statuses.status(
+                repository_status=repositories.recent_status(
                     session_record.session.working_directory,
                 ),
                 project_directory=lookups.project_directory(

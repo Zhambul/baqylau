@@ -19,6 +19,8 @@ from tests.extension_host import worker_shutdown_fixture as fixture
 SLOW_STAGE_SECONDS = 2.5
 # A short stop time, so that a held pane action ends the stop at once.
 HELD_STOP_SECONDS = 0.2
+# A pane action that ends in the stop time.
+SHORT_PANE_SECONDS = 0.05
 
 
 def test_engine_join_failure_retains_manager() -> None:
@@ -85,6 +87,25 @@ def test_held_pane_action_ends_the_stop_in_time(monkeypatch: pytest.MonkeyPatch)
             group.close()
     manager.close.assert_called_once()
     recorder.close.assert_called_once()
+
+
+def test_slow_usage_read_leaves_time_to_panes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A usage read that waits for a harness process does not take the stop time of the pane actions.
+
+    Before, the stop waited for each worker until its end, so the queued pane
+    actions got no time: "daemon worker did not stop: baqylau-panes".
+    """
+    monkeypatch.setattr(worker_group, "STOP_SECONDS", HELD_STOP_SECONDS)
+    released = Event()
+    usage = worker_group.ManagedWorker.start(
+        WorkerPlan("held-usage", partial(fixture.wait_for_release, released)),
+    )
+    panes = fixture.held_pane_thread(Event(), SHORT_PANE_SECONDS)
+    group = fixture.worker_group(Mock(spec=ExtensionManager), (usage,), panes=panes)
+    with ExitStack() as cleanup:
+        cleanup.callback(usage.thread.join, 5)
+        cleanup.callback(released.set)
+        group.close()
 
 
 def test_partial_worker_start_is_cleaned() -> None:

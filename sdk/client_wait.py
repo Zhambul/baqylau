@@ -22,8 +22,12 @@ def wait_for[WaitResultT](
     *,
     timeout: float,
     interval: float = 0.5,
+    pause: Callable[[float], object] = time.sleep,
 ) -> WaitResultT:
     """Wait for.
+
+    Between two reads, `pause` waits at most `interval` seconds. A pause that
+    stops at a change lets the next read see the change at once.
 
     Returns:
         The t.
@@ -41,7 +45,7 @@ def wait_for[WaitResultT](
             detail = description() if callable(description) else description
             message = f"timed out after {timeout:.0f}s waiting for {detail}"
             raise WaitTimeoutError(message)
-        time.sleep(interval)
+        pause(interval)
 
 
 def _health_wait_description(last_error: list[str]) -> str:

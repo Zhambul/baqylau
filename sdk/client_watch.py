@@ -13,6 +13,11 @@ if TYPE_CHECKING:
 
 from sdk.client_wait import wait_for
 
+# A wait reads the session again at once after a change of the session, and at
+# the latest after this time. Each value that a wait reads changes with a store
+# commit, so the time only limits a missed change.
+CHANGE_WAIT_SECONDS = 1.0
+
 
 class _SessionSnapshotReader(Protocol):
     """Read one session snapshot."""
@@ -22,13 +27,22 @@ class _SessionSnapshotReader(Protocol):
         ...
 
 
+class _SessionChanges(Protocol):
+    """Wait for a change of one session."""
+
+    def wait_for_session_change(self, session: SessionRef, *, after_cursor: int, seconds: float) -> None:
+        """Wait until the session changes after the cursor, but not longer than the time."""
+        ...
+
+
 class SessionWatch:
     """Represent session watch."""
 
-    def __init__(self, sessions: _SessionSnapshotReader, session: SessionRef) -> None:
+    def __init__(self, sessions: _SessionSnapshotReader, session: SessionRef, changes: _SessionChanges) -> None:
         """Initialize the session watch."""
         self.sessions = sessions
         self.session = session
+        self.changes = changes
         self.last_snapshot: state.SessionSnapshot | None = None
 
     def snapshot(self) -> state.SessionSnapshot:
@@ -58,7 +72,13 @@ class SessionWatch:
             lambda: self._wait_description(description),
             lambda: self._read_snapshot_condition(condition),
             timeout=timeout,
+            interval=CHANGE_WAIT_SECONDS,
+            pause=self._wait_for_change,
         )
+
+    def _wait_for_change(self, seconds: float) -> None:
+        cursor = 0 if self.last_snapshot is None else self.last_snapshot.session_data.cursor
+        self.changes.wait_for_session_change(self.session, after_cursor=cursor, seconds=seconds)
 
     def _read_snapshot_condition[WatchResultT](
         self,

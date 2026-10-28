@@ -7,6 +7,12 @@ makes the run wait for it alone, and a long time limit is the sign of a long
 test. So the tests with a longer limit come first. The sort is stable, so the
 other tests keep their order. The live tests in `tests/e2e` keep their own
 order, and a run in one process keeps the collection order.
+
+Before all of them come the focus scenarios. A focus scenario uses Kitty
+alone, so each other terminal scenario waits for it. The terminal scenarios
+come one after the other in the collection, so in the middle of a run each
+worker ran one of them, and all workers waited 8 to 27 s. At the start of a
+run, the other workers run scenarios with no terminal.
 """
 
 from __future__ import annotations
@@ -18,12 +24,23 @@ if TYPE_CHECKING:
     import pytest
 
 E2E_ROOT = Path(__file__).resolve().parent / "e2e"
+FOCUS_MARKER = "terminal_focus"
 
 
 def pytest_collection_modifyitems(session: pytest.Session) -> None:
-    """Put the tests with a longer declared time limit first in an xdist worker."""
+    """Put the focus scenarios, then the tests with a longer declared time limit, first in an xdist worker."""
     if hasattr(session.config, "workerinput"):
-        session.items.sort(key=declared_time_limit, reverse=True)
+        session.items.sort(key=run_order)
+
+
+def run_order(node: pytest.Item) -> tuple[bool, float]:
+    """Give the sort key of one test.
+
+    Returns:
+        False for a focus scenario, and the negative declared time limit.
+
+    """
+    return node.get_closest_marker(FOCUS_MARKER) is None, -declared_time_limit(node)
 
 
 def declared_time_limit(node: pytest.Item) -> float:

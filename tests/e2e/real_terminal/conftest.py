@@ -71,14 +71,17 @@ def application_process(
     kitty_data_directory: Path,
     isolated_harness_runtime_configs: HarnessRuntimeConfigs,
     claude_workspace_trust: None,
+    stayed_process_sweep: None,
 ) -> Iterator[process_testkit.ApplicationProcess]:
     """Start the isolated Kitty test application and stop it after use.
+
+    The sweep of the CLIs that stayed in Kitty comes after the stop.
 
     Yields:
         The running application with the test harness configuration.
 
     """
-    assert claude_workspace_trust is None
+    assert (claude_workspace_trust, stayed_process_sweep) == (None, None)
     if kitty_remote.resolve_listen_on() is None:
         pytest.skip("no Kitty remote-control socket is available")
     runtime_configs = isolated_harness_runtime_configs

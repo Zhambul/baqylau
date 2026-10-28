@@ -24,6 +24,7 @@ from sdk.client_models import (
     SessionRef,
     SessionSnapshotRead,
 )
+from sdk.client_service_resources import StreamsResource
 from sdk.client_session_launch import _SessionsLaunches
 from sdk.client_wait import (
     _finished_wait_description,
@@ -81,7 +82,7 @@ class _SessionsSnapshots(_SessionsLaunches):
             Watch.
 
         """
-        return SessionWatch(self, session)
+        return SessionWatch(self, session, StreamsResource(self.transport))
 
     def wait_until_finished(self, session: SessionRef, timeout: float) -> state.SessionSnapshot:
         """Wait until finished.
