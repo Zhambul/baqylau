@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 
 ROW = "cursor"
 COMMIT = "commit_cursor"
+# The sort key of rows in feed order.
+FEED_ORDER = itemgetter(COMMIT, ROW)
 CONTENT_BYTES = "content_bytes"
 # The content of one read. A command can write many megabytes, and a reader that
 # returns after a long time must not get all of them in one frame.
@@ -110,7 +112,7 @@ class _Page:
             The rows in feed order.
 
         """
-        return sorted(self.late, key=itemgetter(COMMIT, ROW)) + self.commits
+        return sorted(self.late, key=FEED_ORDER) + self.commits
 
     def end(self, cursor: int) -> int:
         """Find the canonical cursor of a read that stopped.

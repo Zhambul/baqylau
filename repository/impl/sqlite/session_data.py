@@ -309,9 +309,13 @@ class _SqliteSessionDataEntryRead(_SqliteSessionDataState):
         with self.sqlite_database.read() as connection:
             found = connection.execute(
                 "SELECT * FROM session_entries "  # noqa: S608 -- Only ? placeholders vary; values are bound.
-                f"WHERE session_id=? AND entry_type IN ({names}) ORDER BY commit_cursor, cursor",
+                f"WHERE session_id=? AND entry_type IN ({names})",
                 (str(session_id), *entry_types),
             ).fetchall()
+        # The rows are sorted here. With an ORDER BY, SQLite reads all feed rows
+        # of the session through the feed order index, and a long session has
+        # more than 100,000 of them. The type index finds only these rows.
+        found.sort(key=entry_rows_read.FEED_ORDER)
         return tuple(aggregate_mapper.entry(row) for row in found)
 
     def pending_attention(self, session_id: SessionId) -> tuple[entries.SessionEntry, ...]:

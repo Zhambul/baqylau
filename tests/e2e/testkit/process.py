@@ -4,12 +4,12 @@
 from __future__ import annotations
 
 import multiprocessing
-import os
-import signal
 from dataclasses import dataclass, replace
 from multiprocessing.connection import Connection
 from multiprocessing.context import SpawnProcess
 from typing import TYPE_CHECKING
+
+import psutil
 
 from api.runtime import ApplicationConfig, ApplicationEndpoint, DashboardApplication
 from tests.e2e.testkit.orphan_watch import stop_when_orphaned
@@ -176,8 +176,8 @@ class ApplicationProcess:
             AssertionError: If the process requires forced termination.
 
         """
-        if self.process.is_alive() and self.process.pid is not None:
-            os.kill(self.process.pid, signal.SIGTERM)
+        if self.process.is_alive():
+            self.process.terminate()
             self.process.join(STOP_TIMEOUT_SECONDS)
         if self.process.is_alive():
             self.process.kill()
@@ -185,6 +185,15 @@ class ApplicationProcess:
             message = "the application did not stop after SIGTERM"
             raise AssertionError(message)
         return int(self.process.exitcode or 0)
+
+    def runs_child_processes(self) -> bool:
+        """Return whether the application runs a child process, such as a harness CLI in its terminal.
+
+        Returns:
+            True when the application process has a child process.
+
+        """
+        return bool(psutil.Process(self.process.pid).children(recursive=True))
 
     def restart(self) -> tuple[int, int]:
         """Replace the application process on the same endpoint and data.

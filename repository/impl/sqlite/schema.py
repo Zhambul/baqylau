@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
-MAIN_SCHEMA_VERSION = 47
+MAIN_SCHEMA_VERSION = 48
 AUDIT_SCHEMA_VERSION = 1
 TOOL_COUNTS_REPAIR_VERSION = 15
 FIRST_REPEATED_REPAIR_VERSION = 21
@@ -1046,6 +1046,17 @@ _UNUSED_INDEX_MIGRATION = (
     "DROP INDEX IF EXISTS index_raw_owner_source",
     "DROP INDEX IF EXISTS index_journal_raw_history",
 )
+# Version 48 adds two indexes for reads that each open session page and each
+# open extension view make after each store change. The open questions of a
+# session read all feed rows of the session, and a long session has more than
+# 100,000. The next change of an extension view read all records of its owner.
+_CHANGE_READ_INDEXES = (
+    "CREATE INDEX IF NOT EXISTS index_session_entries_type ON session_entries(session_id, entry_type)",
+    (
+        "CREATE INDEX IF NOT EXISTS index_extension_records_changes "
+        "ON extension_records(owner, scope, projection_revision, revision, collection, record_key)"
+    ),
+)
 MAIN_MIGRATIONS = _repeat_repairs({
     34: _EXTENSION_SHUTDOWN_TABLES,
     37: _EXTENSION_JOB_TABLES,
@@ -1059,6 +1070,7 @@ MAIN_MIGRATIONS = _repeat_repairs({
     45: _CONSUMER_MARK_TABLES,
     46: _JOURNAL_BODY_LINK_INDEX,
     47: _UNUSED_INDEX_MIGRATION,
+    48: _CHANGE_READ_INDEXES,
     5: (
         """
         UPDATE session_data_actors
@@ -1941,7 +1953,7 @@ MAIN_SCHEMA = "".join((
         *_EXTENSION_SOURCE_TABLES, *_EXTENSION_RECORD_TABLES,
         *_EXTENSION_SHUTDOWN_TABLES, *_EXTENSION_JOB_TABLES, *_EXTENSION_OBSERVER_CURSOR_TABLES,
         *_CANONICAL_SCOPE_HEAD_TABLES, _EXTENSION_JOB_STATE_INDEX, *_EXTENSION_PROJECTION_GENERATION_TABLES,
-        *_EXTENSION_HEALTH_TABLES, *_CONSUMER_MARK_TABLES, *_JOURNAL_BODY_LINK_INDEX,
+        *_EXTENSION_HEALTH_TABLES, *_CONSUMER_MARK_TABLES, *_JOURNAL_BODY_LINK_INDEX, *_CHANGE_READ_INDEXES,
     )), ";\n",
 ))
 

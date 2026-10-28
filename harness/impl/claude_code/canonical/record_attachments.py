@@ -65,6 +65,9 @@ class QueuedCommandAttachment(BaseModel):
     # Claude Code 2.1.296 names the system reminder that shows a queued
     # command, for example a peer message. Nothing here reads it.
     reminder_id: Annotated[str | None, Field(alias="reminderId")] = None
+    # Claude Code 2.1.312 names the tools that a stopped subagent used since
+    # its last notice (corpus: ["Bash"]). Nothing here reads it.
+    tools_used_delta: Annotated[list[str] | None, Field(alias="toolsUsedDelta")] = None
     timestamp: str | None = None
 
 

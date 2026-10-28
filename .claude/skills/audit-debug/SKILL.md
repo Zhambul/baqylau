@@ -584,7 +584,8 @@ WHERE r.session_id='<sid>' GROUP BY 1,2 ORDER BY 3 DESC;
   (`extra_forbidden`). Claude Code 2.1.307 added `sandboxed` to each tool result, and
   every shell result of 33 records failed until `UserRecord` knew the key. Claude Code
   2.1.309 added `refusedMessageId` to the safety refusal note and `scope` and
-  `retractedMessageUuids` to the `model_refusal_fallback` record (5 records). Parse the
+  `retractedMessageUuids` to the `model_refusal_fallback` record (5 records). Claude Code
+  2.1.312 added `toolsUsedDelta` to the queued notice of a stopped subagent. Parse the
   failed payloads (zlib when `payload_codec='zlib'`) with
   `transcript_parser.parse_line` to see the refused key.
 

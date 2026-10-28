@@ -120,7 +120,14 @@ def scenario_signoff(
     wait_policy: fixture_dependencies.drivers.WaitPolicy,
     workspace: str,
 ) -> Iterator[None]:
-    """Process scenario signoff."""
+    """Finish the sessions of the scenario and check its pipeline findings.
+
+    A harness CLI can stay in its terminal after its session finished. A
+    restart of the application closes each terminal that it owns, so a failed
+    check or a remaining child process restarts it. Otherwise the next
+    scenario uses the same application: a restart took about 1.5 s, a third of
+    the teardown of each scenario.
+    """
     client = pipeline_check.client
     for name in BACKGROUND_OUTPUT_FIXTURES:
         fixture_dependencies.application.Path(workspace, name).unlink(missing_ok=True)
@@ -131,3 +138,5 @@ def scenario_signoff(
         e2e_fixture_catalogs.finish_scenario_sessions(client, sessions, wait_policy)
         end = client.diagnostics.wait_until_drained(wait_policy.pipeline)
         pipeline_check.assert_clean("the scenario has pipeline findings", start, end)
+        if not application_process.runs_child_processes():
+            cleanup.pop_all()
