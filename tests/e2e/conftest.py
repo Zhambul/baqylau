@@ -3,6 +3,7 @@
 
 pytest_plugins = (
     "tests.e2e.e2e_process_headroom",
+    "tests.e2e.e2e_model_cache",
     "tests.e2e.e2e_fixture_reporting",
     "tests.e2e.e2e_fixture_usage",
     "tests.e2e.e2e_fixture_workspace",

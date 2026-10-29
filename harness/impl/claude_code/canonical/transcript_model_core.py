@@ -69,7 +69,8 @@ class PromptTranscriptRecord:
     """Represent prompt transcript record.
 
     A local prompt is a bash mode command or its output. Claude Code sends
-    no model request for it, so it opens no turn.
+    no model request for it, so it opens no turn. A delivered prompt is a
+    queued prompt that Claude Code gave to the running turn.
     """
 
     text: str
@@ -78,4 +79,5 @@ class PromptTranscriptRecord:
     queued: bool = False
     resumed: bool = False
     local: bool = False
+    delivered: bool = False
     kind: TranscriptKind = TranscriptKind.PROMPT

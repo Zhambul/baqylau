@@ -81,11 +81,28 @@ make test-drift                                        # every scenario
 make test-drift E2E="-k codex"                         # one harness
 make test-drift E2E="--e2e-model claude-opus-5"        # every scenario, one model
 make test-drift E2E="--e2e-data-dir /tmp/drift"        # keep the databases after
+make test-drift E2E="--e2e-real-model"                 # use no stored model reply
 make test-drift E2E_WORKERS=1                           # isolate one scenario for debug
 make terminal-live-e2e                                 # real Kitty journeys, four at a time
 make live-e2e                                          # every live layer in one pool
 make e2e                                                # every live + browser E2E layer
 ```
+
+Claude Code sends its model requests through the model cache of its worker
+(`tests/e2e/e2e_model_cache.py`). The cache keeps the replies of each Claude
+Code version in `~/.cache/baqylau/e2e-model-replies`, and it keeps the last two
+versions. A request of a known conversation of the same version gets the
+stored reply at once. Another request goes to the model, and the cache stores
+its reply. So the first run after an update of Claude Code sends each request
+to the model, and a later run of the same version sends only the requests of
+new conversations. The key of a request is its conversation and its settings.
+It leaves out the parts that tell about the environment: the system prompt, the
+tool descriptions, the skills and the Git state at the start. The paths and ids
+of each run are replaced in the key, and a stored reply gets the paths and ids
+of the new run. The harness, its tools, its terminal and the application stay
+real. When a scenario fails, the cache forgets the replies that the scenario
+used. A Claude Code in Kitty does not get the address of the cache, so the
+Kitty journeys use the model.
 
 Each worker has one private data directory, one automatic port, one Codex home,
 one state home, and one Git workspace copy. It cannot use the normal application

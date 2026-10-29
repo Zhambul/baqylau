@@ -33,7 +33,8 @@ def translate_prompt(
         return outcomes.resumed_prompt_events(source, prompt_message, semantics.turns)
     if prompt_message.role != messaging.MessageRole.USER or record.local:
         return [prompt_message.created]
-    return outcomes.user_prompt_events(source, prompt_message, semantics.turns)
+    prompt_events = outcomes.delivered_prompt_events if record.delivered else outcomes.user_prompt_events
+    return prompt_events(source, prompt_message, semantics.turns)
 
 
 def queue_returned_event(

@@ -17,6 +17,8 @@ does not open a second one: an injection is part of that turn. A queued prompt
 with `promptSource=queued` is different. Claude can write it before the native
 interrupt marker, although it starts the work after the interrupt. That prompt
 replaces the open turn, and the later marker still belongs to the replaced turn.
+A queued prompt that Claude Code delivered to the running turn stays in that
+turn, also when the Stop hook of the turn came before the delivery.
 
 A turn is named by its prompt id when the prompt record has one; see
 `prompt_turns` for why.
@@ -266,6 +268,24 @@ class _TurnCompletion(_OpenTurnLifecycle):
 
 class TurnSemantics(_TurnCompletion):
     """Track Claude Code turns by session and actor."""
+
+    def delivered_turn(self, raw_event: RawEvent) -> TurnId | None:
+        """Return the turn that Claude Code delivered a queued prompt to.
+
+        When the answer comes at once, the pushed Stop hook can close that turn
+        before the next read of the transcript has the delivery. No other Stop
+        follows, so the delivery joins the closed turn, as its answer does.
+
+        Returns:
+            The open turn, the turn whose Stop hook came before its answer, or None.
+
+        """
+        waiting = (
+            finished.turn_id
+            for finished in self._hook_finished
+            if finished.session_id == raw_event.session_id and finished.actor_id == raw_event.actor_id
+        )
+        return self.current(raw_event) or next(waiting, None)
 
     def replace_for_queued_prompt(self, raw_event: RawEvent) -> TurnId | None:
         """Close the old turn before Claude's queued prompt starts a new one.

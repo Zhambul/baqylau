@@ -52,6 +52,23 @@ def resumed_prompt_events(
     return [*started, created]
 
 
+def delivered_prompt_events(
+    source: message_models.TranscriptSource,
+    prompt_message: message_models.PromptMessage,
+    turn_semantics: dependencies.turns.TurnSemantics,
+) -> list[event_base.CanonicalEvent[event_base.EventPayload]]:
+    """Put a queued prompt that Claude Code delivered to the running turn in that turn.
+
+    Returns:
+        The prompt message in its turn, or the events of a new turn when no turn runs.
+
+    """
+    turn_id = turn_semantics.delivered_turn(source.raw_event)
+    if turn_id is None:
+        return user_prompt_events(source, prompt_message, turn_semantics)
+    return [replace(prompt_message.created, turn_id=turn_id)]
+
+
 def user_prompt_events(
     source: message_models.TranscriptSource,
     prompt_message: message_models.PromptMessage,

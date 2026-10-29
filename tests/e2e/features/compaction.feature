@@ -14,8 +14,8 @@ Feature: session compaction has a complete lifecycle
     When I send prompt to session "primary" as turn "second context"
       """
       Remember the exact phrases amber circle and blue square for the same
-      recall check. Do not use tools. Acknowledge by replying with exactly this
-      one word: second
+      recall check. Answer this yourself: do not use tools, and do not send it
+      to a subagent. Acknowledge by replying with exactly this one word: second
       """
     Then turn "second context" completes
     And turn "second context" has final answer 'second'
