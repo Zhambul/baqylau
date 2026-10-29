@@ -22,7 +22,9 @@ GIT_EXECUTABLE = shutil.which("git") or "git"
 # A session page and each wait of a test read the status of the same directory
 # many times each second. Each read starts a Git process, which uses about 20 ms
 # of CPU in a small repository and 50 ms in a large one. A read in this time
-# after the last read of the directory gives that status again.
+# after the last read of the directory, at the same session cursor, gives that
+# status again. A change by the agent (a file, a command, the end of the turn)
+# moves the cursor, so the first read after it reads Git again.
 STATUS_REUSE_SECONDS = 1.0
 
 
@@ -34,21 +36,21 @@ class RepositoryQueries:
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         """Start with no recent status."""
         self._clock = clock
-        self._recent: dict[str, tuple[float, RepositoryStatus | None]] = {}
+        self._recent: dict[str, tuple[float, int, RepositoryStatus | None]] = {}
 
-    def recent_status(self, working_directory: str) -> RepositoryStatus | None:
-        """Return the Git status of a working directory, read at most `STATUS_REUSE_SECONDS` ago.
+    def recent_status(self, working_directory: str, cursor: int) -> RepositoryStatus | None:
+        """Return the Git status of a working directory, read at this session cursor at most `STATUS_REUSE_SECONDS` ago.
 
         Returns:
-            The status of the last read in that time, or of a new read.
+            The status of the last read in that time at the same cursor, or of a new read.
 
         """
         now = self._clock()
         recent = self._recent.get(working_directory)
-        if recent is not None and 0 <= now - recent[0] < STATUS_REUSE_SECONDS:
-            return recent[1]
+        if recent is not None and _reusable(recent, now, cursor):
+            return recent[2]
         found = self.status(working_directory)
-        self._recent[working_directory] = (now, found)
+        self._recent[working_directory] = (now, cursor, found)
         return found
 
     @classmethod
@@ -121,6 +123,11 @@ class RepositoryQueries:
         working_path = _canonical_path(working_directory)
         worktree = working_path.name if (working_path / ".git").is_file() else None
         return RepositoryStatus(branch, worktree, dirty)
+
+
+def _reusable(recent: tuple[float, int, RepositoryStatus | None], now: float, cursor: int) -> bool:
+    read_at, read_cursor, _ = recent
+    return read_cursor == cursor and 0 <= now - read_at < STATUS_REUSE_SECONDS
 
 
 def _canonical_path(working_directory: str) -> Path:

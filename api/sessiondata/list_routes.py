@@ -36,7 +36,7 @@ def session_data_list(
                 session_record,
                 live=True,
                 repository_status=repositories.recent_status(
-                    session_record.session.working_directory,
+                    session_record.session.working_directory, session_record.cursor,
                 ),
                 project_directory=lookups.project_directory(
                     session_storage,
