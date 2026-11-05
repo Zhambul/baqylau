@@ -362,6 +362,7 @@ tools_used_delta  # QueuedCommandAttachment Claude 2.1.312 field
 repeats_compact_summary  # UserRecord Claude 2.1.294 field
 requested_model  # AssistantRecord Claude 2.1.295 field
 thinking_display  # AssistantRecord Claude 2.1.296 field
+prompt_cache_requested  # AssistantRecord Claude 2.1.318 field
 api_error_params  # AssistantRecord Claude 2.1.296 field
 request_ref  # AssistantRecord Claude 2.1.300 field
 usage_limit_note  # UserRecord Claude 2.1.296 field
@@ -480,6 +481,7 @@ task_description  # HookPayload
 agent_type  # AgentMetaFile
 custom_agent_type  # AgentMetaFile
 is_built_in  # AgentMetaFile Claude 2.1.306 field
+picked_effort_model  # AgentMetaFile Claude 2.1.317 field
 is_fork  # AgentMetaFile
 parent_agent_id  # AgentMetaFile
 plan_mode_required  # AgentMetaFile

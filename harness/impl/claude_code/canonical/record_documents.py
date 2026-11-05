@@ -48,7 +48,8 @@ class AgentMetaFile(BaseModel):
         2.1.301 writes `finished` when the subagent ends (observed 2026-10-16
         in the live e2e scenarios), and Claude Code 2.1.306 writes `isBuiltIn`
         for its built-in web-fetch subagent (observed 2026-10-21 in the live
-        e2e scenarios). They are listed
+        e2e scenarios), and Claude Code 2.1.317 writes `pickedEffortModel`
+        (corpus: "claude-opus-5-5", observed 2026-11-03). They are listed
         because this model FORBIDS an unknown field. A sidecar that it refuses
         goes to the audit, and its subagent stays unread until the model knows
         the field (`agent_sidecar.sidecar_meta`).
@@ -67,6 +68,7 @@ class AgentMetaFile(BaseModel):
     name: str | None = None
     parent_agent_id: Annotated[str | None, Field(alias="parentAgentId")] = None
     permission_mode: Annotated[str | None, Field(alias="permissionMode")] = None
+    picked_effort_model: Annotated[str | None, Field(alias="pickedEffortModel")] = None
     plan_mode_required: Annotated[bool | None, Field(alias="planModeRequired")] = None
     request_non_interactive: Annotated[bool | None, Field(alias="requestNonInteractive")] = None
     request_shape: Annotated[str | None, Field(alias="requestShape")] = None

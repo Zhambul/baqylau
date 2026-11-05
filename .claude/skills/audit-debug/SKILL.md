@@ -393,7 +393,9 @@ COLUMN.** The `browser-*` telemetry rows leave it empty and bury it in the JSON,
 6. **`errors` around the symptom's timestamp** (`func` prefixed `interpreter (...)` for
    pull/translate/react swallows; `claude_code hook (deliver)` / `codex hook (deliver)`
    for a hook whose POST failed client-side; `hook delivery` for a delivery the daemon
-   refused), then `state_files` for the gesture.
+   refused), then `state_files` for the gesture. `ts` is a REAL. Do not compare it with
+   `strftime('%s', …)` alone: that is TEXT, SQLite puts each number before each text, and
+   the filter finds no row. Write `ts > CAST(strftime('%s','now','-2 days') AS REAL)`.
 7. **Exact bytes**: `bin/baqylau-raw-events-audit.py session <sid>` when you need to see what a
    source actually emitted rather than what we made of it.
 
@@ -585,9 +587,12 @@ WHERE r.session_id='<sid>' GROUP BY 1,2 ORDER BY 3 DESC;
   every shell result of 33 records failed until `UserRecord` knew the key. Claude Code
   2.1.309 added `refusedMessageId` to the safety refusal note and `scope` and
   `retractedMessageUuids` to the `model_refusal_fallback` record (5 records). Claude Code
-  2.1.312 added `toolsUsedDelta` to the queued notice of a stopped subagent. Parse the
-  failed payloads (zlib when `payload_codec='zlib'`) with
-  `transcript_parser.parse_line` to see the refused key.
+  2.1.312 added `toolsUsedDelta` to the queued notice of a stopped subagent. Claude Code
+  2.1.318 added `promptCacheRequested` to each assistant record, so the feed showed no
+  reply and no tool call text until `AssistantRecord` knew the key (341 records). Claude
+  Code 2.1.317 added `pickedEffortModel` to the subagent sidecar (see the refused sidecar
+  in the empty assignment card shape). Parse the failed payloads (zlib when
+  `payload_codec='zlib'`) with `transcript_parser.parse_line` to see the refused key.
 
 **Claude Code tasks that vanish 5 s after the last one is completed are not lost.**
 Claude Code's own task view hides a list when every task in it is completed, and 5 s

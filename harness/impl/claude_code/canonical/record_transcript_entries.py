@@ -183,6 +183,9 @@ class AssistantRecord(BaseModel):
     requested_model: Annotated[str | None, Field(alias="requestedModel")] = None
     # Claude Code 2.1.296 names how a thinking block is shown (corpus: "updates").
     thinking_display: Annotated[str | None, Field(alias="thinkingDisplay")] = None
+    # Claude Code 2.1.318 names the prompt cache time that the request asked
+    # for (corpus: "1h"). Nothing here reads it.
+    prompt_cache_requested: Annotated[str | None, Field(alias="promptCacheRequested")] = None
 
 
 class SystemRecord(BaseModel):
