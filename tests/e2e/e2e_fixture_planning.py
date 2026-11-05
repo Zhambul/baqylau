@@ -22,12 +22,16 @@ SESSION_SCOPE: Literal["session"] = "session"
 CLAUDE_PROFILE_NAME = ".claude.json"
 
 
-def _report_hook(
-    **hook_inputs: object,
+@fixture_dependencies.application.pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: fixture_dependencies.application.pytest.Item,  # noqa: WPS110 -- pytest gives the hook argument this name.
 ) -> Generator[
     None, fixture_dependencies.application.pytest.TestReport, fixture_dependencies.application.pytest.TestReport,
 ]:
-    """Pass the report through the pytest hook wrapper.
+    """Add the E2E diagnostics to the report of a failed test.
+
+    pytest finds this wrapper by its name. With another name, no failed test
+    got its diagnostics or its saved report.
 
     Returns:
         The report with any E2E failure diagnostics.
@@ -35,13 +39,8 @@ def _report_hook(
     Yields:
         Control to pytest while the test report is built.
 
-    Require pytest to supply the test item.
-
     """
-    test_item = hook_inputs.get("item")
-    message = "pytest did not supply its required item argument"
-    assert isinstance(test_item, fixture_dependencies.application.pytest.Item), message
-    return (yield from e2e_fixture_work.failure_report(test_item))  # noqa: B901 -- Pluggy wrappers return the hook result.
+    return (yield from e2e_fixture_work.failure_report(item))  # noqa: B901 -- Pluggy wrappers return the hook result.
 
 
 @fixture_dependencies.application.pytest.fixture(scope=SESSION_SCOPE)

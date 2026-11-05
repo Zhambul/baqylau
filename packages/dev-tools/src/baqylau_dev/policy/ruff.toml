@@ -4,9 +4,10 @@ preview = true
 
 [lint]
 select = ["ALL"]
-# The startup test compiles its entry file without executing it. Preserve its
-# specific wemake exception when Ruff checks noqa comments.
-external = ["WPS421"]
+# The startup test compiles its entry file without executing it, and pytest
+# gives a hook argument the name `item`. Preserve these specific wemake
+# exceptions when Ruff checks noqa comments.
+external = ["WPS110", "WPS421"]
 ignore = [
     # These rules require opposite class-docstring layouts. Ruff recommends
     # D211 and D212 when a project selects all rules.

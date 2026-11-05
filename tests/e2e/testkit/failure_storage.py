@@ -15,6 +15,14 @@ if TYPE_CHECKING:
 
 type ProgressRow = tuple[int | None, int | None, int | None]
 
+SESSION_WINDOWS = (
+    "SELECT terminal_window_id FROM sessions WHERE terminal_window_id IS NOT NULL "
+    "UNION SELECT terminal_window_id FROM raw_events WHERE terminal_window_id IS NOT NULL"
+)
+# Each harness launcher records the startup steps of a launch, with its window
+# as the path.
+LAUNCH_WINDOWS = "SELECT path FROM state_files WHERE action = 'launch-startup'"
+
 
 def progress_marker(directory: Path) -> tuple[int, int, int]:
     """Return counters that change when stored E2E state changes.
@@ -170,30 +178,23 @@ def _query_result(connection: sqlite3.Connection, label: str, query: str) -> str
 def stored_window_ids(directory: Path) -> frozenset[str]:
     """Read only terminal windows that this isolated E2E run observed.
 
+    A launch that started no session has no session row and no raw event. Its
+    window comes from the launch records of the audit database, so that the
+    report shows the screen of that window.
+
     Returns:
-        The stored window identifiers, or an empty set if the database cannot be read.
+        The stored window identifiers. A database that cannot be read adds none.
 
     """
-    database = directory / "main.db"
+    session_windows = _window_ids(directory / "main.db", SESSION_WINDOWS)
+    return session_windows | _window_ids(directory / "audit.db", LAUNCH_WINDOWS)
+
+
+def _window_ids(database: Path, query: str) -> frozenset[str]:
     if not database.exists():
         return frozenset()
     try:
-        return _read_stored_window_ids(database)
+        with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=1)) as connection:
+            return frozenset(str(row[0]) for row in connection.execute(query))
     except sqlite3.Error:
         return frozenset()
-
-
-def _read_stored_window_ids(database: Path) -> frozenset[str]:
-    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=1)) as connection:
-        rows = connection.execute(
-            "SELECT terminal_window_id FROM sessions "
-            "WHERE terminal_window_id IS NOT NULL "
-            "UNION SELECT terminal_window_id FROM raw_events "
-            "WHERE terminal_window_id IS NOT NULL",
-        )
-        window_ids: set[str] = set()
-        for row in rows:
-            window_id = row[0]
-            if window_id is not None:
-                window_ids.add(str(window_id))
-        return frozenset(window_ids)
