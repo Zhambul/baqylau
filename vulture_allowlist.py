@@ -363,6 +363,8 @@ repeats_compact_summary  # UserRecord Claude 2.1.294 field
 requested_model  # AssistantRecord Claude 2.1.295 field
 thinking_display  # AssistantRecord Claude 2.1.296 field
 prompt_cache_requested  # AssistantRecord Claude 2.1.318 field
+tool_input_stream_ms  # AssistantRecord Claude 2.1.319 field
+failed_response_had_no_tool_call  # AssistantRecord Claude 2.1.319 field
 api_error_params  # AssistantRecord Claude 2.1.296 field
 request_ref  # AssistantRecord Claude 2.1.300 field
 usage_limit_note  # UserRecord Claude 2.1.296 field

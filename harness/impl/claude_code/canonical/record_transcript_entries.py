@@ -186,6 +186,13 @@ class AssistantRecord(BaseModel):
     # Claude Code 2.1.318 names the prompt cache time that the request asked
     # for (corpus: "1h"). Nothing here reads it.
     prompt_cache_requested: Annotated[str | None, Field(alias="promptCacheRequested")] = None
+    # Claude Code 2.1.319 reports how long the input of a tool call took to
+    # stream (corpus: 341, on a tool call reply). Nothing here reads it.
+    tool_input_stream_ms: Annotated[int | float | None, Field(alias="toolInputStreamMs")] = None
+    # Claude Code 2.1.319 marks a synthetic error reply that has no tool call
+    # (corpus: true, on "Login expired" replies). `isApiErrorMessage` already
+    # marks the reply, so nothing here reads it.
+    failed_response_had_no_tool_call: Annotated[bool | None, Field(alias="failedResponseHadNoToolCall")] = None
 
 
 class SystemRecord(BaseModel):

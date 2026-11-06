@@ -50,8 +50,8 @@ Feature: an armed monitor reports its events
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" as turn "stop monitor" with prompt
       """
-      Your first tool call must use the Monitor tool with description endless
-      ticks to watch this exact command:
+      Before any other tool call, load the Monitor tool if needed, then use it
+      with description endless ticks to watch this exact command:
       `while true; do echo endless-tick; sleep 20; done`. Do not run it with
       Bash. After Monitor returns the task ID, load TaskStop if needed and use
       TaskStop for that exact task ID. Do not wait for monitor events. Then,
