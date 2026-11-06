@@ -9,14 +9,13 @@ from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from harness.impl.codex.canonical.record_collaboration_items import (
-    CollabAgentToolCallItem,
-    PlanItem,
-    SubAgentActivityItem,
+from harness.impl.codex.canonical import (
+    record_collaboration_items as collaboration_items,
+    record_file_items as file_items,
+    record_mcp_items as mcp_items,
+    record_web_items as web_items,
 )
 from harness.impl.codex.canonical.record_config import FOREIGN, OPEN_FOREIGN
-from harness.impl.codex.canonical.record_file_items import CommandExecutionItem, FileChangeItem
-from harness.impl.codex.canonical.record_mcp_items import CoveredItem, McpToolCallItem
 from harness.impl.codex.ids_conversation_types import CodexTurnId
 from harness.impl.codex.ids_session_types import CodexSessionId
 
@@ -24,13 +23,14 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 type ItemCompletedItem = (
-    FileChangeItem
-    | CommandExecutionItem
-    | SubAgentActivityItem
-    | CollabAgentToolCallItem
-    | PlanItem
-    | McpToolCallItem
-    | CoveredItem
+    file_items.FileChangeItem
+    | file_items.CommandExecutionItem
+    | collaboration_items.SubAgentActivityItem
+    | collaboration_items.CollabAgentToolCallItem
+    | collaboration_items.PlanItem
+    | mcp_items.McpToolCallItem
+    | web_items.WebActionItem
+    | mcp_items.CoveredItem
 )
 
 
@@ -53,30 +53,31 @@ class ItemCompletedType(StrEnum):
 
 
 ITEM_COMPLETED_ITEMS: Mapping[ItemCompletedType, type[ItemCompletedItem]] = MappingProxyType({
-    ItemCompletedType.FILE_CHANGE: FileChangeItem,
-    ItemCompletedType.COMMAND_EXECUTION: CommandExecutionItem,
-    ItemCompletedType.SUBAGENT_ACTIVITY: SubAgentActivityItem,
-    ItemCompletedType.COLLAB_AGENT_TOOL_CALL: CollabAgentToolCallItem,
-    ItemCompletedType.PLAN: PlanItem,
-    ItemCompletedType.USER_MESSAGE: CoveredItem,
-    ItemCompletedType.AGENT_MESSAGE: CoveredItem,
-    ItemCompletedType.REASONING: CoveredItem,
-    ItemCompletedType.MCP_TOOL_CALL: McpToolCallItem,
-    ItemCompletedType.CONTEXT_COMPACTION: CoveredItem,
-    ItemCompletedType.EXTENSION: CoveredItem,
-    ItemCompletedType.IMAGE_VIEW: CoveredItem,
-    ItemCompletedType.WEB_SEARCH: CoveredItem,
+    ItemCompletedType.FILE_CHANGE: file_items.FileChangeItem,
+    ItemCompletedType.COMMAND_EXECUTION: file_items.CommandExecutionItem,
+    ItemCompletedType.SUBAGENT_ACTIVITY: collaboration_items.SubAgentActivityItem,
+    ItemCompletedType.COLLAB_AGENT_TOOL_CALL: collaboration_items.CollabAgentToolCallItem,
+    ItemCompletedType.PLAN: collaboration_items.PlanItem,
+    ItemCompletedType.USER_MESSAGE: mcp_items.CoveredItem,
+    ItemCompletedType.AGENT_MESSAGE: mcp_items.CoveredItem,
+    ItemCompletedType.REASONING: mcp_items.CoveredItem,
+    ItemCompletedType.MCP_TOOL_CALL: mcp_items.McpToolCallItem,
+    ItemCompletedType.CONTEXT_COMPACTION: mcp_items.CoveredItem,
+    ItemCompletedType.EXTENSION: web_items.WebActionItem,
+    ItemCompletedType.IMAGE_VIEW: mcp_items.CoveredItem,
+    ItemCompletedType.WEB_SEARCH: web_items.WebActionItem,
 })
 
 
 CompletedItem = Annotated[
-    FileChangeItem
-    | CommandExecutionItem
-    | SubAgentActivityItem
-    | CollabAgentToolCallItem
-    | PlanItem
-    | McpToolCallItem
-    | CoveredItem,
+    file_items.FileChangeItem
+    | file_items.CommandExecutionItem
+    | collaboration_items.SubAgentActivityItem
+    | collaboration_items.CollabAgentToolCallItem
+    | collaboration_items.PlanItem
+    | mcp_items.McpToolCallItem
+    | web_items.WebActionItem
+    | mcp_items.CoveredItem,
     Field(discriminator="type"),
 ]
 

@@ -4,6 +4,7 @@
 
 from harness.impl.codex.canonical import (
     event_file_changes,
+    event_web_items,
 )
 
 # Keep event conversion separate from foreign record models.
@@ -19,6 +20,7 @@ from harness.impl.codex.canonical import (
     record_terminal_records,
     record_tool_records,
 )
+from harness.impl.codex.canonical.record_web_items import WebActionItem
 from harness.impl.codex.canonical.vocabulary import empty_record
 from harness.impl.codex.ids_conversation_types import CodexTurnId
 from harness.impl.codex.ids_session_types import CodexActorId, CodexCallId, CodexShellId
@@ -180,4 +182,6 @@ def item_completed(payload: record_item_registry.ItemCompletedPayload) -> record
         return operation_item(completed_item, payload)
     if isinstance(completed_item, record_mcp_items.McpToolCallItem):
         return mcp_completed(completed_item)
+    if isinstance(completed_item, WebActionItem):
+        return event_web_items.web_action_completed(completed_item)
     return content_item(completed_item)

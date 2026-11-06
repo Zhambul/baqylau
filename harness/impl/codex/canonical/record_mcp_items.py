@@ -72,15 +72,12 @@ class CoveredItem(BaseModel):
     """
 
     model_config = OPEN_FOREIGN
-    # A "WebSearch" item comes with the record of its call, which gives the
-    # search fact: a `web_search_call` with the same id (codex-cli 0.142.5),
-    # or a `web.run` tool call (codex-cli 0.144 and later).
+    # A "WebSearch" or "Extension" item is a web action, which another model
+    # reads (record_web_items.WebActionItem).
     type: Literal[
         "UserMessage",
         "AgentMessage",
         "Reasoning",
         "ContextCompaction",
-        "Extension",
         "ImageView",
-        "WebSearch",
     ]

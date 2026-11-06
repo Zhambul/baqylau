@@ -58,6 +58,7 @@ KINDS = frozenset((
     "unmapped_tool",
     "bad",
     "world_state",
+    "search_results",
     "covered_item",
     "empty",
 ))

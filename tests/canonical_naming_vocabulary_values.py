@@ -66,6 +66,8 @@ VOCABULARY_GATE_EXEMPT_FILES = (
     "harness/impl/codex/canonical/record_goal_payloads.py",
     # Codex item types whose content comes from another native record.
     "harness/impl/codex/canonical/record_mcp_items.py",
+    # Codex web action item types: WebSearch (to 0.147) and Extension (0.156).
+    "harness/impl/codex/canonical/record_web_items.py",
 )
 
 

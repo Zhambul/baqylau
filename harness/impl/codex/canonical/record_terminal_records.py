@@ -66,6 +66,15 @@ class WorldStateRecord:
 
 
 @dataclass(frozen=True, kw_only=True)
+class SearchResultsRecord:
+    """The results that one web search returned, for the call that made it."""
+
+    kind: Literal["search_results"] = "search_results"
+    query: str
+    text: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class CoveredItemRecord:
     """Represent covered item record."""
 
@@ -114,6 +123,7 @@ type RolloutRecord = (
     | UnmappedToolRecord
     | BadRecord
     | WorldStateRecord
+    | SearchResultsRecord
     | CoveredItemRecord
     | EmptyRecord
 )

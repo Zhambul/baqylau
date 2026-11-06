@@ -52,7 +52,8 @@ Feature: web activity stays on the work that requested it
     When I launch session "primary" and assign work "fetch example" to the <worker> with prompt
       """
       Use the web page fetch tool. Fetch the exact URL
-      https://example.com without a web search. Read the page. When the work is
+      https://example.com without a web search. Make sure that the result of
+      the tool shows the text of the page, and read that text. When the work is
       complete, reply with the exact marker EXAMPLE_PAGE_READ and no other text.
       """
     Then work "fetch example" completes

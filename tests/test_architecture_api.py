@@ -257,6 +257,7 @@ def test_owned_packages_never_use_raw() -> None:
             "_open_plans",
             "_plan_tasks",
             "_process_shells",
+            "_search_results",
             "_sources_by_session",
             "_working_directories",
         },

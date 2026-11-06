@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import typing
 
@@ -11,6 +12,9 @@ from harness.impl.codex.canonical import (
     translator_lifecycle_finish_dependencies as finish_dependencies,
 )
 from harness.impl.codex.canonical.translator_lifecycle_start import _CodexToolCallTranslator
+
+# The code mode function of a web search or a page fetch.
+WEB_RUN_TOOL = "web__run"
 
 
 def _unprinted_goal_call(
@@ -808,12 +812,33 @@ class _CodexRecordTailTranslator(_CodexSelectionTranslator):
             return self._selection_events(source, record)
         if isinstance(record, dependencies.record_canonical_namespaces.record_context_records.CompactRecord):
             return []
+        if isinstance(record, dependencies.record_canonical_namespaces.record_terminal_records.SearchResultsRecord):
+            self._remember_search_results(source, record)
+            return []
         if isinstance(
             record,
             dependencies.record_canonical_namespaces.record_interaction_records.CompactBoundaryRecord,
         ):
             return [self._compaction_finished(source, record)]
         return self._translate_attention_tail_record(source, record)
+
+    def _remember_search_results(
+        self,
+        source: finish_dependencies.translator_state_models.RecordSource,
+        record: dependencies.record_canonical_namespaces.record_terminal_records.SearchResultsRecord,
+    ) -> None:
+        source_key = source.source_key
+        candidates = self._pending_tool_calls(source_key, {WEB_RUN_TOOL}, include_mcp_outcomes=True)
+        if not candidates:
+            # A search with no open code mode call, for example the search of a
+            # `web_search_call`, has its fact without results.
+            return
+        call_id = finish_dependencies.translator_search_results.searching_call(
+            candidates, self._call_records, source_key, record.query,
+        )
+        self._search_results[source_key, call_id] = finish_dependencies.translator_search_results.joined_results(
+            self._search_results.get((source_key, call_id)), record.text,
+        )
 
     def _translate_attention_tail_record(
         self,
@@ -864,6 +889,11 @@ class _CodexRecordTailTranslator(_CodexSelectionTranslator):
         )
         if tool_result.kind == finish_dependencies.translator_identity.CodexToolKind.IGNORED:
             return []
+        search_results = self._search_results.pop((source_key, call_id), None)
+        if search_results and tool_result.kind == finish_dependencies.translator_identity.CodexToolKind.SEARCH:
+            # The script can print less than the search returned (e2e: only
+            # "searched"), so the results of the search are the result.
+            tool_result = dataclasses.replace(tool_result, output=search_results)
         self._finished_tool_calls.add(finish_dependencies.translator_identity.SourceCallKey(source_key, call_id))
         return self._tool_result_fact(raw_event, call_id, tool_result, occurred_at)
 

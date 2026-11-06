@@ -53,6 +53,8 @@ class _CodexTranslationState:
             | None,
         ] = {}
         self._mcp_tool_outcomes: dict[tuple[str, str], dependencies.translator_domain_values.outcomes.Outcome] = {}
+        # The results of a web search, for the open code mode call that made it.
+        self._search_results: dict[tuple[str, str], str] = {}
         self._finished_tool_calls: set[runtime_dependencies.translator_identity.SourceCallKey] = set()
         self._plan_tasks: dict[
             tuple[str, str],
@@ -116,6 +118,7 @@ class _CodexTranslationState:
         }
         runtime_dependencies.translator_indexes.drop_source_keys(self._call_records, sources)
         runtime_dependencies.translator_indexes.drop_source_keys(self._mcp_tool_outcomes, sources)
+        runtime_dependencies.translator_indexes.drop_source_keys(self._search_results, sources)
         self._finished_tool_calls = {key for key in self._finished_tool_calls if key.source_key not in sources}
         runtime_dependencies.translator_indexes.drop_source_keys(self._plan_tasks, sources)
 
