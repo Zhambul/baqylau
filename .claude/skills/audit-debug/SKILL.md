@@ -30,7 +30,7 @@ that does is `harness/impl/codex/canonical/title.py`, which is itself a reposito
 implementation and lives there only because a shared package may not contain a harness's
 name. If you find SQL anywhere else, that is the bug.
 
-CLI: `.venv/bin/python bin/baqylau-raw-events-audit.py session <session_id>` dumps every
+CLI: `bin/baqylau-raw-events-audit session <session_id>` dumps every
 `RawEventAudit` for a session; `... raw <raw_event_id>` does one. Each contains the exact
 raw event and its optional `InterpretationAudit` with emitted canonical events. The CLI
 prints JSON, base64-encodes payload bytes, and opens `main.db` read-only. Query the two
@@ -396,7 +396,7 @@ COLUMN.** The `browser-*` telemetry rows leave it empty and bury it in the JSON,
    refused), then `state_files` for the gesture. `ts` is a REAL. Do not compare it with
    `strftime('%s', …)` alone: that is TEXT, SQLite puts each number before each text, and
    the filter finds no row. Write `ts > CAST(strftime('%s','now','-2 days') AS REAL)`.
-7. **Exact bytes**: `bin/baqylau-raw-events-audit.py session <sid>` when you need to see what a
+7. **Exact bytes**: `bin/baqylau-raw-events-audit session <sid>` when you need to see what a
    source actually emitted rather than what we made of it.
 
 ## Known bug shapes → what to look for
@@ -659,7 +659,7 @@ WHERE ie.event_id = '<the assignment event_id>';
 
 - **Two or more rows** → the collapse. A later observation carried the answer and
   was discarded as a duplicate. Read the deduplicated raw event
-  (`bin/baqylau-raw-events-audit.py raw <id>`) to see the text that was lost;
+  (`bin/baqylau-raw-events-audit raw <id>`) to see the text that was lost;
   nothing is gone from the evidence, only from the projection.
 - **One row** → the harness genuinely omitted `<result>` on the stop it reported.
   Confirm by reading that raw event's notification block: if there is no
@@ -689,7 +689,7 @@ Multi-raw events are **normal** (measured: ~200 events with 2–4 sources, one w
 and which were `deduplicated`. **The first writer wins, and bodies are not compared** — so
 if the stored rendering is the poorer one, the fix belongs in the *ordering or the identity
 derivation*, not in the store. To see what the losing observer said, pull its raw event:
-`bin/baqylau-raw-events-audit.py raw <raw_event_id>` — nothing is lost.
+`bin/baqylau-raw-events-audit raw <raw_event_id>` — nothing is lost.
 
 An `EventIdentityConflict` naming a **raw** event (`raw event identity reused`) is
 different and is a genuine corruption signal: the same evidence id arrived with different

@@ -45,7 +45,7 @@ sqlite3 -readonly -line "$audit_path" \
 ```
 
 `bin/claude-audit.py` was deleted in the canonical rewrite; do not recommend it.
-`bin/baqylau-raw-events-audit.py` is for the main database's raw-event spine,
+`bin/baqylau-raw-events-audit` is for the main database's raw-event spine,
 not operational `errors` rows.
 
 ## 2. Decide whether a signature is still active

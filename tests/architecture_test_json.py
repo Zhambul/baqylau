@@ -83,6 +83,9 @@ FILE_ACCESS_ALLOWLIST = project_dependencies.MappingProxyType({
     DASHBOARD_CLI_PATH: "--log sends the daemon's own output to a file",
     "api/application/static.py": "serves the SPA's own files",
     "dashboard/frontend_build.py": "validates Vite's generated manifest and source stamp",
+    "dashboard/automation_files.py": (
+        "the automations file you write, and the run state of the runner, which opens no database"
+    ),
     "bin/retarget_python.py": "rewrites hook shebangs and the user hook configuration",
     "client/_handoff.py": "shares pane state with short-lived terminal click handlers",
     "client/_handoff_storage.py": "reads and writes the terminal handoff documents",

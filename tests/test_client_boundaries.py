@@ -145,7 +145,7 @@ OWN_DIRECTORY = frozenset((
 ))
 
 
-ROOT_ANCHORS = ("bin/baqylau_dashboard.py", "bin/baqylau_raw_events_audit.py")
+ROOT_ANCHORS = ("bin/baqylau_dashboard.py", "bin/baqylau_raw_events_audit.py", "bin/baqylau_automations.py")
 
 
 CLIENT_DEPENDENCIES = MappingProxyType({
@@ -202,8 +202,8 @@ def test_clients_import_only_standard_library() -> None:
     assert not violations
 
 
-def test_nothing_but_two_dev_entries_walks_up() -> None:
-    """Verify nothing but two dev entries walks up to the repository root.
+def test_nothing_but_the_dev_entries_walks_up() -> None:
+    """Verify nothing but the dev entries in `ROOT_ANCHORS` walks up to the repository root.
 
     R3 — replaces the old rule, which counted the levels and required the
         anchor to name that many.

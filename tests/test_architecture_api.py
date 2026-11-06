@@ -150,6 +150,8 @@ def test_owned_packages_never_use_raw() -> None:
         "core/process_subscriptions.py": {"_descriptors"},
         "core/repository.py": {"_recent"},
         "core/work_queue.py": {"_deadlines"},
+        # The run state of each automation, by the name of the automation.
+        "dashboard/automation_models.py": {"automations"},
         "dashboard/cli.py": {"command"},
         "dashboard/cli_models.py": {"variables"},
         "dashboard/cli_option_parser.py": {"parsed"},
