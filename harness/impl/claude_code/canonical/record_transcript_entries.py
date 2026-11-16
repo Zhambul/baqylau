@@ -122,6 +122,11 @@ class UserRecord(BaseModel):
     # Claude Code 2.1.307 tells whether the sandbox ran the tool call that a
     # tool result answers (corpus: false). Nothing here reads it.
     sandboxed: bool | None = None
+    # Claude Code 2.1.325 marks a tool result that holds the words of the
+    # person, for example the reason why the person refused the tool call
+    # (corpus: true). `userFeedback` already holds the words, so nothing here
+    # reads it.
+    holds_persons_words: Annotated[bool | None, Field(alias="holdsPersonsWords")] = None
     image_paste_ids: Annotated[list[str | int] | None, Field(alias="imagePasteIds")] = None
     mcp_meta: Annotated[ForeignMetadata | None, Field(alias="mcpMeta")] = None
     # Claude Code 2.1.296 marks the meta note that asks the model to wrap up
@@ -193,6 +198,12 @@ class AssistantRecord(BaseModel):
     # (corpus: true, on "Login expired" replies). `isApiErrorMessage` already
     # marks the reply, so nothing here reads it.
     failed_response_had_no_tool_call: Annotated[bool | None, Field(alias="failedResponseHadNoToolCall")] = None
+    # Claude Code 2.1.325 names who made the reply (corpus: "model", also on
+    # "Login expired" replies). Claude Code can also write "input" (a reply
+    # that came from the input) and "other" (a reply of an imported session).
+    # Such a reply is not a model reply, so this model refuses them. Nothing
+    # here reads the key.
+    made_by: Annotated[Literal["model"] | None, Field(alias="madeBy")] = None
 
 
 class SystemRecord(BaseModel):

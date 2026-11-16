@@ -365,6 +365,7 @@ thinking_display  # AssistantRecord Claude 2.1.296 field
 prompt_cache_requested  # AssistantRecord Claude 2.1.318 field
 tool_input_stream_ms  # AssistantRecord Claude 2.1.319 field
 failed_response_had_no_tool_call  # AssistantRecord Claude 2.1.319 field
+made_by  # AssistantRecord Claude 2.1.325 field
 api_error_params  # AssistantRecord Claude 2.1.296 field
 request_ref  # AssistantRecord Claude 2.1.300 field
 usage_limit_note  # UserRecord Claude 2.1.296 field
@@ -373,6 +374,7 @@ joined_notice_lengths  # UserRecord Claude 2.1.301 field
 joined_notice_own  # UserRecord Claude 2.1.301 field
 joined_notice_run_ids  # UserRecord Claude 2.1.301 field
 sandboxed  # UserRecord Claude 2.1.307 field
+holds_persons_words  # UserRecord Claude 2.1.325 field
 refused_message_id  # UserRecord Claude 2.1.309 field
 queue_transcript_only  # UserRecord Claude 2.1.299 field
 is_aborted_mid_stream  # AssistantRecord
