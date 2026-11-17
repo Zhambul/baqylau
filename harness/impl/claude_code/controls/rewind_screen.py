@@ -9,7 +9,10 @@ from harness.impl.claude_code.controls.rewind_models import ClaudeCodeRewindMode
 MENU_HEADER = "Rewind"
 MENU_INTRO = "Restore the code and/or conversation to the point before"
 MENU_FOOT = "to continue"
-CONFIRM_HEADER = "Confirm you want to restore"
+# The end of the confirmation header. Claude Code 2.1.326 changed the start
+# from "Confirm you want to restore" to "Restore". The checkpoint list ends
+# its intro with "to the point before…", so it does not show this text.
+CONFIRM_HEADER = "to the point before you sent this message"
 CODE_UNCHANGED = "The code will be unchanged."
 
 

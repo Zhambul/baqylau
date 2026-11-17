@@ -117,6 +117,28 @@ def test_claude_rewind_confirmation_waits() -> None:
     assert rewind_screen.confirm_ready(complete, "restore code", fixture.CODE)
 
 
+def test_claude_rewind_confirmation_new_header() -> None:
+    """Verify claude rewind reads the Claude Code 2.1.326 confirmation header, which starts with "Restore"."""
+    screen = """   Rewind
+
+   Restore to the point before you sent this message:
+
+   │ Reply only with the word first.
+   │ (3s ago)
+
+   The conversation goes back to before this message.
+   The code will be unchanged.
+
+   \u276f 1. Restore conversation
+     2. Summarize from here
+     3. Summarize up to here
+     4. Never mind"""
+
+    assert rewind_screen.confirm_open(screen)
+    assert not rewind_screen.menu_open(screen)
+    assert rewind_screen.option_digit(screen, "restore conversation") == "1"
+
+
 def test_claude_rewind_confirmation_reveals() -> None:
     """Verify claude rewind confirmation reveals options below the viewport."""
     hidden_screen = """  Rewind

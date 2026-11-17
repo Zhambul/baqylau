@@ -92,6 +92,11 @@ class UserRecord(BaseModel):
     source_tool_assistant_uuid: Annotated[str | None, Field(alias="sourceToolAssistantUUID")] = None
     source_tool_use_id: Annotated[str | None, Field(alias="sourceToolUseID")] = None
     tool_denial_kind: Annotated[str | None, Field(alias="toolDenialKind")] = None
+    # Claude Code 2.1.326 marks a tool call that the person refused before it
+    # ran (corpus: true, with `toolDenialKind: "user-rejected"`). Claude Code
+    # writes only true, or no key. `toolDenialKind` already marks the refusal,
+    # so nothing here reads it.
+    tool_denial_before_run: Annotated[bool | None, Field(alias="toolDenialBeforeRun")] = None
     turn_companion: Annotated[bool | None, Field(alias="turnCompanion")] = None
     # Claude Code 2.1.309 names the assistant response that a safety classifier
     # stopped, on the meta note that tells the model so (corpus:

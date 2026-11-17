@@ -375,6 +375,7 @@ joined_notice_own  # UserRecord Claude 2.1.301 field
 joined_notice_run_ids  # UserRecord Claude 2.1.301 field
 sandboxed  # UserRecord Claude 2.1.307 field
 holds_persons_words  # UserRecord Claude 2.1.325 field
+tool_denial_before_run  # UserRecord Claude 2.1.326 field
 refused_message_id  # UserRecord Claude 2.1.309 field
 queue_transcript_only  # UserRecord Claude 2.1.299 field
 is_aborted_mid_stream  # AssistantRecord
