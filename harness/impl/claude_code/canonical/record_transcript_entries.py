@@ -251,6 +251,10 @@ class SystemRecord(BaseModel):
     hook_additional_context: Annotated[tuple[str, ...] | None, Field(alias="hookAdditionalContext")] = None
     hook_count: Annotated[int | None, Field(alias="hookCount")] = None
     hook_errors: Annotated[tuple[str, ...] | None, Field(alias="hookErrors")] = None
+    # Claude Code 2.1.327 gives on a `stop_hook_summary` record the positions
+    # in `hookErrors` of the errors that come from a hook that failed (corpus:
+    # []). Claude Code writes only integers of 0 or more. Nothing here reads it.
+    failed_hook_error_indexes: Annotated[tuple[int, ...] | None, Field(alias="failedHookErrorIndexes")] = None
     hook_infos: Annotated[tuple[HookSummaryInfo, ...] | None, Field(alias="hookInfos")] = None
     prevent_continuation: Annotated[bool | None, Field(alias="preventContinuation")] = None
     prevented_continuation: Annotated[bool | None, Field(alias="preventedContinuation")] = None

@@ -399,6 +399,7 @@ has_output  # SystemRecord
 hook_additional_context  # SystemRecord
 hook_count  # SystemRecord
 hook_errors  # SystemRecord
+failed_hook_error_indexes  # SystemRecord Claude 2.1.327 field
 command_run  # SystemRecord Claude 2.1 field
 hook_infos  # SystemRecord
 prevent_continuation  # SystemRecord
