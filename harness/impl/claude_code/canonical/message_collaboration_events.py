@@ -193,7 +193,6 @@ def assignment_finished_event(
     """
     assignment_call = tool_calls.assignment_call(source.raw_event, record.actor_id, record.assignment_id)
     assignment_id = claude_ids.assignment_id_from_claude_code_call(assignment_call)
-    tool_calls.assignment_finished(source.raw_event, record.actor_id)
     outcome = background_outcome(record.status) or dependencies.outcomes.Outcome.UNKNOWN
     payload = dependencies.event_actor.ActorAssignmentFinished(
         assignment_id,

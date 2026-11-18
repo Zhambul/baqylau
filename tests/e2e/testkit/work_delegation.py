@@ -99,6 +99,28 @@ def request_prompt(harness: str, request: WorkRequest) -> str:
     return delegation_prompt(harness, request)
 
 
+def resume_prompt(harness: str, address: str, prompt: str) -> str:
+    """Return the prompt that gives a finished subagent more work.
+
+    Returns:
+        The prompt that sends the work to the subagent and does not wait for it.
+
+    Raises:
+        AssertionError: If the harness has no adapter that resumes a subagent.
+
+    """
+    if harness == CLAUDE_CODE_HARNESS:
+        instruction = (
+            "Use SendMessage exactly once. "
+            f"Set `to` to {address!r}. Set `message` to the exact text between WORK START and WORK END. "
+            "Use summary 'E2E resume'. Do not do the work yourself. Do not use another tool. "
+            "Do not wait for the subagent result. After SendMessage returns, reply only with the word resumed."
+        )
+        return f"{instruction}\n\nWORK START\n{prompt}\nWORK END"
+    message = f"harness {harness!r} has no subagent resume adapter"
+    raise AssertionError(message)
+
+
 def codex_prompt(name: str, prompt: str, *, background: bool) -> str:
     """Return the Codex single-work prompt.
 

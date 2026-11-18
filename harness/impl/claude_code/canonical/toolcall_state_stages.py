@@ -219,6 +219,24 @@ class _ToolCallAssignments(_ToolCallMemory):
         """
         if actor_id is None:
             return notification_call_id
+        return self.known_assignment_call(raw_event, actor_id) or notification_call_id
+
+    def known_assignment_call(
+        self,
+        raw_event: runtime_dependencies.raw_events.RawEvent,
+        actor_id: runtime_dependencies.ids.ClaudeCodeActorId,
+    ) -> runtime_dependencies.ids.ClaudeCodeCallId | None:
+        """Return the Agent call that launched one async child, if it is known.
+
+        The relation stays after the child finishes, because a message can
+        resume the child for the same Agent call. Only the parent transcript
+        gives the relation again after an application restart, so a hook event
+        does not find it then.
+
+        Returns:
+            The Agent call, or None when no Agent call of the child is known.
+
+        """
         remembered = self.agent_assignments.get((raw_event.session_id, actor_id))
         if remembered is not None:
             return remembered.call_id
@@ -229,17 +247,7 @@ class _ToolCallAssignments(_ToolCallMemory):
         )
         if durable is not None:
             self.assignment_launched(raw_event, actor_id, durable)
-            return durable
-        return notification_call_id
-
-    def assignment_finished(
-        self,
-        raw_event: runtime_dependencies.raw_events.RawEvent,
-        actor_id: runtime_dependencies.ids.ClaudeCodeActorId | None,
-    ) -> None:
-        """Return the assignment finished."""
-        if actor_id is not None:
-            self.agent_assignments.pop((raw_event.session_id, actor_id), None)
+        return durable
 
     def _assignment_finished(
         self,
@@ -286,13 +294,20 @@ class _ToolCallAssignments(_ToolCallMemory):
             return []
         assignment_id = runtime_dependencies.ids.assignment_id_from_claude_code_call(call_id)
         payload = domain_dependencies.event_actor.ActorAssignmentFinished(
-            assignment_id, outcome, _foreground_result(tool_response), None, by_assigner=True,
+            assignment_id,
+            outcome,
+            _foreground_result(tool_response),
+            None,
+            by_assigner=True,
         )
         return [
             runtime_dependencies.support.event(
                 raw_event,
                 runtime_dependencies.support.CanonicalEventDraft(
-                    "actor_assignment", str(assignment_id), runtime_dependencies.tool_values.FINISHED_PHASE, payload,
+                    "actor_assignment",
+                    str(assignment_id),
+                    runtime_dependencies.tool_values.FINISHED_PHASE,
+                    payload,
                 ),
             ),
         ]

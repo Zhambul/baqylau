@@ -46,11 +46,10 @@ class _ToolCallFinishes(_ToolCallStarts):
         identity = finish_dependencies.tool_result_models.FinishedToolIdentity(
             call_id, native_name, arguments, runtime_dependencies.tool_classification.tool_kind(native_name),
         )
-        if identity.kind in {
-            runtime_dependencies.tool_kind_values.ToolKind.IGNORED,
-            runtime_dependencies.tool_kind_values.ToolKind.MESSAGE,
-        }:
+        if identity.kind == runtime_dependencies.tool_kind_values.ToolKind.IGNORED:
             return []
+        if identity.kind == runtime_dependencies.tool_kind_values.ToolKind.MESSAGE:
+            return self._assignment_resumed(raw_event, identity, tool_call_native)
         finished = finish_dependencies.tool_finished_answers.finished_tool_result(
             tool_call_native.tool_response,
             identity,
@@ -143,6 +142,39 @@ class _ToolCallFinishes(_ToolCallStarts):
             ),
         )
         return events
+
+    def _assignment_resumed(
+        self,
+        raw_event: runtime_dependencies.raw_events.RawEvent,
+        identity: finish_dependencies.tool_result_models.FinishedToolIdentity,
+        tool_call_native: runtime_dependencies.records.ToolCallNative,
+    ) -> list[domain_dependencies.event_base.CanonicalEvent[domain_dependencies.event_base.EventPayload]]:
+        """Start the assignment of a finished async child again when this message resumed it.
+
+        Claude Code resumes a finished async child that gets a message, and the
+        result names the child. A message to a child that still runs resumes
+        nothing. With no known Agent call there is no fact: an assignment that
+        does not come from the Agent call never finishes, so its lead would wait
+        for it with no end.
+
+        Returns:
+            The new start of the assignment, or no event.
+
+        """
+        tool_response = tool_call_native.tool_response
+        if not isinstance(tool_response, runtime_dependencies.records.ToolResponse):
+            return []
+        resumed_actor_id = tool_response.resumed_agent_id
+        if not resumed_actor_id:
+            return []
+        agent_call_id = self.known_assignment_call(raw_event, resumed_actor_id)
+        if agent_call_id is None:
+            return []
+        return [
+            runtime_dependencies.tool_start_facts.assignment_resumed(
+                raw_event, identity.call_id, agent_call_id, identity.arguments,
+            ),
+        ]
 
     def _shell_finished(
         self,

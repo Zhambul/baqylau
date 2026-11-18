@@ -74,7 +74,6 @@ def _idle_actor_events(
             msg,
             context=source.raw_event.source_position,
         )
-    tool_calls.assignment_finished(source.raw_event, native_actor_id)
     assignment_id = claude_ids.assignment_id_from_claude_code_call(assignment_call)
     return [
         dependencies.support.event(

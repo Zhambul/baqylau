@@ -86,6 +86,8 @@ TRANSCRIPT_RESULT_KINDS = frozenset(
         ToolKind.BROWSER,
         ToolKind.WORKTREE,
         ToolKind.SKILL,
+        # A transcript result of a SendMessage call can tell that the call resumed a child.
+        ToolKind.MESSAGE,
     ),
 )
 

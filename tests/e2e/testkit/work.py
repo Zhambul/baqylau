@@ -135,9 +135,35 @@ class _WorkResolutionContext(Protocol):
     _client: BaqylauClient
     _wait_policy: WaitPolicy
 
+    def _send_lead_turn(self, session: SessionRef, prompt: str) -> TurnRef: ...
+
 
 class WorkResolution:
     """Resolve work requests to live work references."""
+
+    def resume(self: _WorkResolutionContext, spec: SessionSpec, work: WorkRef, prompt: str) -> WorkRef:
+        """Give the finished subagent of one work item more work.
+
+        The subagent gets the work as a note, not as a prompt, so the new work
+        has no prompt turn of its own: its turn is the lead turn that sent it.
+        The new work keeps the assignment of the first work, because the next
+        result of the subagent finishes that assignment again.
+
+        Returns:
+            The new work reference.
+
+        Raises:
+            AssertionError: If the work has no subagent that a message can reach.
+
+        """
+        if work.assignment is None or work.worker.address is None:
+            msg = f"work {work.requested_prompt!r} has no subagent to resume"
+            raise AssertionError(msg)
+        request_turn = self._send_lead_turn(
+            work.session,
+            work_delegation.resume_prompt(spec.harness, work.worker.address, prompt),
+        )
+        return WorkRef(work.session, prompt, request_turn, work.worker, request_turn, work.assignment)
 
     def _resolve(
         self: _WorkResolutionContext,

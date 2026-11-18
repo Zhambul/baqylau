@@ -72,6 +72,27 @@ def assign_work(
 
 @when(
     parsers.parse(
+        'I resume the worker of work "{work_name}" in session "{session_name}" as work "{new_work_name}" with prompt',
+    ),
+)
+def resume_work(
+    work_launch_context: WorkLaunchContext,
+    work_name: str,
+    session_name: str,
+    new_work_name: str,
+    docstring: str,
+) -> None:
+    """Give the finished subagent of one work item more work."""
+    work = work_launch_context.driver.resume(
+        work_launch_context.session_specs.get(session_name),
+        work_launch_context.works.get(work_name),
+        docstring.strip(),
+    )
+    _bind_work(work_launch_context.works, work_launch_context.turns, new_work_name, work)
+
+
+@when(
+    parsers.parse(
         'I request interruption of work "{work_name}" in session "{session_name}" as worker control "{control_name}"',
     ),
 )

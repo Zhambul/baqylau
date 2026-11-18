@@ -90,6 +90,37 @@ def assignment_started(
     return support.event(raw_event, draft)
 
 
+def assignment_resumed(
+    raw_event: raw_events.RawEvent,
+    message_call_id: claude_ids.ClaudeCodeCallId,
+    agent_call_id: claude_ids.ClaudeCodeCallId,
+    arguments: records.ToolArguments,
+) -> event_base.CanonicalEvent[event_base.EventPayload]:
+    """Map a message that resumed a finished async child.
+
+    The child works for its Agent call again, and its next task notification
+    finishes the assignment of that call again. So the fact starts that
+    assignment again. The message call gives the fact its identity, because
+    each resume is a new start.
+
+    Returns:
+        The assignment start event with the message summary, the recipient, and the message.
+
+    """
+    assignment_id = claude_ids.assignment_id_from_claude_code_call(agent_call_id)
+    message = arguments.content or arguments.message
+    recipient = arguments.recipient or arguments.to
+    payload = event_actor.ActorAssignmentStarted(
+        assignment_id,
+        support.content(arguments.summary or message or ""),
+        actor_name=recipient,
+        prompt=support.content(message, markdown=True) if message else None,
+        by_assigner=True,
+    )
+    draft = support.CanonicalEventDraft("actor_assignment", str(assignment_id), f"started:{message_call_id}", payload)
+    return support.event(raw_event, draft)
+
+
 def actor_message(
     raw_event: raw_events.RawEvent,
     call_id: claude_ids.ClaudeCodeCallId,

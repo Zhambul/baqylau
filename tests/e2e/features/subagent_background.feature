@@ -47,3 +47,27 @@ Feature: a lead is released by a background subagent
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
+
+  Scenario Outline: a lead waits in the background for a subagent that it resumed
+    # Harness limit: claude_code only. The scenario resumes a finished subagent with the SendMessage tool of Claude Code.
+    Given session configuration "primary" uses <harness> with model <model> and low effort
+    When I launch session "primary" and assign work "first pass" to the background subagent with prompt
+      """
+      Reply only with FIRST_PASS_DONE.
+      """
+    Then work "first pass" completes
+    And work "first pass" has final answer 'FIRST_PASS_DONE'
+    And work "first pass" releases the lead
+    When I resume the worker of work "first pass" in session "primary" as work "second pass" with prompt
+      """
+      Run the exact foreground shell command `sleep 20`. After it finishes,
+      reply only with SECOND_PASS_DONE.
+      """
+    Then subagent work "second pass" is running while its lead has status awaiting_background
+    And work "second pass" completes
+    And work "second pass" has final answer 'SECOND_PASS_DONE'
+    And work "second pass" releases the lead
+
+    Examples:
+      | harness     | model |
+      | claude_code | haiku |

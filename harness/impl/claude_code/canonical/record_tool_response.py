@@ -55,6 +55,10 @@ class ToolResponse(BaseModel):
     status: str | None = None
     name: str | None = None
     external_agent_id: Annotated[str | None, Field(alias="agentId")] = None
+    # The finished async subagent that a SendMessage call started again (Claude
+    # Code 2.1.327 writes it). A message to a subagent that still runs has no
+    # such key.
+    resumed_agent_id: Annotated[ClaudeCodeActorId | None, Field(alias="resumedAgentId")] = None
     agent_id: ClaudeCodeActorId | None = None
     teammate_id: ClaudeCodeActorId | None = None
     team_name: str | None = None
