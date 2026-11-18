@@ -27,6 +27,7 @@ import pyte
 
 from terminal.impl.pty import descendants, runtime
 from terminal.impl.pty.query import TerminalQueryResponder
+from terminal.impl.pty.screen import TerminalScreen
 from terminal.models.values import WindowId
 
 if TYPE_CHECKING:
@@ -176,7 +177,7 @@ def open_window(
         The pty window.
 
     """
-    screen = pyte.Screen(COLUMNS, LINES)
+    screen = TerminalScreen(COLUMNS, LINES)
     process, controller = runtime.open_process(
         command,
         working_directory,
