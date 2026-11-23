@@ -220,6 +220,14 @@ class AssistantRecord(BaseModel):
     stream_cut_cause: Annotated[str | None, Field(alias="streamCutCause")] = None
     stream_cut_error: Annotated[ForeignMetadata | None, Field(alias="streamCutError")] = None
     stream_watchdog_gave_up: Annotated[bool | None, Field(alias="streamWatchdogGaveUp")] = None
+    # Claude Code 2.1.328 or earlier gives the local time that it sent with
+    # the request of a reply, when the model uses per-turn timing (for
+    # example "2026-11-23T11:12:28+08:00"). It also marks an error reply that
+    # a resend cannot repair, for example a billing error (true). The binary
+    # writes both, but no live record and no e2e record has them yet. Nothing
+    # here reads them.
+    per_turn_timing: Annotated[str | None, Field(alias="perTurnTiming")] = None
+    resend_cannot_cure: Annotated[bool | None, Field(alias="resendCannotCure")] = None
 
 
 class SystemRecord(BaseModel):

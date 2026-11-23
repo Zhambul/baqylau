@@ -369,6 +369,8 @@ made_by  # AssistantRecord Claude 2.1.325 field
 stream_cut_cause  # AssistantRecord Claude 2.1.330 e2e field
 stream_cut_error  # AssistantRecord Claude 2.1.330 e2e field
 stream_watchdog_gave_up  # AssistantRecord Claude 2.1.330 e2e field
+per_turn_timing  # AssistantRecord Claude 2.1.330 binary field
+resend_cannot_cure  # AssistantRecord Claude 2.1.330 binary field
 api_error_params  # AssistantRecord Claude 2.1.296 field
 request_ref  # AssistantRecord Claude 2.1.300 field
 usage_limit_note  # UserRecord Claude 2.1.296 field
