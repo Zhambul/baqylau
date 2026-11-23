@@ -1,15 +1,33 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Apply answers to Claude Code question dialog rows."""
 
+from collections.abc import Callable
+
+from harness.impl.claude_code.canonical.records import Question
 from harness.impl.claude_code.controls import (
     ask_navigation,
     ask_option_selection,
+    ask_poll,
     askdialog_screen as ask_screen,
     screen_driver as screen_actions,
 )
 from harness.impl.claude_code.controls.ask_models import AnswerDraft, AskContext, AskError
 
 STEP_TIMEOUT_SECONDS = 2.5
+
+
+def _advanced_past(questions: list[Question], question_index: int) -> Callable[[str], bool]:
+    """Build a check that the dialog left one question.
+
+    Returns:
+        A check that is true when the dialog shows another question, the review, or nothing.
+
+    """
+    return lambda current_screen: (
+        ask_screen.current_question(current_screen, questions) != question_index
+        or ask_screen.review_open(current_screen)
+        or not ask_screen.dialog_open(current_screen)
+    )
 
 
 def advance_multiple_choice(ask_context: AskContext, question_index: int) -> None:
@@ -24,11 +42,7 @@ def advance_multiple_choice(ask_context: AskContext, question_index: int) -> Non
     screen, advanced = screen_actions.poll_until(
         ask_context.screen_driver,
         ask_context.window_id,
-        lambda current_screen: (
-            ask_screen.current_question(current_screen, ask_context.questions) != question_index
-            or ask_screen.review_open(current_screen)
-            or not ask_screen.dialog_open(current_screen)
-        ),
+        _advanced_past(ask_context.questions, question_index),
         STEP_TIMEOUT_SECONDS,
         ask_context.sleep,
     )
@@ -81,7 +95,33 @@ def answer_single_choice(
         raise AskError(message, f"no answer for {question_preview!r}")
     selected_digit = str(labels.index(selected_labels[0]) + 1)
     ask_navigation.cursor_to(ask_context, ask_navigation.digit_matches(selected_digit), f"option {selected_digit}")
+    _choose_selected_row(ask_context, question_index, selected_digit)
+
+
+def _choose_selected_row(ask_context: AskContext, question_index: int, selected_digit: str) -> None:
+    """Press Enter on the selected row, and one more time when Claude Code dropped it.
+
+    Claude Code can drop the Enter that answers a new question dialog. In the
+    e2e under load (2026-11-23), this happened 3 times in about 30 runs, and
+    with a wait of 15 s the dialog stayed on the same question, so the Enter
+    was lost, not late. The second Enter goes only when the dialog still shows
+    the same question with the cursor on the selected row, so it cannot answer
+    another question. The caller reports a dialog that still does not move.
+    """
     ask_context.screen_driver.send_key(ask_context.window_id, "enter")
+    screen, advanced = screen_actions.poll_until(
+        ask_context.screen_driver,
+        ask_context.window_id,
+        _advanced_past(ask_context.questions, question_index),
+        STEP_TIMEOUT_SECONDS,
+        ask_context.sleep,
+    )
+    still_waits = (
+        ask_screen.current_question(screen, ask_context.questions) == question_index
+        and ask_poll.matching_cursor(screen, ask_navigation.digit_matches(selected_digit))
+    )
+    if not advanced and still_waits:
+        ask_context.screen_driver.send_key(ask_context.window_id, "enter")
 
 
 def answer_question(ask_context: AskContext, question_index: int, answer_draft: AnswerDraft) -> None:
