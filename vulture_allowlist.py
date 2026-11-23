@@ -366,6 +366,9 @@ prompt_cache_requested  # AssistantRecord Claude 2.1.318 field
 tool_input_stream_ms  # AssistantRecord Claude 2.1.319 field
 failed_response_had_no_tool_call  # AssistantRecord Claude 2.1.319 field
 made_by  # AssistantRecord Claude 2.1.325 field
+stream_cut_cause  # AssistantRecord Claude 2.1.330 e2e field
+stream_cut_error  # AssistantRecord Claude 2.1.330 e2e field
+stream_watchdog_gave_up  # AssistantRecord Claude 2.1.330 e2e field
 api_error_params  # AssistantRecord Claude 2.1.296 field
 request_ref  # AssistantRecord Claude 2.1.300 field
 usage_limit_note  # UserRecord Claude 2.1.296 field

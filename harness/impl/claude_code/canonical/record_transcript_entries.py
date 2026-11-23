@@ -209,6 +209,17 @@ class AssistantRecord(BaseModel):
     # Such a reply is not a model reply, so this model refuses them. Nothing
     # here reads the key.
     made_by: Annotated[Literal["model"] | None, Field(alias="madeBy")] = None
+    # Claude Code 2.1.328 or earlier writes a synthetic error reply when the
+    # stream of a reply stops, and names the cause (first seen in the 2.1.330
+    # e2e when the computer slept: "stream_suspended"). The binary can also
+    # write "watchdog", "timed_out", "server_error", "malformed_stream",
+    # "stream_truncated", "network_down" and "stale_connection". With
+    # "server_error" it adds the API error. When the stream watchdog stops a
+    # reply, it marks the reply. `isApiErrorMessage` already marks the reply,
+    # so nothing here reads these keys.
+    stream_cut_cause: Annotated[str | None, Field(alias="streamCutCause")] = None
+    stream_cut_error: Annotated[ForeignMetadata | None, Field(alias="streamCutError")] = None
+    stream_watchdog_gave_up: Annotated[bool | None, Field(alias="streamWatchdogGaveUp")] = None
 
 
 class SystemRecord(BaseModel):
