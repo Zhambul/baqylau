@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from harness.impl.claude_code.canonical import (
     hook_actors,
     hook_lifecycle,
+    hook_prompts,
     hook_tools,
     records,
 )
@@ -42,6 +43,9 @@ def translate_hook(
         turn_semantics,
         selection_semantics,
     )
+    if translated is not None:
+        return translated
+    translated = hook_prompts.prompt_hook_events(raw_event, hook, turn_semantics)
     if translated is not None:
         return translated
     translated = hook_tools.tool_hook_events(
