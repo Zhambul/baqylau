@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Open the lead turn when Claude Code sends a task notification to the model.
+"""Open the lead turn when Claude Code sends a task notification or a peer message to the model.
 
 When the last subagent of a lead is done, Claude Code sends its notification to
 the model at once, and the `UserPromptSubmit` hook of the notification comes
@@ -7,7 +7,9 @@ first. The transcript gives the notification of a subagent to the subagent, so
 the lead turn opened only with the first reply. In the time between, the lead
 showed as waiting for the person, but it thought (live, 2026-11-23: the
 dashboard showed the session green for 18 s, and the reply has
-`thinkingDurationMs: 17025`).
+`thinkingDurationMs: 17025`). The message of a subagent to its lead (a peer
+message) opened its turn late too, and a Stop hook that came before the first
+reply closed no turn (live, 2026-11-18, session ec3ffab7).
 """
 
 import json
@@ -70,6 +72,16 @@ def test_a_notification_hook_opens_the_lead_turn() -> None:
     assert [started.turn_id for started in payloads(opened, event_conversation.TurnStarted)] == [turn]
     assert not payloads(replied, event_conversation.TurnStarted)
     assert {fact.turn_id for fact in replied.canonical_events} == {turn}
+
+
+def test_a_peer_message_hook_opens_the_lead_turn() -> None:
+    """Open the lead turn from the hook of a message that a subagent sends to its lead."""
+    hook = _hook('<agent-message from="ac1fae2ce84c5a4f6">\nQuestion on the operation map of two modules.')
+
+    opened = ClaudeCanonicalTranslator().translate(hook)
+
+    turn = prompt_turn_id(hook, ClaudeCodePromptId(PROMPT_ID))
+    assert [started.turn_id for started in payloads(opened, event_conversation.TurnStarted)] == [turn]
 
 
 def test_a_person_prompt_hook_opens_no_turn() -> None:

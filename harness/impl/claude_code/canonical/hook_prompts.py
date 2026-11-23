@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""Open the lead turn of a task notification from its prompt hook."""
+"""Open the lead turn of a task notification or a peer message from its prompt hook."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 PROMPT_HOOK = "UserPromptSubmit"
 TASK_NOTIFICATION_START = "<task-notification>"
+PEER_MESSAGE_START = "<agent-message "
 
 
 def prompt_hook_events(
@@ -24,16 +25,18 @@ def prompt_hook_events(
     hook: records.HookPayload,
     turn_semantics: TurnSemantics,
 ) -> list[CanonicalEvent[EventPayload]] | None:
-    """Open the lead turn when Claude Code sends a task notification to the model.
+    """Open the lead turn when Claude Code sends a task notification or a peer message to the model.
 
     Claude Code sends the notification of a finished subagent, background
-    command or monitor to the model as a prompt, and the prompt hook of the
-    notification comes at once. The transcript gives the notification of a
-    subagent to that subagent, so before, only the first reply of the lead
-    opened its turn. Until that reply, the lead showed as waiting for the
-    person, also when its last subagent was done and it thought (live,
-    2026-11-23: 18 s). A notification that goes only into the transcript sends
-    no request to the model and has no prompt hook.
+    command or monitor, and the message of a subagent to its lead, to the
+    model as a prompt. The prompt hook comes at once. The transcript gives the
+    notification of a subagent to that subagent, and a peer message opens no
+    turn there, so before, only the first reply of the lead opened its turn.
+    Until that reply, the lead showed as waiting for the person, also when its
+    last subagent was done and it thought (live, 2026-11-23: 18 s). A Stop hook
+    that came before the first reply closed no turn, and the later turns of
+    the lead closed one by one out of step. A notification that goes only into
+    the transcript sends no request to the model and has no prompt hook.
 
     An ordinary prompt opens its turn from its transcript record, which names
     the prompt message, so its hook opens no turn.
@@ -45,7 +48,7 @@ def prompt_hook_events(
     if hook.hook_event_name != PROMPT_HOOK:
         return None
     prompt = (hook.prompt or "").lstrip()
-    if raw_event.parent_actor_id is not None or not prompt.startswith(TASK_NOTIFICATION_START):
+    if raw_event.parent_actor_id is not None or not prompt.startswith((TASK_NOTIFICATION_START, PEER_MESSAGE_START)):
         return []
     turn_id = turn_semantics.prompt_turn(raw_event, hook.prompt_id, hook_delivery(raw_event, hook))
     if not turn_semantics.begin(raw_event, turn_id):
