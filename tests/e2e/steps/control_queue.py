@@ -9,8 +9,7 @@ from typing import TYPE_CHECKING
 from pytest_bdd import parsers, then
 
 if TYPE_CHECKING:
-    from sdk import client as sdk_client
-    from tests.e2e.testkit.references import Sessions
+    from api.application.models.preferences.composer_state_response import ComposerQueueResponse
     from tests.e2e.testkit.session_contexts import SessionControlContext
 
 QUEUE_POLL_SECONDS = 0.05
@@ -37,9 +36,7 @@ def session_has_durable_queued_prompt(
     expected = [(session_control_context.controls.get(control_name).request_id, text)]
     deadline = time.monotonic() + session_control_context.wait_policy.pipeline
     while True:
-        queue = session_control_context.prompts.client.preferences.session_state(
-            session_control_context.prompts.sessions.get(session_name),
-        ).composer.queue
+        queue = _queue(session_control_context, session_name)
         if queue is not None:
             messages = [(message.request_id, message.text) for message in queue.messages]
             if messages == expected:
@@ -52,10 +49,28 @@ def session_has_durable_queued_prompt(
 
 @then(parsers.parse('session "{session_name}" has no queued prompts after a fresh application read'))
 def session_has_no_durable_queued_prompts(
-    client: sdk_client.BaqylauClient,
-    sessions: Sessions,
+    session_control_context: SessionControlContext,
     session_name: str,
 ) -> None:
-    """Check that a session has no durable queued prompts."""
-    queue = client.preferences.session_state(sessions.get(session_name)).composer.queue
-    assert queue is None
+    """Wait until a session has no durable queued prompts.
+
+    Baqylau removes a delivered prompt from the queue just after it stores the
+    facts of the prompt. A read just after the answer can come before that
+    (live e2e, 2026-11-24: the prompt and its answer came 18 ms apart).
+
+    Raises:
+        AssertionError: If the queue is not empty before the deadline.
+
+    """
+    deadline = time.monotonic() + session_control_context.wait_policy.pipeline
+    while _queue(session_control_context, session_name) is not None:
+        if time.monotonic() >= deadline:
+            message = f"session {session_name!r} still has queued prompts"
+            raise AssertionError(message)
+        time.sleep(QUEUE_POLL_SECONDS)
+
+
+def _queue(session_control_context: SessionControlContext, session_name: str) -> ComposerQueueResponse | None:
+    return session_control_context.prompts.client.preferences.session_state(
+        session_control_context.prompts.sessions.get(session_name),
+    ).composer.queue
