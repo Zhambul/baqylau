@@ -52,25 +52,41 @@ only from the sessions of the user: on 2026-11-24, a compaction key of 2.1.327
 was in 10 of 65 live compaction records and in no e2e record. A failure can
 also hide in a step under a `translated` verdict, when another step of the
 record gave facts. So also find the live records with a failed step since the
-previous version came:
+previous version came. A failed step that the current code reads is an old
+failure, for example of a session that still runs and was not processed again.
+The script parses each failed payload with the current code, and tells which
+ones it reads:
 
 ```sh
-stat -f %m ~/.local/share/claude/versions/<previous version>
-sqlite3 -readonly ~/.local/share/baqylau/main.db "
-  SELECT r.session_id, r.id, json_extract(step.value, '\$.reason')
-  FROM sessions s
-  CROSS JOIN raw_events r ON r.session_id = s.session_id AND r.observed_at > <that time>
-  CROSS JOIN interpretation_journals j
-    ON j.history_revision = 'default' AND j.raw_event_id = r.raw_event_id,
-  json_each(j.proposal, '\$.stored_steps') AS step
-  WHERE json_extract(step.value, '\$.decision') = 'translation_failed'"
+.venv/bin/python - "$(stat -f %m ~/.local/share/claude/versions/<previous version>)" <<'PY'
+import os, sqlite3, sys, zlib
+from harness.impl.claude_code.canonical.transcript_parser import parse_line
+db = sqlite3.connect(f"file:{os.path.expanduser('~/.local/share/baqylau/main.db')}?mode=ro", uri=True)
+for raw_id, session_id, source_type, codec, payload in db.execute("""
+    SELECT DISTINCT r.id, r.session_id, r.source_type, r.payload_codec, r.payload FROM sessions s
+    CROSS JOIN raw_events r ON r.session_id = s.session_id AND r.observed_at > ?
+    CROSS JOIN interpretation_journals j
+      ON j.history_revision = 'default' AND j.raw_event_id = r.raw_event_id,
+    json_each(j.proposal, '$.stored_steps') AS step
+    WHERE json_extract(step.value, '$.decision') = 'translation_failed'""", (sys.argv[1],)):
+    line = (zlib.decompress(payload) if codec == "zlib" else payload).decode()
+    try:
+        parse_line(line)
+        verdict = "old: the current code reads it"
+    except Exception as error:  # noqa: BLE001
+        verdict = f"new: {error}"
+    print(session_id, raw_id, source_type, verdict)
+PY
 ```
 
-Sort each failed step in section 3, as you sort a failure of the e2e.
+- **old**: write its session for section 6, and do not sort it as a failure.
+- **new**: sort it in section 3, as you sort a failure of the e2e. A record
+  that is not a transcript record (for example a hook) is always "new": read
+  its step reason with the `audit-debug` skill.
 
-If all tests pass in the three runs and no live step failed, there is nothing
-to change. Do not commit and do not deploy. End the run with "Claude Code <new
-version>: the e2e passed, no change needed".
+If all tests pass in the three runs and the script shows no "new" record,
+there is nothing to change. Do not commit and do not deploy. End the run with
+"Claude Code <new version>: the e2e passed, no change needed".
 
 ## 3. Sort each failure
 
