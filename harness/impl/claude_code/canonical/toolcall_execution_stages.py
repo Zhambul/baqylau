@@ -236,7 +236,12 @@ class _ToolCallStarts(_ToolCallBackgroundTasks):
             # transcript and gives the plan text only to the PreToolUse hook. The
             # first writer of a fact is kept, so an empty plan from the transcript
             # hid the hook's plan. A call without plan text makes no fact.
-            if not arguments.plan:
+            # Claude Code 2.1.330 writes the plan file of the time of the reply
+            # in the transcript. When the same reply first writes a new plan
+            # file, that text is the old plan, and the transcript can come
+            # before the hook (e2e, 2026-11-23). So only a hook gives the plan:
+            # it has the plan that the dialog shows.
+            if not arguments.plan or raw_event.source_type not in {"hook", "teammate_hook"}:
                 return []
             attention_id = runtime_dependencies.ids.attention_id_from_claude_code_call(call_id)
             payload = domain_dependencies.event_work.PlanProposed(
