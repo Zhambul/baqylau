@@ -106,6 +106,9 @@ def wait_for_advance(ask_context: AskContext, question_index: int) -> None:
 def next_question_index(ask_context: AskContext, previous_question_index: int) -> int | None:
     """Return the next visible question index.
 
+    A dialog ends before the driver answered only in its review, for example
+    when the person answered each question in the terminal.
+
     Returns:
         The next index, or None when the question flow is complete.
 
@@ -113,8 +116,8 @@ def next_question_index(ask_context: AskContext, previous_question_index: int) -
         AskError: If the visible question is unknown or did not advance.
 
     """
-    screen = ask_context.screen_driver.read_text(ask_context.window_id) or ""
-    if ask_screen.review_open(screen) or not ask_screen.dialog_open(screen):
+    screen, ended = ask_review.wait_for_next_step(ask_context, answered=previous_question_index >= 0)
+    if ended:
         return None
     question_index = ask_screen.current_question(screen, ask_context.questions)
     if question_index is None:
