@@ -30,7 +30,9 @@ TOOL_USE_ID_TAG = "tool-use-id"
 # "__orphan_summary__:shell" or "__orphan_summary_live__:<task ID>", and the
 # status "stopped" or "failed". It has no tool call ID. A task in the note can
 # also have its own end notification, but this is not always true. baqylau
-# does not end a task from this note.
+# does not end a task from this note: the exit of the earlier process ended
+# the session, and a session end already ends each running shell and
+# assignment (`actor_end.ended_with_session`).
 ORPHAN_SUMMARY_TASK = re.compile(rf"<{TASK_ID_TAG}>\s*__orphan_summary")
 
 
