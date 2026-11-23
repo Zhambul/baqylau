@@ -114,23 +114,38 @@ def test_claude_usage_limit_of_lead_only(*, subagent: bool) -> None:
     assert goals == expected
 
 
-def test_claude_usage_limit_reset_is_active() -> None:
-    """Verify the automatic continuation after a usage limit makes the goal active again."""
-    reset = ClaudeCanonicalTranslator().translate(
+@pytest.mark.parametrize(
+    ("notice", "state"),
+    [
+        ("Usage limit reset \u00b7 continuing automatically", work_state.GoalState.ACTIVE),
+        (
+            "Goal paused \u00b7 goal checks kept finding it unmet this turn \u00b7 send a message to continue",
+            work_state.GoalState.PAUSED,
+        ),
+    ],
+    ids=["usage-limit-reset", "goal-paused"],
+)
+def test_claude_goal_notice_changes_known_goal(notice: str, state: work_state.GoalState) -> None:
+    """Verify a notice that names no goal changes the state of the known goal.
+
+    Claude Code continues the work after a usage limit by itself, and pauses a
+    goal when its checks kept finding it unmet in one turn.
+    """
+    translated = ClaudeCanonicalTranslator().translate(
         raw_event(
             {
                 fixture.TYPE_FIELD: fixture.SYSTEM,
                 fixture.SUBTYPE: "informational",
-                fixture.UUID_FIELD: "usage-limit-reset",
-                fixture.CONTENT_FIELD: "Usage limit reset · continuing automatically",
+                fixture.UUID_FIELD: "goal-notice",
+                fixture.CONTENT_FIELD: notice,
             },
             harness=CLAUDE_CODE_HARNESS,
             source_type=fixture.TRANSCRIPT_SOURCE,
-            raw_event_id="usage-limit-reset",
+            raw_event_id="goal-notice",
         ),
     )
-    assert [event.payload for event in payloads(reset, event_work.GoalChanged)] == [
-        event_work.GoalChanged(None, work_state.GoalState.ACTIVE, None),
+    assert [event.payload for event in payloads(translated, event_work.GoalChanged)] == [
+        event_work.GoalChanged(None, state, None),
     ]
 
 

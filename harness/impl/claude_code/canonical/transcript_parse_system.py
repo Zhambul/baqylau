@@ -22,6 +22,7 @@ from harness.impl.claude_code.canonical.transcript_model_notifications import Tr
 from harness.impl.claude_code.canonical.transcript_user_text import strip_recap_hint as _strip_recap_hint
 
 USAGE_LIMIT_RESET = "Usage limit reset"
+GOAL_PAUSED = "Goal paused"
 # The number in the warning is the cap, which a person can change.
 BLOCK_CAP_WARNING = re.compile(r"^A hook blocked the turn from ending \d+ consecutive times")
 
@@ -83,4 +84,9 @@ def _goal_record(content: str) -> GoalTranscriptRecord | None:
         # Claude Code continues the work after a usage limit by itself. The
         # record names no goal, so the known goal is active again.
         return GoalTranscriptRecord(None, "active", None)
+    if content.startswith(GOAL_PAUSED):
+        # Claude Code pauses a goal when its checks kept finding it unmet in
+        # one turn (live: after a Stop hook blocked the end 9 times). The next
+        # goal check gives the state again.
+        return GoalTranscriptRecord(None, "paused", None)
     return None
