@@ -121,7 +121,7 @@ def test_claude_team_idle_deduplicates_one_worker() -> None:
                         '<teammate-message teammate_id="worker-one">'
                         '{"type":"idle_notification","from":"worker-one",'
                         '"timestamp":"2026-08-25T00:00:01Z",'
-                        '"idleReason":"available"}'
+                        '"idleReason":"available","result":"DONE"}'
                         "</teammate-message>\n"
                         "This came from another Claude session."
                     ),
@@ -141,6 +141,8 @@ def test_claude_team_idle_deduplicates_one_worker() -> None:
     finished_event = finished[0]
     assert finished_event.payload.assignment_id == fixture.AGENT_TOOL_ONE_ID
     assert finished_event.payload.outcome == fixture.SUCCEEDED
+    # The final answer is in the notice. The transcript of the teammate can come later.
+    assert text_of(finished_event.payload.result) == "DONE"
 
 
 def test_claude_task_notice_finishes_actor() -> None:

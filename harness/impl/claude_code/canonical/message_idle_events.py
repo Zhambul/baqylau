@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Translate Claude Code idle and team messages."""
 
+from domain.content import Content
 from harness.impl.claude_code import ids as claude_ids
 from harness.impl.claude_code.canonical import (
     message_collaboration_dependencies as dependencies,
@@ -86,13 +87,28 @@ def _idle_actor_events(
                 dependencies.event_actor.ActorAssignmentFinished(
                     assignment_id,
                     _idle_outcome(notification),
-                    dependencies.support.content(notification.failure_reason) if notification.failure_reason else None,
+                    _idle_result(notification),
                     None,
                 ),
                 occurred_at=dependencies.support.timestamp(notification.timestamp),
             ),
         ),
     ]
+
+
+def _idle_result(notification: records.TeammateIdleNotificationDocument) -> Content | None:
+    """Return the failure of a failed teammate, or else its final answer.
+
+    The final answer is in the notice, so the result does not depend on the
+    transcript of the teammate. That transcript can come after the notice
+    (live e2e, 2026-11-24), and the first finish fact is kept.
+
+    Returns:
+        The result content, or None when the notice has none.
+
+    """
+    text = notification.failure_reason or notification.result
+    return dependencies.support.content(text) if text else None
 
 
 def _idle_outcome(notification: records.TeammateIdleNotificationDocument) -> dependencies.outcomes.Outcome:
