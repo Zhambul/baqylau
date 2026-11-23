@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""The type gate runs of one test run share one mypy cache, and a cached error still fails the gate."""
+"""The type gate runs of one test process share one mypy cache, and a cached error still fails the gate."""
 
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ VIOLATION = "def broken() -> int:\n    return 'wrong'\n"
 
 
 def test_type_gate_writes_the_run_cache(tmp_path: Path) -> None:
-    """The mypy cache is in the temporary directory of the run, not in the package."""
+    """The mypy cache is in the temporary directory of the test process, not in the package."""
     fixtures.create_package(tmp_path)
 
     completed = fixtures.invoke(tmp_path, "types")

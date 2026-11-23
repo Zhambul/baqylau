@@ -5,9 +5,16 @@ Claude Code announces no turn boundary of its own: its Stop hook says a turn
 ENDED and nothing at all says one began, so every fact it reports used to carry
 no turn. The user's PROMPT is the boundary — a turn is the answer to something
 somebody asked — so a prompt opens one and everything until the Stop rides it.
+The prompt hook of a task notification or a peer message opens the turn of the
+lead (`hook_prompts`): the transcript gives no prompt record of the lead for it.
 A slash command and a bash mode command are different: they open no turn,
 because they can run locally and get no answer. The first answer to a command
 opens its turn.
+
+The hooks come at once, and the transcript comes later. So a Stop hook can
+come before the final reply of its turn, and before the prompt record of its
+own turn (`holds_early_stop`). A reply that ends a turn keeps its facts in that
+turn, also when the next turn opened first.
 
 Kept per actor because a subagent's turns are its own, and per session because
 one translator serves every session in the process.

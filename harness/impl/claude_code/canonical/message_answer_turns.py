@@ -31,11 +31,12 @@ def answer_turn_events(
     """Open a turn for an answer that no prompt opened.
 
     Claude Code also answers input that opens no turn here: a slash command, a
-    monitor event, a teammate or peer message, or the notification of a
-    subagent. The first
-    record of such an answer opens its turn. The turn has the name that its
-    prompt gives when no turn of the actor used that name, and else the name
-    of the record.
+    teammate message, or a task notification or peer message. The prompt hook
+    of such a notice to the lead opens the turn of the lead (`hook_prompts`),
+    so here only a notice to a subagent, or a notice without that hook, gets
+    its turn. The first record of such an answer opens its turn. The turn has
+    the name that its prompt gives when no turn of the actor used that name,
+    and else the name of the record.
 
     Returns:
         The turn start event, or no events when the answer has a turn.

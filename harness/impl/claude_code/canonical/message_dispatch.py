@@ -50,8 +50,9 @@ def _answered_by_its_actor(raw_event: raw_events.RawEvent) -> bool:
 
     The source gives some lines of the lead transcript to another actor, for
     example the notification of a finished subagent to that subagent, for the
-    fact that ends its assignment. The lead answers such a line, and its
-    answer opens the turn of the lead.
+    fact that ends its assignment. The prompt hook of the notification opens
+    the turn of the lead (`hook_prompts`). Without that hook, the first answer
+    of the lead opens it.
 
     Returns:
         False for a lead transcript line that the source gave to another actor.
