@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from enum import StrEnum
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from harness.impl.claude_code.canonical.record_common import FOREIGN, OPEN_FOREIGN, ForeignMetadata
 from harness.impl.claude_code.canonical.record_tool_response import HookEffort, ToolResponse
@@ -16,7 +17,7 @@ from harness.impl.claude_code.canonical.record_transcript_common import (
     Origin,
     TurnPosition,
 )
-from harness.impl.claude_code.canonical.record_usage import MessageObject
+from harness.impl.claude_code.canonical.record_usage import SYNTHETIC_MODEL_ID, MessageObject
 from harness.impl.claude_code.ids import (
     ClaudeCodeSessionId,
 )
@@ -139,6 +140,13 @@ class UserRecord(BaseModel):
     usage_limit_note: Annotated[str | None, Field(alias="usageLimitNote")] = None
 
 
+class ReplyMaker(StrEnum):
+    """The maker of a reply that the assistant record model accepts (`madeBy`)."""
+
+    MODEL = "model"
+    OTHER = "other"
+
+
 class AssistantRecord(BaseModel):
     """Represent assistant record."""
 
@@ -204,11 +212,15 @@ class AssistantRecord(BaseModel):
     # marks the reply, so nothing here reads it.
     failed_response_had_no_tool_call: Annotated[bool | None, Field(alias="failedResponseHadNoToolCall")] = None
     # Claude Code 2.1.325 names who made the reply (corpus: "model", also on
-    # "Login expired" replies). Claude Code can also write "input" (a reply
-    # that came from the input) and "other" (a reply of an imported session).
-    # Such a reply is not a model reply, so this model refuses them. Nothing
-    # here reads the key.
-    made_by: Annotated[Literal["model"] | None, Field(alias="madeBy")] = None
+    # "Login expired" replies). Claude Code 2.1.330 also writes "other" on the
+    # synthetic "No response requested." reply that it adds when it resumes a
+    # session that stopped after an interrupt (live, 2026-11-23: 2 records).
+    # The binary can also write "input" (a reply that came from the input) and
+    # "other" on a reply of an imported session (model
+    # "claude-export-import"). Such a reply is not a model reply, so this
+    # model refuses "input", and refuses "other" on a reply that is not
+    # synthetic. Nothing here reads the key.
+    made_by: Annotated[ReplyMaker | None, Field(alias="madeBy")] = None
     # Claude Code 2.1.328 or earlier writes a synthetic error reply when the
     # stream of a reply stops, and names the cause (first seen in the 2.1.330
     # e2e when the computer slept: "stream_suspended"). The binary can also
@@ -228,6 +240,23 @@ class AssistantRecord(BaseModel):
     # here reads them.
     per_turn_timing: Annotated[str | None, Field(alias="perTurnTiming")] = None
     resend_cannot_cure: Annotated[bool | None, Field(alias="resendCannotCure")] = None
+
+    @model_validator(mode="after")
+    def _made_by_model_or_claude_code(self) -> Self:
+        """Refuse a reply of another maker, except a synthetic reply of Claude Code.
+
+        Returns:
+            The record.
+
+        Raises:
+            ValueError: If `madeBy` is "other" on a reply that is not synthetic.
+
+        """
+        model = None if self.message is None else self.message.model
+        if self.made_by == ReplyMaker.OTHER and model != SYNTHETIC_MODEL_ID:
+            message = 'madeBy "other" is known only on a synthetic reply'
+            raise ValueError(message)
+        return self
 
 
 class SystemRecord(BaseModel):

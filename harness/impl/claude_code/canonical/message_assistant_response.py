@@ -3,7 +3,8 @@
 
 from harness.impl.claude_code import model_names
 from harness.impl.claude_code.canonical import message_models, records, transcript
-from harness.impl.claude_code.canonical.support import SYNTHETIC_MODEL_ID, model_reference
+from harness.impl.claude_code.canonical.record_usage import SYNTHETIC_MODEL_ID
+from harness.impl.claude_code.canonical.support import model_reference
 
 
 def assistant_response(record: transcript.AssistantTranscriptRecord) -> message_models.AssistantResponse:

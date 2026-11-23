@@ -35,16 +35,13 @@ def answer_turn_events(
     subagent. The first
     record of such an answer opens its turn. The turn has the name that its
     prompt gives when no turn of the actor used that name, and else the name
-    of the record. The synthetic "No response requested." reply ends no turn,
-    so it opens none.
+    of the record.
 
     Returns:
         The turn start event, or no events when the answer has a turn.
 
     """
     raw_event = source.raw_event
-    if response.model.model_name == support.SYNTHETIC_MODEL_ID and not response.failed:
-        return []
     if not turn_semantics.waits_for_answer(raw_event, reply_identity(source, response)):
         return []
     turn_id = turn_semantics.unused_turn(raw_event, _prompt_turn(source), source.native_identity)

@@ -18,9 +18,6 @@ if TYPE_CHECKING:
     from harness.impl.claude_code.canonical.record_tool_response import HookPayload
     from harness.models.raw_events import RawEvent
 
-# The transcript's model field on a machine-injected assistant record. Not a
-# model: nothing selected it and nothing runs on it.
-SYNTHETIC_MODEL_ID = "<synthetic>"
 ContentValue = str | float | bool | BaseModel | None
 
 

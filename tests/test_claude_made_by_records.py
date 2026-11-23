@@ -5,8 +5,13 @@ Claude Code 2.1.325 adds `madeBy` to each assistant record, and
 `holdsPersonsWords` to a tool result that holds the words of the person. The
 strict models refused both keys, so each reply, each tool call and each
 refused question was a failed translation (e2e, 2026-11-14: 294 records;
-live: 69 records). The model accepts only `madeBy: "model"`: a reply that
-came from the input or from an imported session is not a model reply.
+live: 69 records). A reply that came from the input or from an imported
+session is not a model reply, so the model refuses it.
+
+Claude Code 2.1.330 also writes `madeBy: "other"` on its synthetic "No response
+requested." reply (live, 2026-11-23: 2 failed records, when Claude Code resumed
+two sessions after an interrupt and a restart of the computer). The model
+accepts "other" only on a synthetic reply, and that reply gives no fact.
 """
 
 import json
@@ -16,6 +21,7 @@ import pytest
 from pydantic import ValidationError
 
 from domain.event_work import QuestionAnswered, QuestionAsked
+from domain.records import RecordedTranslationDecision
 from harness.impl.claude_code.canonical.record_transcript_entries import AssistantRecord
 from harness.impl.claude_code.canonical.translator import ClaudeCanonicalTranslator
 from harness.models.raw_events import RawEvent
@@ -57,6 +63,19 @@ REFUSED_QUESTION = """
  "userType": "external", "entrypoint": "cli", "version": "2.1.325"}
 """
 
+# The live synthetic reply of Claude Code 2.1.330 after a resume, with a short folder and usage.
+NO_RESPONSE = """
+{"parentUuid": "927558fc-09fd-4f69-867f-696078ad2124", "isSidechain": false, "type": "assistant",
+ "uuid": "7f777e14-bae5-4fa4-9e0a-b3d0755b750a", "timestamp": "2026-11-23T03:12:26.364Z",
+ "message": {"diagnostics": null, "id": "fe8cbbed-6932-4df4-a0de-ae394c3a6983", "container": null,
+  "model": "<synthetic>", "role": "assistant", "stop_details": null, "stop_reason": "stop_sequence",
+  "stop_sequence": "", "type": "message", "usage": {"input_tokens": 0, "output_tokens": 0},
+  "content": [{"type": "text", "text": "No response requested."}], "context_management": null},
+ "isApiErrorMessage": false, "madeBy": "other", "userType": "external", "entrypoint": "cli",
+ "cwd": "/work/project", "sessionId": "ec3ffab7-fc20-4649-bb93-f704bec2313c", "version": "2.1.330",
+ "gitBranch": "main", "slug": "atomic-napping-alpaca"}
+"""
+
 
 def test_a_refused_question_is_answered() -> None:
     """Ask the question of a Claude Code 2.1.325 reply, and answer it from the refused result."""
@@ -76,6 +95,14 @@ def test_a_reply_not_from_the_model_is_refused(made_by: str) -> None:
 
     with pytest.raises(ValidationError, match="madeBy"):
         AssistantRecord.model_validate(record)
+
+
+def test_the_no_response_reply_has_no_fact() -> None:
+    """Give no fact for the synthetic "No response requested." reply of another maker."""
+    translation = ClaudeCanonicalTranslator().translate(_transcript_event(NO_RESPONSE, 0))
+
+    assert translation.canonical_events == ()
+    assert translation.decision == RecordedTranslationDecision.IGNORED_NONSEMANTIC
 
 
 def _transcript_event(line: str, position: int) -> RawEvent:

@@ -16,6 +16,10 @@ from harness.impl.claude_code.canonical.record_usage_base import (
     UsageSpeed,
 )
 
+# The transcript's model field on a machine-injected assistant record. Not a
+# model: nothing selected it and nothing runs on it.
+SYNTHETIC_MODEL_ID = "<synthetic>"
+
 
 class MessageUsage(BaseModel):
     """Represent message usage."""

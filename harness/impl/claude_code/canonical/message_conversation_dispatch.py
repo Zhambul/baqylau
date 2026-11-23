@@ -13,6 +13,7 @@ from harness.impl.claude_code.canonical.message_assistant_metrics import (
 from harness.impl.claude_code.canonical.message_assistant_response import assistant_response
 from harness.impl.claude_code.canonical.message_markers import compaction_event, recap_event
 from harness.impl.claude_code.canonical.message_result_state import results_events
+from harness.impl.claude_code.canonical.record_usage import SYNTHETIC_MODEL_ID
 
 
 def translate_conversation_record(
@@ -28,6 +29,12 @@ def translate_conversation_record(
     """
     if isinstance(record, transcript.AssistantTranscriptRecord):
         response = assistant_response(record)
+        if response.model.model_name == SYNTHETIC_MODEL_ID and not response.failed:
+            # Claude Code adds the synthetic "No response requested." reply,
+            # for example when it resumes a session that stopped after an
+            # interrupt. It is not an answer, so it opens no turn, ends no turn
+            # and is no message.
+            return []
         events = answer_turn_events(source, response, semantics.turns)
         events.extend(assistant_block_events(source, response, semantics.tool_calls))
         events.extend(assistant_model_events(source, response, semantics.selections))

@@ -593,9 +593,12 @@ WHERE r.session_id='<sid>' GROUP BY 1,2 ORDER BY 3 DESC;
   Code 2.1.317 added `pickedEffortModel` to the subagent sidecar (see the refused sidecar
   in the empty assignment card shape). Claude Code 2.1.325 added `madeBy` to each
   assistant record and `holdsPersonsWords` to a refused tool result. `AssistantRecord`
-  accepts only `madeBy: "model"`: a `literal_error` on `madeBy` with `"input"` (a reply
-  from the input) or `"other"` (an imported session) is not a new key. It is a reply that
-  the model did not make, and the dashboard has no design for it yet. Parse the failed
+  accepts `madeBy: "model"`, and `"other"` only on the synthetic "No response requested."
+  reply (Claude Code 2.1.330 writes it when it resumes a session after an interrupt; the
+  reply gives no fact). A `literal_error` on `madeBy` with `"input"` (a reply from the
+  input), or a value error for `"other"` on a reply that is not synthetic (the binary
+  writes it on an imported session, model `claude-export-import`), is not a new key. It is
+  a reply that the model did not make, and the dashboard has no design for it yet. Parse the failed
   payloads (zlib when `payload_codec='zlib'`) with `transcript_parser.parse_line` to see
   the refused key.
 
