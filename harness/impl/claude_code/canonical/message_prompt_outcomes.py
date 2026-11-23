@@ -3,7 +3,7 @@
 
 from dataclasses import replace
 
-from domain import event_base, event_conversation as conversation_events
+from domain import event_base, event_conversation as conversation_events, outcomes
 from harness.impl.claude_code.canonical import (
     message_models,
     message_prompt_dependencies as dependencies,
@@ -50,6 +50,30 @@ def resumed_prompt_events(
     started = prompt_turn(source, turn_semantics)
     created = replace(prompt_message.created, turn_id=turn_semantics.current(source.raw_event))
     return [*started, created]
+
+
+def block_cap_events(
+    source: message_models.TranscriptSource,
+    turn_semantics: dependencies.turns.TurnSemantics,
+) -> list[event_base.CanonicalEvent[event_base.EventPayload]]:
+    """Finish the turn of the last Stop hook feedback, which Claude Code ended with no answer.
+
+    Returns:
+        The turn finish, or no event when no turn is open.
+
+    """
+    turn_id = turn_semantics.ended_by_block_cap(source.raw_event)
+    if turn_id is None:
+        return []
+    draft = dependencies.raw_event_builders.CanonicalEventDraft(
+        subject_values.TURN_SUBJECT,
+        str(turn_id),
+        "finished",
+        conversation_events.TurnFinished(None, outcomes.Outcome.SUCCEEDED),
+        turn_id=turn_id,
+        occurred_at=source.occurred_at,
+    )
+    return [dependencies.support.event(source.raw_event, draft)]
 
 
 def delivered_prompt_events(

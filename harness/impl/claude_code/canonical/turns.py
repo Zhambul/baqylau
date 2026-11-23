@@ -16,6 +16,10 @@ come before the final reply of its turn, and before the prompt record of its
 own turn (`holds_early_stop`). A reply that ends a turn keeps its facts in that
 turn, also when the next turn opened first.
 
+Stop hook feedback opens a turn, because Claude Code continues with it. When a
+Stop hook blocked the end too many times, Claude Code writes the feedback and
+then ends the turn with no reply and no Stop hook (`ended_by_block_cap`).
+
 Kept per actor because a subagent's turns are its own, and per session because
 one translator serves every session in the process.
 
@@ -303,6 +307,22 @@ class _TurnCompletion(_OpenTurnLifecycle):
                 OpenTurn(session_id, actor_id, turn_id),
             )
             self._forget_queued_interrupts(session_id, actor_id)
+        return turn_id
+
+    def ended_by_block_cap(self, raw_event: RawEvent) -> TurnId | None:
+        """Close the turn that the last Stop hook feedback opened, when Claude Code ended it.
+
+        No reply and no Stop hook follow this end, so nothing waits for it:
+        a waiting close would make the next Stop hook confirm this turn, and
+        not close its own turn.
+
+        Returns:
+            The turn id, or None when no turn is open.
+
+        """
+        turn_id = self.close(raw_event)
+        if turn_id is not None:
+            self._forget_queued_interrupts(raw_event.session_id, raw_event.actor_id)
         return turn_id
 
 

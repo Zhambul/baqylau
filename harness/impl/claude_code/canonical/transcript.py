@@ -97,6 +97,7 @@ from harness.impl.claude_code.canonical.transcript_model_commands import (
 )
 from harness.impl.claude_code.canonical.transcript_model_core import (
     BadTranscriptRecord as BadTranscriptRecord,
+    BlockCapTranscriptRecord as BlockCapTranscriptRecord,
     CompactSummaryTranscriptRecord as CompactSummaryTranscriptRecord,
     CompactTranscriptRecord as CompactTranscriptRecord,
     PromptTranscriptRecord as PromptTranscriptRecord,

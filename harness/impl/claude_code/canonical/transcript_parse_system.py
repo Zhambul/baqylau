@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Parse Claude system transcript records."""
 
+import re
+
 from harness.impl.claude_code.canonical import records
 from harness.impl.claude_code.canonical.transcript_commands import (
     command_text as _command_text,
@@ -11,6 +13,7 @@ from harness.impl.claude_code.canonical.transcript_model_commands import (
     SlashCommandTranscriptRecord,
 )
 from harness.impl.claude_code.canonical.transcript_model_core import (
+    BlockCapTranscriptRecord,
     CompactTranscriptRecord,
     TextTranscriptRecord,
     TranscriptKind,
@@ -19,6 +22,8 @@ from harness.impl.claude_code.canonical.transcript_model_notifications import Tr
 from harness.impl.claude_code.canonical.transcript_user_text import strip_recap_hint as _strip_recap_hint
 
 USAGE_LIMIT_RESET = "Usage limit reset"
+# The number in the warning is the cap, which a person can change.
+BLOCK_CAP_WARNING = re.compile(r"^A hook blocked the turn from ending \d+ consecutive times")
 
 
 def _parse_system_record(line: str) -> TranscriptRecord | None:
@@ -36,8 +41,14 @@ def _parse_system_record(line: str) -> TranscriptRecord | None:
     if system_record.subtype == "local_command" and isinstance(system_record.content, str):
         return _local_command_record(system_record.content)
     if isinstance(system_record.content, str):
-        return _goal_record(system_record.content)
+        return _content_record(system_record.subtype, system_record.content)
     return None
+
+
+def _content_record(subtype: str | None, content: str) -> BlockCapTranscriptRecord | GoalTranscriptRecord | None:
+    if subtype == "informational" and BLOCK_CAP_WARNING.match(content):
+        return BlockCapTranscriptRecord()
+    return _goal_record(content)
 
 
 def _compact_system_record(system_record: records.SystemRecord) -> CompactTranscriptRecord:

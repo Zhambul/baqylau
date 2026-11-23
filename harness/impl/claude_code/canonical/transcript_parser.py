@@ -31,6 +31,7 @@ KINDS = (
     "background_command_completed",
     "goal",
     TranscriptKind.QUEUE_RETURNED.value,
+    TranscriptKind.BLOCK_CAP.value,
 )
 
 

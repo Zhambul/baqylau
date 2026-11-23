@@ -26,6 +26,7 @@ class TranscriptKind(StrEnum):
     BACKGROUND_COMMAND_COMPLETED = "background_command_completed"
     GOAL = "goal"
     QUEUE_RETURNED = "queue_returned"
+    BLOCK_CAP = "block_cap"
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,19 @@ class CompactSummaryTranscriptRecord:
     before_tokens: int | None = None
     after_tokens: int | None = None
     kind: TranscriptKind = TranscriptKind.COMPACT_SUMMARY
+
+
+@dataclass(frozen=True)
+class BlockCapTranscriptRecord:
+    """Represent the end of a turn that a Stop hook blocked too many times.
+
+    Claude Code ends a turn when a Stop hook blocked its end a number of
+    times in a row (9 by default, `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`). It
+    writes the last Stop hook feedback first, then this warning. No reply
+    and no Stop hook follow.
+    """
+
+    kind: TranscriptKind = TranscriptKind.BLOCK_CAP
 
 
 @dataclass(frozen=True)

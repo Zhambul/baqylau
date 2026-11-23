@@ -40,7 +40,9 @@ def test_a_stop_of_a_joined_prompt_stays_in_step() -> None:
     """Close the open turn with its answer when the Stop names a prompt that joined that turn.
 
     A prompt that comes while a turn is open joins that turn, so its id names
-    no turn (live: a prompt after a Stop hook feedback turn that got no answer).
+    no turn. Live, this came after a Stop hook feedback turn that Claude Code
+    ended with no answer, before that end closed the turn
+    (test_claude_stop_hook_cap.py).
     """
     application = ProviderGraph()
     support.process(application, support.session_start(EARLY_STOP), _record("first-prompt"))

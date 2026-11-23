@@ -19,6 +19,7 @@ from harness.impl.claude_code.canonical.transcript_model_commands import (
 )
 from harness.impl.claude_code.canonical.transcript_model_core import (
     BadTranscriptRecord,
+    BlockCapTranscriptRecord,
     CompactSummaryTranscriptRecord,
     CompactTranscriptRecord,
     PromptTranscriptRecord,
@@ -94,6 +95,7 @@ type TranscriptRecord = (
     | AssistantTranscriptRecord
     | GoalTranscriptRecord
     | QueueReturnedTranscriptRecord
+    | BlockCapTranscriptRecord
     | BackgroundCommandCompletedTranscriptRecord
     | MonitorEventTranscriptRecord
     | MonitorEndedTranscriptRecord
