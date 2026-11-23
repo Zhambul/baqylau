@@ -38,6 +38,7 @@ NOTIFICATION = (
     '<summary>Agent "Hooks read like handlers: mapped" finished</summary>\n'
     "<result>All 15 modules are changed or checked.</result>\n</task-notification>"
 )
+PEER_MESSAGE = '<agent-message from="ac1fae2ce84c5a4f6">\nQuestion on the operation map of two modules.'
 # The keys of the live hook of the notification, with a short folder and result.
 NOTIFICATION_HOOK = json.dumps({
     "session_id": fixture.SESSION_ONE_ID, "transcript_path": "/work/project/session.jsonl", "cwd": "/work/project",
@@ -58,6 +59,12 @@ FIRST_REPLY = json.dumps({
     "userType": "external", "entrypoint": "cli", "cwd": "/work/project", "sessionId": fixture.SESSION_ONE_ID,
     "version": "2.1.330",
 })
+FIRST_REPLY_EVENT = replace(
+    raw_event(json.loads(FIRST_REPLY), harness=CLAUDE_CODE_HARNESS, source_type="transcript", raw_event_id="t1"),
+    source_position="1",
+)
+# The same reply as the final reply of its turn.
+FINAL_REPLY_EVENT = replace(FIRST_REPLY_EVENT, payload=FIRST_REPLY.replace('"tool_use"', '"end_turn"').encode())
 
 
 def test_a_notification_hook_opens_the_lead_turn() -> None:
@@ -66,7 +73,7 @@ def test_a_notification_hook_opens_the_lead_turn() -> None:
     hook = _hook(NOTIFICATION)
 
     opened = translator.translate(hook)
-    replied = translator.translate(_first_reply())
+    replied = translator.translate(FIRST_REPLY_EVENT)
 
     turn = prompt_turn_id(hook, ClaudeCodePromptId(PROMPT_ID))
     assert [started.turn_id for started in payloads(opened, event_conversation.TurnStarted)] == [turn]
@@ -74,9 +81,31 @@ def test_a_notification_hook_opens_the_lead_turn() -> None:
     assert {fact.turn_id for fact in replied.canonical_events} == {turn}
 
 
+def test_a_late_final_reply_keeps_its_turn() -> None:
+    """Keep the final reply in its own turn when the next notification opened a turn first.
+
+    The hooks come at once, and the transcript comes later. In the e2e, the
+    Stop hook of a turn and the prompt hook of the next notification came
+    before the final reply of the turn (2026-11-23: a monitor and a subagent
+    scenario). The reply then went to the new turn.
+    """
+    translator = ClaudeCanonicalTranslator()
+    first_hook = _hook(NOTIFICATION)
+    translator.translate(first_hook)
+    translator.translate(_hook(None, hook_event_name="Stop", stop_hook_active=False))
+    translator.translate(_hook(NOTIFICATION, prompt_id="a0168825-5d9c-435b-8da3-2ec210764e97"))
+
+    replied = translator.translate(FINAL_REPLY_EVENT)
+
+    first_turn = prompt_turn_id(first_hook, ClaudeCodePromptId(PROMPT_ID))
+    messages = payloads(replied, event_conversation.MessageCreated)
+    assert [message.turn_id for message in messages] == [first_turn]
+    assert [finished.turn_id for finished in payloads(replied, event_conversation.TurnFinished)] == [first_turn]
+
+
 def test_a_peer_message_hook_opens_the_lead_turn() -> None:
     """Open the lead turn from the hook of a message that a subagent sends to its lead."""
-    hook = _hook('<agent-message from="ac1fae2ce84c5a4f6">\nQuestion on the operation map of two modules.')
+    hook = _hook(PEER_MESSAGE)
 
     opened = ClaudeCanonicalTranslator().translate(hook)
 
@@ -142,11 +171,6 @@ def test_the_lead_works_after_its_last_subagent() -> None:
     assert lead.running_assignment_ids_internal == ()
 
 
-def _hook(prompt: str) -> RawEvent:
-    document = json.loads(NOTIFICATION_HOOK) | {"prompt": prompt}
+def _hook(prompt: str | None, **changes: object) -> RawEvent:
+    document = json.loads(NOTIFICATION_HOOK) | {"prompt": prompt} | changes
     return raw_event(document, harness=CLAUDE_CODE_HARNESS, source_type=fixture.HOOK_SOURCE, raw_event_id="hook-0")
-
-
-def _first_reply() -> RawEvent:
-    reply = raw_event(json.loads(FIRST_REPLY), harness=CLAUDE_CODE_HARNESS, source_type="transcript", raw_event_id="t1")
-    return replace(reply, source_position="1")

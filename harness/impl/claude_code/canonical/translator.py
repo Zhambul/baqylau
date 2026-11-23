@@ -7,7 +7,7 @@ import base64
 from dataclasses import replace
 from typing import Self
 
-from domain import event_shell, ids as domain_ids, outcomes, records as domain_records
+from domain import event_conversation, event_shell, ids as domain_ids, outcomes, records as domain_records
 from harness.contract import HarnessTranslator
 from harness.impl.claude_code.canonical import (
     hooks,
@@ -49,6 +49,23 @@ STALE_OUTPUT_COPY = "the result of the command already has this output"
 def _nonsemantic_record_reason(record: transcript.TranscriptRecord) -> str:
     record_kind = record.kind.value
     return f"nonsemantic Claude record {record_kind!r}"
+
+
+def _finished_turn(translation_result: raw_events.TranslationResult) -> domain_ids.TurnId | None:
+    """Return the turn that a translated record ends.
+
+    Returns:
+        The turn of the first turn finish, or None.
+
+    """
+    return next(
+        (
+            canonical.turn_id
+            for canonical in translation_result.canonical_events
+            if isinstance(canonical.payload, event_conversation.TurnFinished)
+        ),
+        None,
+    )
 
 
 def _decode_foreground_output(raw_event: raw_events.RawEvent) -> tuple[directives.ShellOutputChunk, bytes]:
@@ -143,9 +160,12 @@ class _ClaudeTurnStamping(_ClaudeTranslatorState, HarnessTranslator):
         # A response can close its turn while it is translated. Use the turn
         # that was open when translation started in that case. A prompt opens
         # its turn during translation, so use the new current turn when there
-        # was no turn before it.
+        # was no turn before it. A reply that ends a turn belongs to that turn,
+        # also when the prompt hook of a task notification opened the next turn
+        # before the transcript had the reply.
         turn_id = (
-            observed_turn
+            _finished_turn(translation_result)
+            or observed_turn
             or self._turns.current(raw_event)
             or next(
                 (
