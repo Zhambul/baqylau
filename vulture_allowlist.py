@@ -359,6 +359,7 @@ truncated_after_output  # AssistantRecord Claude 2.1.287 field
 run_id  # Origin / QueuedCommandAttachment Claude 2.1.294 field
 reminder_id  # QueuedCommandAttachment Claude 2.1.296 field
 tools_used_delta  # QueuedCommandAttachment Claude 2.1.312 field
+row_source  # UserRecord / QueuedCommandAttachment Claude 2.1.331 field
 repeats_compact_summary  # UserRecord Claude 2.1.294 field
 requested_model  # AssistantRecord Claude 2.1.295 field
 thinking_display  # AssistantRecord Claude 2.1.296 field
@@ -381,6 +382,8 @@ joined_notice_run_ids  # UserRecord Claude 2.1.301 field
 sandboxed  # UserRecord Claude 2.1.307 field
 holds_persons_words  # UserRecord Claude 2.1.325 field
 tool_denial_before_run  # UserRecord Claude 2.1.326 field
+hook_text  # UserRecord Claude 2.1.331 field
+hook_text_lead  # UserRecord Claude 2.1.331 field
 refused_message_id  # UserRecord Claude 2.1.309 field
 queue_transcript_only  # UserRecord Claude 2.1.299 field
 is_aborted_mid_stream  # AssistantRecord
@@ -495,6 +498,7 @@ agent_type  # AgentMetaFile
 custom_agent_type  # AgentMetaFile
 is_built_in  # AgentMetaFile Claude 2.1.306 field
 picked_effort_model  # AgentMetaFile Claude 2.1.317 field
+model_not_named  # AgentMetaFile Claude 2.1.331 field
 is_fork  # AgentMetaFile
 parent_agent_id  # AgentMetaFile
 plan_mode_required  # AgentMetaFile

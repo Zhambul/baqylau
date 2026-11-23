@@ -49,7 +49,9 @@ class AgentMetaFile(BaseModel):
         in the live e2e scenarios), and Claude Code 2.1.306 writes `isBuiltIn`
         for its built-in web-fetch subagent (observed 2026-10-21 in the live
         e2e scenarios), and Claude Code 2.1.317 writes `pickedEffortModel`
-        (corpus: "claude-opus-5-5", observed 2026-11-03). They are listed
+        (corpus: "claude-opus-5-5", observed 2026-11-03), and Claude Code
+        2.1.331 writes `modelNotNamed` when the call did not name a model
+        (corpus: true, observed 2026-11-24). They are listed
         because this model FORBIDS an unknown field. A sidecar that it refuses
         goes to the audit, and its subagent stays unread until the model knows
         the field (`agent_sidecar.sidecar_meta`).
@@ -65,6 +67,7 @@ class AgentMetaFile(BaseModel):
     is_fork: Annotated[bool | None, Field(alias="isFork")] = None
     launched_with_defaults: Annotated[bool | None, Field(alias="launchedWithDefaults")] = None
     model: str | None = None
+    model_not_named: Annotated[bool | None, Field(alias="modelNotNamed")] = None
     name: str | None = None
     parent_agent_id: Annotated[str | None, Field(alias="parentAgentId")] = None
     permission_mode: Annotated[str | None, Field(alias="permissionMode")] = None

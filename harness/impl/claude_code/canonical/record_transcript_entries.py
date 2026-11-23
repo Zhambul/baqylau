@@ -138,6 +138,16 @@ class UserRecord(BaseModel):
     # Claude Code 2.1.296 marks the meta note that asks the model to wrap up
     # near a usage limit (corpus: "wrap_up"). Nothing here reads it.
     usage_limit_note: Annotated[str | None, Field(alias="usageLimitNote")] = None
+    # Claude Code 2.1.331 names where the record came from (corpus: "recorded"
+    # for a prompt, "local" for a local command, "harness" and "hook").
+    # The content already tells the kind of record, so nothing here reads it.
+    row_source: Annotated[str | None, Field(alias="rowSource")] = None
+    # Claude Code 2.1.331 marks the text of a hook, for example the feedback of
+    # a Stop hook, and adds the line that tells the model so (corpus: true,
+    # "The text below is the output of a hook, not a message from the user.").
+    # The content keeps the hook text, so nothing here reads them.
+    hook_text: Annotated[bool | None, Field(alias="hookText")] = None
+    hook_text_lead: Annotated[str | None, Field(alias="hookTextLead")] = None
 
 
 class ReplyMaker(StrEnum):

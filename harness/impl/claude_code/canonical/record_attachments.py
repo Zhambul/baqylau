@@ -68,6 +68,9 @@ class QueuedCommandAttachment(BaseModel):
     # Claude Code 2.1.312 names the tools that a stopped subagent used since
     # its last notice (corpus: ["Bash"]). Nothing here reads it.
     tools_used_delta: Annotated[list[str] | None, Field(alias="toolsUsedDelta")] = None
+    # Claude Code 2.1.331 names where the queued command came from (corpus:
+    # "recorded"). Nothing here reads it.
+    row_source: Annotated[str | None, Field(alias="rowSource")] = None
     timestamp: str | None = None
 
 
