@@ -9,8 +9,11 @@ argument-hint: "<previous version> <new version>"
 Claude Code updates itself about one time each day. A new version can add keys
 to its records. baqylau reads the records with strict models (`extra="forbid"`),
 so a record with a new key fails (`translation_failed`), and its message does not
-show on the dashboard. This skill finds the new keys with the live e2e, before
-the real sessions of the user show the problem.
+show on the dashboard. A new version can also change what a record holds, or
+when its hooks and its transcript records come. Such a change gives no failed
+record, but wrong facts: a turn in the wrong state, a fact in the wrong turn, or
+an old text. This skill finds both with the live e2e, before the real sessions
+of the user show the problem.
 
 The arguments are the previous version and the new version: `$ARGUMENTS`.
 
@@ -22,30 +25,61 @@ The arguments are the previous version and the new version: `$ARGUMENTS`.
 ## 2. Run the Claude Code e2e
 
 ```sh
-.venv/bin/python -m pytest tests/e2e/test_scenarios.py -q -n 6 --dist load --maxschedchunk 1 \
-  -k claude_code --e2e-data-dir /tmp/claude-code-update-<new version>
+kitten @ ls > /dev/null
+for run in 1 2 3; do
+  BAQYLAU_E2E_REAL_TERMINAL=1 BAQYLAU_E2E_BROWSER=1 .venv/bin/python -m pytest \
+    tests/e2e/test_scenarios.py tests/e2e/test_chrome_permission.py tests/e2e/real_terminal tests/e2e/browser \
+    -q -n 8 --dist load --maxschedchunk 1 -k "not opencode and not codex" \
+    --e2e-data-dir /tmp/claude-code-update-<new version>-$run
+done
 ```
 
-- It runs the 94 Claude Code scenarios with real sessions in isolated homes. A
-  new version has no stored model replies, so this first run uses the real model.
-- The e2e fails a scenario when baqylau cannot translate a record. The failure
-  shows the raw record, its decision and the reason.
+- It runs each live test that a Claude Code version can change, with real
+  sessions in isolated homes: the scenarios, the Chrome permission, the real
+  terminal journeys and the browser checks (142 tests on 2026-11-23). Do not
+  use `-x`: one failure must not stop the run before the other failures show.
+- Run 1 uses the real model, because a new version has no stored model replies.
+  Runs 2 and 3 use the stored replies, so they are fast and spend few tokens. A
+  stored reply comes at once, so the hooks and the transcript records come close
+  together, and a race between them shows. On 2026-11-23, three such races
+  failed in 25 % to 50 % of the runs, and each passed when it ran alone.
+- Each failure writes `e2e-failure-report.txt` into the folder of its worker,
+  `/tmp/claude-code-update-<new version>-<run>/<run id>/gw<n>/`, beside the
+  `main.db` and the `audit.db` of that worker.
 
-If all scenarios pass, there is nothing to change. Do not commit and do not
-deploy. End the run with "Claude Code <new version>: the e2e passed, no change
-needed".
+If all tests pass in the three runs, there is nothing to change. Do not commit
+and do not deploy. End the run with "Claude Code <new version>: the e2e passed,
+no change needed".
 
 ## 3. Sort each failure
 
+Find the cause of each failure in its evidence before you sort it. The name of
+the test, and a pass when it runs alone, do not tell the cause. Read the failure
+report, then the store of its worker with the `audit-debug` skill: the facts of
+the session, the order and the content of its hook and transcript raw events,
+and the control rows in `audit.db`.
+
 - **A record that baqylau cannot read** (`has decision 'translation_failed'`): go
   to section 4.
+- **A wrong fact or a wrong state with no failed record** (a turn in the wrong
+  state, a fact in the wrong turn, an old text, a control that did not complete):
+  compare the raw events with what the code expects. When the new version writes
+  other content in a record, or its hooks and transcript records come in another
+  order, it is a version problem. Repair it with a test that fails before the
+  repair, and replay the store of the failure with the repair. If the cause is
+  not clear, or the repair changes a design, end the run and describe the cause
+  and the evidence.
+- **An account problem** ("Login expired", a usage limit or an expired key, on
+  the screen or in a message): this is not a code problem. Write it in the
+  result, and run the tests again when the account works.
 - **A session that did not start**, or a terminal screen that changed: read the
   diagnostics of the failure (the launch window, its process and its screen).
   Repair it only when the cause is clear and the repair is small. If not, end the
   run and describe the cause.
-- **A model answer that is different** (the model did not do what the scenario
-  asked): this is not a version problem. Run the scenario again one time. If it
-  fails again, write it in the result. Do not change code for it.
+- **A model answer that is different**, and the screen shows that the model did
+  not do what the scenario asked: this is not a version problem. Run the scenario
+  again one time. If it fails again, write it in the result. Do not change code
+  for it.
 
 ## 4. Add a new key
 

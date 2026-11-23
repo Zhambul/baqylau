@@ -582,25 +582,11 @@ WHERE r.session_id='<sid>' GROUP BY 1,2 ORDER BY 3 DESC;
   translator gap, not an ingest failure — the evidence is safely in `raw_events` and will
   translate once the rule exists.
 - **`translation_failed`** with the reason `See the recorded processing steps`, in bulk
-  from one Claude Code version on — usually a new key that a strict record model refuses
-  (`extra_forbidden`). Claude Code 2.1.307 added `sandboxed` to each tool result, and
-  every shell result of 33 records failed until `UserRecord` knew the key. Claude Code
-  2.1.309 added `refusedMessageId` to the safety refusal note and `scope` and
-  `retractedMessageUuids` to the `model_refusal_fallback` record (5 records). Claude Code
-  2.1.312 added `toolsUsedDelta` to the queued notice of a stopped subagent. Claude Code
-  2.1.318 added `promptCacheRequested` to each assistant record, so the feed showed no
-  reply and no tool call text until `AssistantRecord` knew the key (341 records). Claude
-  Code 2.1.317 added `pickedEffortModel` to the subagent sidecar (see the refused sidecar
-  in the empty assignment card shape). Claude Code 2.1.325 added `madeBy` to each
-  assistant record and `holdsPersonsWords` to a refused tool result. `AssistantRecord`
-  accepts `madeBy: "model"`, and `"other"` only on the synthetic "No response requested."
-  reply (Claude Code 2.1.330 writes it when it resumes a session after an interrupt; the
-  reply gives no fact). A `literal_error` on `madeBy` with `"input"` (a reply from the
-  input), or a value error for `"other"` on a reply that is not synthetic (the binary
-  writes it on an imported session, model `claude-export-import`), is not a new key. It is
-  a reply that the model did not make, and the dashboard has no design for it yet. Parse the failed
-  payloads (zlib when `payload_codec='zlib'`) with `transcript_parser.parse_line` to see
-  the refused key.
+  from one harness version on: usually a key that a strict record model refuses
+  (`extra_forbidden`), or a value that a closed type refuses (`literal_error`). The
+  messages of these records do not show on the dashboard. Parse the failed payloads
+  (zlib when `payload_codec='zlib'`) with `transcript_parser.parse_line` to see the
+  refused key and its value.
 
 **Claude Code tasks that vanish 5 s after the last one is completed are not lost.**
 Claude Code's own task view hides a list when every task in it is completed, and 5 s
@@ -651,11 +637,10 @@ permanently, and a later notification that did carry text is deduplicated away.
 
 **First, rule out a refused sidecar.** If the child shows no activity at all,
 look for `errors.func = 'claude_code (agent sidecar refused)'` with the session
-id. A new Claude Code version can add a key that the strict `AgentMetaFile`
-model refuses. The refusal stops only that child: its transcript stays unread,
-and its read position does not move. Add the key to the model and restart the
-daemon. The rebuilt source then reads the child from the start, so no reprocess
-is necessary.
+id. The strict `AgentMetaFile` model refuses a key that it does not know. The
+refusal stops only that child: its transcript stays unread, and its read
+position does not move. When the model knows the key and the daemon restarts,
+the rebuilt source reads the child from the start, so no reprocess is necessary.
 
 Which of the two it was, in one query:
 
