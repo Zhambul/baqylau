@@ -457,6 +457,8 @@ cumulative_dropped_tokens  # CompactMetadata
 pre_compact_discovered_tools  # CompactMetadata
 preserved_segment  # CompactMetadata
 preserved_messages  # CompactMetadata
+pre_compact_organizations  # CompactMetadata
+pre_compact_organizations_cover_start  # CompactMetadata
 file_path  # ToolResponseFile
 num_lines  # ToolResponseFile
 start_line  # ToolResponseFile

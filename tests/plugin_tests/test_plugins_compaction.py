@@ -139,6 +139,8 @@ def test_claude_compaction_metadata_maps_to_one() -> None:
                     "cumulativeDroppedTokens": 13756,
                     fixture.DURATION_MS_FIELD: 15964,
                     "preCompactDiscoveredTools": [fixture.READ_TOOL],
+                    "preCompactOrganizations": ["organization-one"],
+                    "preCompactOrganizationsCoverStart": True,
                     "preservedSegment": {
                         "headUuid": "head-one",
                         "anchorUuid": "anchor-one",

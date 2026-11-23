@@ -65,6 +65,13 @@ class CompactMetadata(BaseModel):
     pre_compact_discovered_tools: Annotated[tuple[str, ...] | None, Field(alias="preCompactDiscoveredTools")] = None
     preserved_segment: Annotated[PreservedCompactSegment | None, Field(alias="preservedSegment")] = None
     preserved_messages: Annotated[PreservedCompactMessages | None, Field(alias="preservedMessages")] = None
+    # Claude Code 2.1.327 names the organizations of the conversation before
+    # the compaction (corpus: one or two ids), and 2.1.328 tells that this list
+    # covers the conversation from its start (corpus: true). Nothing here reads them.
+    pre_compact_organizations: Annotated[tuple[str, ...] | None, Field(alias="preCompactOrganizations")] = None
+    pre_compact_organizations_cover_start: Annotated[
+        bool | None, Field(alias="preCompactOrganizationsCoverStart"),
+    ] = None
 
 
 class HookSummaryInfo(BaseModel):
