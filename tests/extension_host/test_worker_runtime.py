@@ -16,14 +16,18 @@ from tests.extension_api import samples, worker_samples
 from tests.extension_host import worker_fault_fixture as faults, worker_fixture
 
 OUTPUT_LIMIT = 4096
-REQUEST_SECONDS = 2.0
-POLICY = WorkerPolicy(request_seconds=REQUEST_SECONDS, stop_seconds=0.1, output_limit=OUTPUT_LIMIT)
+# The call deadline is also the load deadline of the worker. A load takes
+# about 1.75 s on an idle machine, and more than 2 s under the full parallel
+# suite (2026-11-23). So only the test of the call deadline has a short one.
+POLICY = WorkerPolicy(stop_seconds=0.1, output_limit=OUTPUT_LIMIT)
+CALL_SECONDS = 10.0
+CALL_DEADLINE_POLICY = WorkerPolicy(request_seconds=CALL_SECONDS, stop_seconds=0.1, output_limit=OUTPUT_LIMIT)
 
 
 def test_slow_live_call_does_not_hold_transforms(tmp_path: Path, runtime_wheels: Path) -> None:
     """The host reader and pure worker lane remain available during slow live work."""
     source = faults.write_package(tmp_path, runtime_wheels, "hang")
-    factory, request = worker_fixture.worker_factory(tmp_path, source, POLICY)
+    factory, request = worker_fixture.worker_factory(tmp_path, source, CALL_DEADLINE_POLICY)
     with closing(factory.prepare_worker(request, worker_fixture.services(request))) as worker:
         _exercise_concurrent_calls(worker)
 
@@ -65,7 +69,7 @@ def _exercise_concurrent_calls(worker: ExtensionWorker) -> None:
             Drop(input_id="raw-1", reason="sample suppression"),
         )
         with pytest.raises(ExtensionTransportError):
-            pending.result(timeout=3)
+            pending.result(timeout=CALL_SECONDS * 2)
 
 
 def test_close_releases_an_active_call(tmp_path: Path, runtime_wheels: Path) -> None:
