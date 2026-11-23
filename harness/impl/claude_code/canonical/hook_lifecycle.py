@@ -59,24 +59,31 @@ def turn_finished(
     turn_semantics: TurnSemantics,
     native_identity: str,
     outcome: Outcome,
-) -> CanonicalEvent[EventPayload]:
+) -> list[CanonicalEvent[EventPayload]]:
     """Close the turn that is open for a Stop hook.
 
+    A Stop hook that came before the transcript record of its own prompt
+    closes no turn (`TurnSemantics.holds_early_stop`).
+
     Returns:
-        The turn-finished event.
+        The turn-finished event, or no event for a kept Stop hook.
 
     """
+    if turn_semantics.holds_early_stop(raw_event):
+        return []
     turn_id = turn_semantics.finished_by_hook(raw_event)
-    return event(
-        raw_event,
-        CanonicalEventDraft(
-            "turn",
-            str(turn_id) if turn_id else native_identity,
-            "finished",
-            event_conversation.TurnFinished(None, outcome),
-            turn_id=turn_id,
+    return [
+        event(
+            raw_event,
+            CanonicalEventDraft(
+                "turn",
+                str(turn_id) if turn_id else native_identity,
+                "finished",
+                event_conversation.TurnFinished(None, outcome),
+                turn_id=turn_id,
+            ),
         ),
-    )
+    ]
 
 
 def lifecycle_hook_events(
@@ -99,7 +106,7 @@ def lifecycle_hook_events(
         return session_end_events(raw_event, hook)
     if hook_name == "Stop":
         return [
-            turn_finished(raw_event, turn_semantics, native_identity, Outcome.SUCCEEDED),
+            *turn_finished(raw_event, turn_semantics, native_identity, Outcome.SUCCEEDED),
             *effort_report(raw_event, hook, selection_semantics),
         ]
     if hook_name == "StopFailure":
@@ -157,9 +164,7 @@ def _stop_failure_events(
     turn_semantics: TurnSemantics,
     native_identity: str,
 ) -> list[CanonicalEvent[EventPayload]]:
-    events = [
-        turn_finished(raw_event, turn_semantics, native_identity, Outcome.FAILED),
-    ]
+    events = turn_finished(raw_event, turn_semantics, native_identity, Outcome.FAILED)
     # Only the lead works toward the session goal, so the usage limit of a
     # subagent does not change it. The change names no objective: the goal
     # keeps its objective.

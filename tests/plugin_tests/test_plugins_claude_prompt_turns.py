@@ -106,8 +106,12 @@ def test_claude_subagent_hook_gets_no_turn() -> None:
 
 
 def test_claude_stop_before_prompt_record() -> None:
-    """Verify a Stop hook before the prompt record does not finish the prompt turn before it starts."""
+    """Verify a Stop hook before the prompt record does not finish the prompt turn before it starts.
+
+    The Stop hook gives no turn finish. The transcript ends the turn with the
+    reply to the prompt (see tests/e2e_replay/test_claude_early_stop.py).
+    """
     translator = ClaudeCanonicalTranslator()
     stop = translator.translate(_hook({fixture.HOOK_EVENT_NAME_FIELD: "Stop"}, "hook-stop"))
 
-    assert [finished.turn_id for finished in payloads(stop, event_conversation.TurnFinished)] == [None]
+    assert payloads(stop, event_conversation.TurnFinished) == []

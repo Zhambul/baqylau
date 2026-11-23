@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from domain.ids import ActorId, SessionId, TurnId
-from harness.impl.claude_code.canonical.prompt_turns import prompt_turn_id
+from harness.impl.claude_code.canonical.prompt_turns import hook_prompt_turn, prompt_turn_id
 from harness.impl.claude_code.ids import ClaudeCodePromptId, ClaudeCodeTurnId, turn_id_from_claude_code
 
 if TYPE_CHECKING:
@@ -87,6 +87,10 @@ class _TurnState:
         # Each turn name that an opened turn used. A later turn of the same
         # prompt gets another name, so its facts are not copies.
         self._named: set[OpenTurn] = set()
+        # The Stop hooks that came before the transcript record of their own
+        # prompt. The next turn that the transcript closes for the actor takes
+        # one of them, in place of a Stop hook that is still to come.
+        self._early_stops: list[OpenTurn] = []
 
     def _has_open_turn(self, session_id: SessionId, actor_id: ActorId) -> bool:
         return any(
@@ -239,12 +243,41 @@ class _TurnCompletion(_OpenTurnLifecycle):
         resolved_turn_id = _pop_finished_turn(self._hook_finished, session_id, actor_id)
         if resolved_turn_id is None:
             resolved_turn_id = self.close(raw_event)
-            if resolved_turn_id is not None:
+            if resolved_turn_id is not None and _pop_finished_turn(self._early_stops, session_id, actor_id) is None:
                 self._transcript_finished.append(OpenTurn(session_id, actor_id, resolved_turn_id))
         if resolved_turn_id is not None:
             self._response_turns[response_key] = resolved_turn_id
             self._forget_queued_interrupts(session_id, actor_id)
         return resolved_turn_id
+
+    def holds_early_stop(self, raw_event: RawEvent) -> bool:
+        """Keep a Stop hook that came before the transcript record of its own prompt.
+
+        The Stop hook names the prompt of its turn. When the transcript did not
+        close a turn first, and no turn of the actor used the name of that
+        prompt, the transcript did not show the prompt yet. In the e2e, Claude
+        Code answered a queued prompt after an interrupt at once and gave the
+        Stop hook before it wrote the prompt and the interrupt marker
+        (2026-11-23). That Stop closed the interrupted turn, so the marker
+        aborted the new turn. A kept Stop closes no turn: the transcript closes
+        the turn with the final reply, and the Stop then waits for nothing.
+
+        Returns:
+            True when the Stop hook is kept and gives no turn finish.
+
+        """
+        prompt_turn = hook_prompt_turn(raw_event)
+        if prompt_turn is None:
+            return False
+        stopped = OpenTurn(raw_event.session_id, raw_event.actor_id, prompt_turn)
+        closed_first = any(
+            finished.session_id == stopped.session_id and finished.actor_id == stopped.actor_id
+            for finished in self._transcript_finished
+        )
+        if closed_first or stopped in self._named:
+            return False
+        self._early_stops.append(stopped)
+        return True
 
     def finished_by_hook(self, raw_event: RawEvent) -> TurnId | None:
         """Close a turn, or confirm a turn that its transcript closed first.
@@ -329,6 +362,7 @@ class TurnSemantics(_TurnCompletion):
             finished for finished in self._transcript_finished if finished.session_id != session_id
         ]
         self._hook_finished = [finished for finished in self._hook_finished if finished.session_id != session_id]
+        self._early_stops = [stopped for stopped in self._early_stops if stopped.session_id != session_id]
         self._named = {named for named in self._named if named.session_id != session_id}
         for key in tuple(self._response_turns):
             if key[0] == session_id:
