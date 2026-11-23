@@ -47,9 +47,30 @@ done
   `/tmp/claude-code-update-<new version>-<run>/<run id>/gw<n>/`, beside the
   `main.db` and the `audit.db` of that worker.
 
-If all tests pass in the three runs, there is nothing to change. Do not commit
-and do not deploy. End the run with "Claude Code <new version>: the e2e passed,
-no change needed".
+The e2e shows only the records that its own sessions write. Some records come
+only from the sessions of the user: on 2026-11-24, a compaction key of 2.1.327
+was in 10 of 65 live compaction records and in no e2e record. A failure can
+also hide in a step under a `translated` verdict, when another step of the
+record gave facts. So also find the live records with a failed step since the
+previous version came:
+
+```sh
+stat -f %m ~/.local/share/claude/versions/<previous version>
+sqlite3 -readonly ~/.local/share/baqylau/main.db "
+  SELECT r.session_id, r.id, json_extract(step.value, '\$.reason')
+  FROM sessions s
+  CROSS JOIN raw_events r ON r.session_id = s.session_id AND r.observed_at > <that time>
+  CROSS JOIN interpretation_journals j
+    ON j.history_revision = 'default' AND j.raw_event_id = r.raw_event_id,
+  json_each(j.proposal, '\$.stored_steps') AS step
+  WHERE json_extract(step.value, '\$.decision') = 'translation_failed'"
+```
+
+Sort each failed step in section 3, as you sort a failure of the e2e.
+
+If all tests pass in the three runs and no live step failed, there is nothing
+to change. Do not commit and do not deploy. End the run with "Claude Code <new
+version>: the e2e passed, no change needed".
 
 ## 3. Sort each failure
 
@@ -59,8 +80,8 @@ report, then the store of its worker with the `audit-debug` skill: the facts of
 the session, the order and the content of its hook and transcript raw events,
 and the control rows in `audit.db`.
 
-- **A record that baqylau cannot read** (`has decision 'translation_failed'`): go
-  to section 4.
+- **A record that baqylau cannot read** (`has decision 'translation_failed'`, or
+  a failed live step with `extra_forbidden` or `literal_error`): go to section 4.
 - **A wrong fact or a wrong state with no failed record** (a turn in the wrong
   state, a fact in the wrong turn, an old text, a control that did not complete):
   compare the raw events with what the code expects. When the new version writes
@@ -120,14 +141,17 @@ the repair can have failed records.
    stat -f %m ~/.local/share/claude/versions/<new version>
    ```
 
-2. Find the sessions with failed records after that time:
+2. Find the sessions with a failed step after that time. The query also finds
+   the records with a `translation_failed` verdict:
 
    ```sh
    sqlite3 -readonly ~/.local/share/baqylau/main.db "
-     SELECT DISTINCT r.session_id FROM interpretations i
-     JOIN raw_events r ON r.raw_event_id = i.raw_event_id
-     WHERE i.history_revision = 'default' AND i.decision = 'translation_failed'
-       AND i.completed_at > <update time>"
+     SELECT DISTINCT r.session_id FROM sessions s
+     CROSS JOIN raw_events r ON r.session_id = s.session_id AND r.observed_at > <update time>
+     CROSS JOIN interpretation_journals j
+       ON j.history_revision = 'default' AND j.raw_event_id = r.raw_event_id,
+     json_each(j.proposal, '\$.stored_steps') AS step
+     WHERE json_extract(step.value, '\$.decision') = 'translation_failed'"
    ```
 
 3. For each session:

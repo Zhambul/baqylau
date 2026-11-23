@@ -587,6 +587,20 @@ WHERE r.session_id='<sid>' GROUP BY 1,2 ORDER BY 3 DESC;
   messages of these records do not show on the dashboard. Parse the failed payloads
   (zlib when `payload_codec='zlib'`) with `transcript_parser.parse_line` to see the
   refused key and its value.
+- **`translated`** with the reason `See the recorded processing steps` can hide a failed
+  step. When one step gives facts (for example the session start facts of the lifecycle
+  step), the verdict is `translated`, also when the activity step failed and its facts
+  are lost. `bin/baqylau-raw-events-audit raw <raw_event_id>` shows each step with its
+  `reason`. This query finds the failed steps of one session, failed verdicts included:
+
+  ```sql
+  SELECT r.id, json_extract(step.value, '$.stage') AS stage,
+         json_extract(step.value, '$.reason') AS reason
+  FROM raw_events r CROSS JOIN interpretation_journals j
+    ON j.history_revision = 'default' AND j.raw_event_id = r.raw_event_id,
+    json_each(j.proposal, '$.stored_steps') AS step
+  WHERE r.session_id = '<sid>' AND json_extract(step.value, '$.decision') = 'translation_failed';
+  ```
 
 **Claude Code tasks that vanish 5 s after the last one is completed are not lost.**
 Claude Code's own task view hides a list when every task in it is completed, and 5 s
