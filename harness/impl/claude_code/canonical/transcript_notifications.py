@@ -23,6 +23,15 @@ MONITOR_EXPIRED_MARKER = "[Monitor expired"
 COMPLETED_STATUS = "completed"
 TASK_ID_TAG = "task-id"
 TOOL_USE_ID_TAG = "tool-use-id"
+# When a Claude Code process exits, the next process writes one note for the
+# background tasks that have no end record: "4 background shell command tasks
+# didn't finish before the previous session ended". The note has a task ID for
+# each task (20 at most), a marker task ID, for example
+# "__orphan_summary__:shell" or "__orphan_summary_live__:<task ID>", and the
+# status "stopped" or "failed". It has no tool call ID. A task in the note can
+# also have its own end notification, but this is not always true. baqylau
+# does not end a task from this note.
+ORPHAN_SUMMARY_TASK = re.compile(rf"<{TASK_ID_TAG}>\s*__orphan_summary")
 
 
 def note_tag(document: str, name: str) -> str | None:
@@ -40,7 +49,8 @@ def task_notification(content: str) -> TranscriptRecord | None:
     """Return the fact in one task notification.
 
     A notification that names no task and no tool call, such as a goal
-    check-in, names no work, so it has no fact.
+    check-in, names no work, so it has no fact. The note of orphaned tasks
+    names many tasks and no tool call, so it also names no one work.
 
     Returns:
         The parsed transcript record, or None when the notification names no work.
@@ -56,7 +66,10 @@ def task_notification(content: str) -> TranscriptRecord | None:
     event = note_tag(document, "event")
     if event is not None:
         return monitor_notification(document, summary, event)
-    if note_tag(document, TASK_ID_TAG) is None and note_tag(document, TOOL_USE_ID_TAG) is None:
+    names_no_work = ORPHAN_SUMMARY_TASK.search(document) is not None or (
+        note_tag(document, TASK_ID_TAG) is None and note_tag(document, TOOL_USE_ID_TAG) is None
+    )
+    if names_no_work:
         return None
     return assignment_notification(document, summary)
 
