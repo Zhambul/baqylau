@@ -384,6 +384,7 @@ holds_persons_words  # UserRecord Claude 2.1.325 field
 tool_denial_before_run  # UserRecord Claude 2.1.326 field
 hook_text  # UserRecord Claude 2.1.331 field
 hook_text_lead  # UserRecord Claude 2.1.331 field
+turn_prompt_id  # UserRecord Claude 2.1.331 field
 refused_message_id  # UserRecord Claude 2.1.309 field
 queue_transcript_only  # UserRecord Claude 2.1.299 field
 is_aborted_mid_stream  # AssistantRecord

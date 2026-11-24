@@ -9,10 +9,17 @@ It adds `hookText` and `hookTextLead` to the feedback of a Stop hook, and
 keys, so the dashboard did not show the prompts, the subagents stayed unread,
 and the close control failed with 500 (e2e, 2026-11-24: 300 records and 69
 sidecars; live, 2026-11-24: session e17b5d08).
+
+Some 2.1.331 sessions also add `turnPromptId` to a typed prompt, with the same
+id as `promptId`. The e2e did not write it. The refused prompt gave no user
+message, so the dashboard kept the sent text as pending (live, 2026-11-24:
+8 prompts in 5 sessions, for example 4751ebe1).
 """
 
 import json
 from dataclasses import replace
+
+import pytest
 
 from domain.content import MediaType, TextContent
 from domain.event_conversation import MessageCreated
@@ -32,6 +39,16 @@ PROMPT = """
  "rowSource": "recorded", "uuid": "9d2f6a43-1c7e-4b0a-8f5e-2a6b7c8d9e01",
  "timestamp": "2026-11-23T21:50:02.114Z", "userType": "external", "entrypoint": "cli", "cwd": "/repo",
  "sessionId": "22eec9fb-4d62-4238-a0c8-5ae5fe32b415", "version": "2.1.331", "gitBranch": "main"}
+"""
+SHOWN_TYPED_PROMPT = TextContent("ok do it", MediaType.TEXT_PLAIN)
+# The keys of a live Claude Code 2.1.331 typed prompt record.
+TYPED_PROMPT = """
+{"parentUuid": "b0c4a1d2-6e3f-4a5b-9c8d-7e6f5a4b3c2d", "isSidechain": false,
+ "promptId": "4a021c6a-29ad-440a-8d0a-4c6af07bd3d4", "turnPromptId": "4a021c6a-29ad-440a-8d0a-4c6af07bd3d4",
+ "type": "user", "message": {"role": "user", "content": "ok do it"},
+ "uuid": "fe33197c-f458-4b59-8834-d416c3f632ab", "timestamp": "2026-11-24T02:35:06.652Z",
+ "userType": "external", "entrypoint": "cli", "cwd": "/repo",
+ "sessionId": "4751ebe1-c4ad-4644-a1dc-de36e851a139", "version": "2.1.331", "gitBranch": "main"}
 """
 SHOWN_HOOK_TEXT = TextContent("Stop hook feedback:\nReply only with DONE.", MediaType.TEXT_PLAIN)
 # The keys of an e2e Claude Code 2.1.331 Stop hook feedback record, with a short text.
@@ -79,9 +96,14 @@ SIDECAR = """
 """
 
 
-def test_the_prompt_shows_as_a_user_message() -> None:
-    """Show a 2.1.331 prompt with `rowSource` as a user message."""
-    assert _shown_messages(PROMPT) == [(MessageRole.USER, SHOWN_PROMPT)]
+@pytest.mark.parametrize(
+    ("line", "shown"),
+    [(PROMPT, SHOWN_PROMPT), (TYPED_PROMPT, SHOWN_TYPED_PROMPT)],
+    ids=["row-source", "turn-prompt-id"],
+)
+def test_the_prompt_shows_as_a_user_message(line: str, shown: TextContent) -> None:
+    """Show a 2.1.331 prompt with `rowSource` or `turnPromptId` as a user message."""
+    assert _shown_messages(line) == [(MessageRole.USER, shown)]
 
 
 def test_the_stop_hook_feedback_shows() -> None:

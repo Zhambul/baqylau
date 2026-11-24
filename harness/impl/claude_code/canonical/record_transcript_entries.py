@@ -86,6 +86,9 @@ class UserRecord(BaseModel):
     interrupted_message_id: Annotated[str | None, Field(alias="interruptedMessageId")] = None
     permission_mode: Annotated[str | None, Field(alias="permissionMode")] = None
     prompt_id: Annotated[str | None, Field(alias="promptId")] = None
+    # Claude Code 2.1.331 names the prompt of the turn on a typed prompt
+    # (corpus: the same id as `promptId`). Nothing here reads it.
+    turn_prompt_id: Annotated[str | None, Field(alias="turnPromptId")] = None
     prompt_source: Annotated[str | None, Field(alias="promptSource")] = None
     # Claude Code 2.1.x names where the prompt came from (corpus: "human").
     turn_origin: Annotated[str | None, Field(alias="turnOrigin")] = None
