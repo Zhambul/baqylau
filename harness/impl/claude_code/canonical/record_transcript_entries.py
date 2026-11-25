@@ -90,6 +90,9 @@ class UserRecord(BaseModel):
     # (corpus: the same id as `promptId`). Nothing here reads it.
     turn_prompt_id: Annotated[str | None, Field(alias="turnPromptId")] = None
     prompt_source: Annotated[str | None, Field(alias="promptSource")] = None
+    # Claude Code 2.1.332 writes when a queued prompt or a task notice was sent,
+    # in Unix milliseconds (corpus: 1795571567704). Nothing here reads it.
+    sent_at_ms: Annotated[int | None, Field(alias="sentAtMs")] = None
     # Claude Code 2.1.x names where the prompt came from (corpus: "human").
     turn_origin: Annotated[str | None, Field(alias="turnOrigin")] = None
     turn_position: Annotated[TurnPosition | None, Field(alias="turnPosition")] = None
@@ -138,6 +141,9 @@ class UserRecord(BaseModel):
     holds_persons_words: Annotated[bool | None, Field(alias="holdsPersonsWords")] = None
     image_paste_ids: Annotated[list[str | int] | None, Field(alias="imagePasteIds")] = None
     mcp_meta: Annotated[ForeignMetadata | None, Field(alias="mcpMeta")] = None
+    # Claude Code 2.1.330 marks the result of an MCP tool call that is not
+    # read-only (corpus: "no_hint", on Chrome tool results). Nothing here reads it.
+    mcp_call_not_read_only: Annotated[str | None, Field(alias="mcpCallNotReadOnly")] = None
     # Claude Code 2.1.296 marks the meta note that asks the model to wrap up
     # near a usage limit (corpus: "wrap_up"). Nothing here reads it.
     usage_limit_note: Annotated[str | None, Field(alias="usageLimitNote")] = None
