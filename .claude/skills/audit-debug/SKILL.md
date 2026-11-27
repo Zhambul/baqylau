@@ -462,6 +462,38 @@ resolve(registry(), providers.interpreter).tick()
 Take the copy with `sqlite3 "file:<main.db>?mode=ro" ".backup '<dest>'"` — a plain `cp`
 of a WAL database yields `database disk image is malformed` and wastes a triage cycle.
 
+### A working session shows as idle (green) for minutes, then catches up
+
+The evidence is complete, and each fact arrives, but late. The usual lag from
+`observed_at` to `interpretations.completed_at` is about 0.03 s. In this shape, it
+is 2 to 130 s for each raw event of every session, and all
+the sessions lag together. The lead actor keeps `awaiting_response` after
+`turn.finished`, because a `UserPromptSubmit` hook gives no `turn.started` (its
+`core_activity` step says `no activity events`). The next turn opens only when the
+transcript record goes through the queue.
+
+Measured, session c13b5736 (2026-11-27): another session ran `./gradlew test` from
+10:42:41 to 10:45:45. Each commit took 1 to 30 s, and the backlog cleared at
+10:45:48. The cause was the LaunchAgent: it had no `ProcessType`, so launchd ran the
+daemon as `spawn type = daemon (3)`, at PRI 20, with CPU and I/O limits. Terminal
+processes ran at PRI 31. A load of 8 `yes` processes for 45 s gave an average lag of
+1.35 s. With `ProcessType` `Interactive`, the same load gave 0.21 s.
+
+Find the shape with the lag for each 10 minutes:
+
+```sql
+SELECT strftime('%m-%d %H:%M', cast(r.observed_at/600 AS int)*600, 'unixepoch', 'localtime') b,
+       count(*), sum(t.completed_at - r.observed_at > 5), round(max(t.completed_at - r.observed_at), 1)
+FROM raw_events r CROSS JOIN interpretations t
+  ON t.history_revision = 'default' AND t.raw_event_id = r.raw_event_id
+WHERE r.id > (SELECT max(id) - 60000 FROM raw_events)
+GROUP BY b HAVING sum(t.completed_at - r.observed_at > 5) > 0 ORDER BY b;
+```
+
+Then make sure that `launchctl print gui/$(id -u)/top.zhambyl.baqylau-dashboard`
+shows `spawn type = interactive (4)`, and compare `ps -o pri` of the daemon with a
+terminal process. See CLAUDE.md for the reload commands.
+
 ### A session never appears at all, though the harness is clearly running
 
 A session appears exactly one way: a source produces evidence, the interpreter

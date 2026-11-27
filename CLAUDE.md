@@ -38,6 +38,15 @@ launchctl kickstart -k gui/$(id -u)/top.zhambyl.baqylau-dashboard
 bin/baqylau-dashboard status --port 8377
 ```
 
+The plist (`~/Library/LaunchAgents/top.zhambyl.baqylau-dashboard.plist`) must
+have `ProcessType` set to `Interactive`. Without this key, launchd limits the CPU
+and the I/O of the daemon. When an agent runs a heavy build, the interpreter then
+falls behind by minutes, and a working session shows as idle.
+`kickstart -k` does not read the plist again. After a change to the plist, use
+`launchctl bootout gui/$(id -u)/top.zhambyl.baqylau-dashboard` and then
+`launchctl bootstrap gui/$(id -u) <plist>`. `launchctl print` must show
+`spawn type = interactive (4)`.
+
 ## How to profile the daemon with py-spy
 
 On macOS, py-spy must run as root. On this machine, a sudoers rule lets you
