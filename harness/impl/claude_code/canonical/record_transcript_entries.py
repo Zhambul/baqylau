@@ -51,6 +51,15 @@ class TeammateMessageBodyHeader(BaseModel):
     type: str | None = None
 
 
+class ExecutedInput(BaseModel):
+    """What changed the input of a tool call before it ran (Claude Code 2.1.333)."""
+
+    model_config = FOREIGN
+    # Corpus: ["settings-hook"], when a PreToolUse hook from the settings gave an
+    # `updatedInput`. The baqylau hook does so to copy the output of a Bash call.
+    sources: list[str]
+
+
 class UserRecord(BaseModel):
     """Represent user record."""
 
@@ -131,6 +140,14 @@ class UserRecord(BaseModel):
     # Claude Code 2.1.293 names who allowed the tool call that a tool result
     # answers (corpus: {"decision": "accept", "source": "config", "reasonType": "mode"}).
     permission_decision: Annotated[ForeignMetadata | None, Field(alias="permissionDecision")] = None
+    # Claude Code 2.1.333 names what changed the input of the tool call before
+    # it ran (corpus: {"sources": ["settings-hook"]}). The record does not hold
+    # the changed input, so nothing here reads it.
+    executed_input: Annotated[ExecutedInput | None, Field(alias="executedInput")] = None
+    # Claude Code 2.1.333 marks a screened tool result (corpus: false, and true
+    # only on Write and Edit results). The content of the result does not
+    # change, so nothing here reads it.
+    tool_result_screened: Annotated[bool | None, Field(alias="toolResultScreened")] = None
     # Claude Code 2.1.307 tells whether the sandbox ran the tool call that a
     # tool result answers (corpus: false). Nothing here reads it.
     sandboxed: bool | None = None

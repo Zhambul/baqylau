@@ -387,6 +387,8 @@ hook_text_lead  # UserRecord Claude 2.1.331 field
 turn_prompt_id  # UserRecord Claude 2.1.331 field
 sent_at_ms  # UserRecord Claude 2.1.332 field
 mcp_call_not_read_only  # UserRecord Claude 2.1.330 field
+executed_input  # UserRecord Claude 2.1.333 field
+tool_result_screened  # UserRecord Claude 2.1.333 field
 refused_message_id  # UserRecord Claude 2.1.309 field
 queue_transcript_only  # UserRecord Claude 2.1.299 field
 is_aborted_mid_stream  # AssistantRecord
