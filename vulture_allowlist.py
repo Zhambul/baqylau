@@ -389,6 +389,8 @@ sent_at_ms  # UserRecord Claude 2.1.332 field
 mcp_call_not_read_only  # UserRecord Claude 2.1.330 field
 executed_input  # UserRecord Claude 2.1.333 field
 tool_result_screened  # UserRecord Claude 2.1.333 field
+tool_result_file_refusal  # UserRecord Claude 2.1.334 field
+names_plan_file  # AssistantRecord Claude 2.1.334 field
 refused_message_id  # UserRecord Claude 2.1.309 field
 queue_transcript_only  # UserRecord Claude 2.1.299 field
 is_aborted_mid_stream  # AssistantRecord

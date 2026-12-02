@@ -148,6 +148,14 @@ class UserRecord(BaseModel):
     # only on Write and Edit results). The content of the result does not
     # change, so nothing here reads it.
     tool_result_screened: Annotated[bool | None, Field(alias="toolResultScreened")] = None
+    # Claude Code 2.1.334 tells why a file tool refused the call (corpus:
+    # {"reason": "file_not_found"}). The binary also writes "not_read",
+    # "changed_since_read", "no_change", "text_not_found", {"reason":
+    # "text_repeated", "matches": 2} and a "suggestion" path, and it maps
+    # other errors to a refusal at run time, so the shape stays open. The
+    # content of the result already holds the error text, so nothing here
+    # reads it.
+    tool_result_file_refusal: Annotated[ForeignMetadata | None, Field(alias="toolResultFileRefusal")] = None
     # Claude Code 2.1.307 tells whether the sandbox ran the tool call that a
     # tool result answers (corpus: false). Nothing here reads it.
     sandboxed: bool | None = None
@@ -276,6 +284,11 @@ class AssistantRecord(BaseModel):
     # here reads them.
     per_turn_timing: Annotated[str | None, Field(alias="perTurnTiming")] = None
     resend_cannot_cure: Annotated[bool | None, Field(alias="resendCannotCure")] = None
+    # Claude Code 2.1.334 marks a Write or ExitPlanMode call that names the
+    # plan file of the session, and tells where the file is (corpus:
+    # "in_default_directory"; the binary also writes "in_project"). Nothing
+    # here reads it.
+    names_plan_file: Annotated[str | None, Field(alias="namesPlanFile")] = None
 
     @model_validator(mode="after")
     def _made_by_model_or_claude_code(self) -> Self:
@@ -328,6 +341,10 @@ class SystemRecord(BaseModel):
     is_sidechain: Annotated[bool | None, Field(alias="isSidechain")] = None
     is_meta: Annotated[bool | None, Field(alias="isMeta")] = None
     level: str | None = None
+    # Claude Code 2.1.334 names the kind of an informational notice (live,
+    # 2026-12-02: "auto_compact_window", on the notice that auto mode now
+    # compacts near 400k tokens). Nothing here reads it.
+    tag: str | None = None
     tool_use_uppercase_id: Annotated[str | None, Field(alias="toolUseID")] = None
     tool_use_id: Annotated[str | None, Field(alias="toolUseId")] = None
     stop_reason: Annotated[str | None, Field(alias="stopReason")] = None
