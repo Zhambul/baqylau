@@ -360,6 +360,7 @@ run_id  # Origin / QueuedCommandAttachment Claude 2.1.294 field
 reminder_id  # QueuedCommandAttachment Claude 2.1.296 field
 tools_used_delta  # QueuedCommandAttachment Claude 2.1.312 field
 row_source  # UserRecord / QueuedCommandAttachment Claude 2.1.331 field
+typed  # QueuedCommandAttachment Claude 2.1.336 field
 repeats_compact_summary  # UserRecord Claude 2.1.294 field
 requested_model  # AssistantRecord Claude 2.1.295 field
 thinking_display  # AssistantRecord Claude 2.1.296 field

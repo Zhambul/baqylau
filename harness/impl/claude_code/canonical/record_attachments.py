@@ -71,6 +71,9 @@ class QueuedCommandAttachment(BaseModel):
     # Claude Code 2.1.331 names where the queued command came from (corpus:
     # "recorded"). Nothing here reads it.
     row_source: Annotated[str | None, Field(alias="rowSource")] = None
+    # Claude Code 2.1.336 keeps the text that the person typed for a queued
+    # prompt (corpus: the same text as `prompt`). Nothing here reads it.
+    typed: str | None = None
     timestamp: str | None = None
 
 
