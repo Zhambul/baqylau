@@ -289,6 +289,10 @@ class AssistantRecord(BaseModel):
     # "in_default_directory"; the binary also writes "in_project"). Nothing
     # here reads it.
     names_plan_file: Annotated[str | None, Field(alias="namesPlanFile")] = None
+    # Claude Code 2.1.336 adds a flag to a reply block (live: true, on two
+    # empty thinking blocks). Its name tells that the block stays when the
+    # stream of the reply stops. Nothing here reads it.
+    stays_if_reply_is_cut: Annotated[bool | None, Field(alias="staysIfReplyIsCut")] = None
 
     @model_validator(mode="after")
     def _made_by_model_or_claude_code(self) -> Self:
