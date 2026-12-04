@@ -34,6 +34,13 @@ TOOL_USE_ID_TAG = "tool-use-id"
 # the session, and a session end already ends each running shell and
 # assignment (`actor_end.ended_with_session`).
 ORPHAN_SUMMARY_TASK = re.compile(rf"<{TASK_ID_TAG}>\s*__orphan_summary")
+# When a subagent ends its turn while its own background work runs, Claude Code
+# sends an interim notice with the status "completed" and this summary end. The
+# subagent continues when that work ends, and the same task ID then sends the
+# final notice with the final result. The interim notice does not end the
+# assignment: the lead must wait for the background work, and the store keeps
+# the first result of an assignment.
+INTERIM_SUMMARY_END = "is waiting on its own background work"
 
 
 def note_tag(document: str, name: str) -> str | None:
@@ -52,7 +59,8 @@ def task_notification(content: str) -> TranscriptRecord | None:
 
     A notification that names no task and no tool call, such as a goal
     check-in, names no work, so it has no fact. The note of orphaned tasks
-    names many tasks and no tool call, so it also names no one work.
+    names many tasks and no tool call, so it also names no one work. The
+    interim notice of a subagent does not end its work, so it has no fact.
 
     Returns:
         The parsed transcript record, or None when the notification names no work.
@@ -71,7 +79,7 @@ def task_notification(content: str) -> TranscriptRecord | None:
     names_no_work = ORPHAN_SUMMARY_TASK.search(document) is not None or (
         note_tag(document, TASK_ID_TAG) is None and note_tag(document, TOOL_USE_ID_TAG) is None
     )
-    if names_no_work:
+    if names_no_work or summary.endswith(INTERIM_SUMMARY_END):
         return None
     return assignment_notification(document, summary)
 

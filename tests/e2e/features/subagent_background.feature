@@ -71,3 +71,27 @@ Feature: a lead is released by a background subagent
     Examples:
       | harness     | model |
       | claude_code | haiku |
+
+  Scenario Outline: a lead waits in the background while its subagent waits for its own job
+    # Harness limit: claude_code only. Only Claude Code sends an interim task notice when a subagent ends its turn while its own background job runs.
+    # The subagent continues when the job ends, and the final notice comes after it.
+    Given session configuration "primary" uses <harness> with model <model> and low effort
+    When I launch session "primary" and assign work "child waits" to the background subagent with prompt
+      """
+      Your first tool call must be Bash with run_in_background set to true, for the
+      command `sleep 60; echo child-wait-done`. Do not call ToolSearch or another tool
+      first. After Bash returns, end your turn at once with the reply WAITING. Do not
+      poll the job and do not sleep. When the automatic completion notification of the
+      job comes, reply only with the exact marker CHILD_WAIT_DONE.
+      """
+    Then work "child waits" has worker type subagent
+    When I name the only background job in work "child waits" containing 'sleep 60' "child wait job"
+    Then job "child wait job" is running
+    And the lead waits in the background until job "child wait job" ends
+    And work "child waits" completes
+    And work "child waits" has final answer 'CHILD_WAIT_DONE'
+    And work "child waits" releases the lead
+
+    Examples:
+      | harness     | model |
+      | claude_code | haiku |

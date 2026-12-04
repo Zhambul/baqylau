@@ -116,6 +116,7 @@ pytest_plugins = (
     "tests.e2e.steps.work_completion",
     "tests.e2e.steps.work_identity",
     "tests.e2e.steps.work_states",
+    "tests.e2e.steps.work_background_wait",
 )
 
 
