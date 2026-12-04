@@ -7,7 +7,7 @@ from typing import Annotated, Literal, TypeVar
 
 from pydantic import BaseModel, Field
 
-from harness.impl.claude_code.canonical.record_common import FOREIGN, OPEN_FOREIGN, ForeignMetadata
+from harness.impl.claude_code.canonical.record_common import FOREIGN, OPEN_FOREIGN, ForeignMetadata, ToolLimits
 from harness.impl.claude_code.canonical.record_transcript_common import Origin
 from harness.impl.claude_code.ids import (
     ClaudeCodeDeliveryId,
@@ -129,6 +129,8 @@ class AttachmentRecord[AttachmentBody: BaseModel](BaseModel):
     version: str | None = None
     agent_id: Annotated[str | None, Field(alias="agentId")] = None
     is_sidechain: Annotated[bool | None, Field(alias="isSidechain")] = None
+    # Claude Code 2.1.337: see `ToolLimits`.
+    tool_limits: Annotated[ToolLimits | None, Field(alias="toolLimits")] = None
 
 
 class QueueOperationRecord(BaseModel):

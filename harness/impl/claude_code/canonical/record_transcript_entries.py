@@ -8,7 +8,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-from harness.impl.claude_code.canonical.record_common import FOREIGN, OPEN_FOREIGN, ForeignMetadata
+from harness.impl.claude_code.canonical.record_common import FOREIGN, OPEN_FOREIGN, ForeignMetadata, ToolLimits
 from harness.impl.claude_code.canonical.record_tool_response import HookEffort, ToolResponse
 from harness.impl.claude_code.canonical.record_tool_response_base import ToolResponseBlocks
 from harness.impl.claude_code.canonical.record_transcript_common import (
@@ -86,6 +86,8 @@ class UserRecord(BaseModel):
     version: str | None = None
     agent_id: Annotated[str | None, Field(alias="agentId")] = None
     is_sidechain: Annotated[bool | None, Field(alias="isSidechain")] = None
+    # Claude Code 2.1.337: see `ToolLimits`.
+    tool_limits: Annotated[ToolLimits | None, Field(alias="toolLimits")] = None
     is_meta: Annotated[bool | None, Field(alias="isMeta")] = None
     is_compact_summary: Annotated[bool | None, Field(alias="isCompactSummary")] = None
     # Claude Code 2.1.294 marks the `/compact` command output that repeats the
@@ -210,6 +212,8 @@ class AssistantRecord(BaseModel):
     version: str | None = None
     agent_id: Annotated[str | None, Field(alias="agentId")] = None
     is_sidechain: Annotated[bool | None, Field(alias="isSidechain")] = None
+    # Claude Code 2.1.337: see `ToolLimits`.
+    tool_limits: Annotated[ToolLimits | None, Field(alias="toolLimits")] = None
     is_aborted_mid_stream: Annotated[bool | None, Field(alias="isAbortedMidStream")] = None
     is_api_error_message: Annotated[bool | None, Field(alias="isApiErrorMessage")] = None
     api_error_status: Annotated[str | int | None, Field(alias="apiErrorStatus")] = None
@@ -343,6 +347,8 @@ class SystemRecord(BaseModel):
     version: str | None = None
     agent_id: Annotated[str | None, Field(alias="agentId")] = None
     is_sidechain: Annotated[bool | None, Field(alias="isSidechain")] = None
+    # Claude Code 2.1.337: see `ToolLimits`.
+    tool_limits: Annotated[ToolLimits | None, Field(alias="toolLimits")] = None
     is_meta: Annotated[bool | None, Field(alias="isMeta")] = None
     level: str | None = None
     # Claude Code 2.1.334 names the kind of an informational notice (live,

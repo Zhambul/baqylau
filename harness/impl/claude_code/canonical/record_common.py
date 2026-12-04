@@ -45,6 +45,19 @@ class ImageSource(BaseModel):
     encoded_content: str | None = Field(default=None, alias="data")
 
 
+class ToolLimits(BaseModel):
+    """The tools that one subagent can use.
+
+    Claude Code 2.1.337 writes it on each record of a subagent transcript (e2e:
+    {"tools": ["*"]}; binary: `tools` and `disallowedTools`, two optional lists
+    of tool names). Nothing here reads it.
+    """
+
+    model_config = FOREIGN
+    tools: list[str] | None = None
+    disallowed_tools: Annotated[list[str] | None, Field(alias="disallowedTools")] = None
+
+
 class TranscriptRecordHeader(BaseModel):
     """Only the discriminator, used before the recognized record's strict model."""
 
