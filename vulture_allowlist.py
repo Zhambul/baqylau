@@ -392,6 +392,8 @@ executed_input  # UserRecord Claude 2.1.333 field
 tool_result_screened  # UserRecord Claude 2.1.333 field
 tool_result_file_refusal  # UserRecord Claude 2.1.334 field
 names_plan_file  # AssistantRecord Claude 2.1.334 field
+tool_call_ended  # UserRecord Claude 2.1.339 field
+own_note  # UserRecord Claude 2.1.339 field
 tool_limits  # User, Assistant, System and Attachment records Claude 2.1.337 field
 disallowed_tools  # ToolLimits Claude 2.1.337 field
 stays_if_reply_is_cut  # AssistantRecord Claude 2.1.336 field

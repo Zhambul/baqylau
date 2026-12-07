@@ -120,6 +120,15 @@ class UserRecord(BaseModel):
     # stopped, on the meta note that tells the model so (corpus:
     # "msg_011CgK5iwB7XfwfUchAnTJMh"). Nothing here reads it.
     refused_message_id: Annotated[str | None, Field(alias="refusedMessageId")] = None
+    # Claude Code 2.1.339 names the kind of the first prompt of a subagent
+    # transcript (e2e: "asked"), tells when a refused tool call stopped (e2e:
+    # "stopped_during_run", with `toolDenialKind: "user-rejected"`; binary:
+    # also "stopped_before_run"), and marks a meta note that Claude Code wrote
+    # itself (e2e: true, with `isMeta` and `turnCompanion`, on the note "Your
+    # previous response had no visible output"). Nothing here reads them.
+    brief: str | None = None
+    tool_call_ended: Annotated[str | None, Field(alias="toolCallEnded")] = None
+    own_note: Annotated[bool | None, Field(alias="ownNote")] = None
     queue_skip_attachments: Annotated[bool | None, Field(alias="queueSkipAttachments")] = None
     # Claude Code 2.1.299 marks a queued background task notice that only goes
     # into the transcript (corpus: true). TranscriptDocument reads it: such a
