@@ -53,6 +53,7 @@
     "@sjsf/form": "3.8.2",
     "@standard-schema/spec": "1.1.0",
     "esm-env": "1.2.2",
+    "eventsource-parser": "3.1.1",
     "hast-util-to-html": "9.0.5",
     "json-schema-merge-allof": "0.8.1",
     "json-schema-typed": "8.0.2",

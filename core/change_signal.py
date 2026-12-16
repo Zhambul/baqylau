@@ -33,6 +33,8 @@ class Change:
 
     sessions: frozenset[SessionId] | None = frozenset()
     application: bool = False
+    # Drafts and queued messages do not change the feed or the session list.
+    workspaces: frozenset[SessionId] = frozenset()
 
     def merge(self, change: Change) -> Change:
         """Join two notices into one.
@@ -42,9 +44,10 @@ class Change:
 
         """
         application = self.application or change.application
+        workspaces = self.workspaces | change.workspaces
         if self.sessions is None or change.sessions is None:
-            return Change(sessions=None, application=application)
-        return Change(self.sessions | change.sessions, application=application)
+            return Change(sessions=None, application=application, workspaces=workspaces)
+        return Change(self.sessions | change.sessions, application=application, workspaces=workspaces)
 
     def names(self, session_id: SessionId) -> bool:
         """Return whether this notice can change the read model of one session.

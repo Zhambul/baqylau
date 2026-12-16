@@ -1,11 +1,18 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Serve one session-data aggregate."""
 
-from fastapi import APIRouter
+from dataclasses import dataclass
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, Query
+
+from api.common.mapper.states import maybe_repository_status
 from api.common.models.fields import SessionIdPath
+from api.common.models.values.repository_status import RepositoryStatusResponse
 from api.sessiondata import lookups, mapper
+from api.sessiondata.entry_routes import MAXIMUM_ENTRY_LIMIT
 from api.sessiondata.models.session_data import SessionDataResponse
+from api.sessiondata.models.session_view import SessionViewResponse
 from app.provider_harness_sessions import Sessions
 from app.provider_runtime import Repositories
 from app.provider_session_storage import SessionDataStore
@@ -15,13 +22,25 @@ from domain.ids import SessionId
 router = APIRouter()
 
 
+@dataclass(frozen=True)
+class SnapshotSources:
+    """Read current terminal and directory details for a session."""
+
+    terminal: Terminal
+    repositories: Repositories
+    session_storage: Sessions
+
+
+SnapshotDependency = Annotated[SnapshotSources, Depends(SnapshotSources)]
+
+
 @router.get("/sessionData/{session_id}")
 def session_data(
     session_id: SessionIdPath,
     read_model: SessionDataStore,
-    terminal: Terminal,
-    repositories: Repositories,
-    session_storage: Sessions,
+    sources: SnapshotDependency,
+    *,
+    include_repository: bool = True,
 ) -> SessionDataResponse:
     """Return one session-data aggregate.
 
@@ -32,14 +51,48 @@ def session_data(
     session_record = lookups.found(read_model, SessionId(session_id))
     return mapper.session_data(
         session_record,
-        live=lookups.is_live(terminal, session_record),
-        repository_status=repositories.recent_status(
+        live=lookups.is_live(sources.terminal, session_record),
+        repository_status=sources.repositories.recent_status(
             session_record.session.working_directory, session_record.cursor,
-        ),
+        ) if include_repository else None,
         project_directory=lookups.project_directory(
-            session_storage,
-            repositories,
+            sources.session_storage,
+            sources.repositories,
             session_record.session.session_id,
             session_record.session.working_directory,
         ),
+    )
+
+
+@router.get("/sessionData/{session_id}/view")
+def session_view(
+    session_id: SessionIdPath,
+    read_model: SessionDataStore,
+    sources: SnapshotDependency,
+    limit: Annotated[int, Query(ge=1, le=MAXIMUM_ENTRY_LIMIT)],
+) -> SessionViewResponse:
+    """Read the session and its first page at the same cursor. The browser reads Git separately.
+
+    Returns:
+        The session and its first page.
+
+    """
+    snapshot = session_data(session_id, read_model, sources, include_repository=False)
+    page = read_model.entries_page(SessionId(session_id), at=snapshot.cursor, limit=limit)
+    return SessionViewResponse(snapshot=snapshot, page=mapper.entry_page(page))
+
+
+@router.get("/sessionData/{session_id}/repository")
+def session_repository(
+    session_id: SessionIdPath, read_model: SessionDataStore, repositories: Repositories,
+) -> RepositoryStatusResponse | None:
+    """Read Git status for the directory of a known session.
+
+    Returns:
+        The Git status, if the directory has a repository.
+
+    """
+    session = lookups.found(read_model, SessionId(session_id))
+    return maybe_repository_status(
+        repositories.recent_status(session.session.working_directory, read_model.high_water_cursor()),
     )

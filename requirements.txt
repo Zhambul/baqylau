@@ -1,7 +1,8 @@
 # Host runtime dependencies. Feature packages use separate locked environments.
 # The public extension SDK declares its dependencies in its package metadata.
 fastapi>=0.115
-uvicorn>=0.30
+uvicorn>=0.35
+websockets>=14,<17 # WebSocket transport for the browser dashboard
 pyyaml>=6.0        # the /openapi.yaml document
 cryptography>=43.0 # Web Push VAPID and payload encryption
 psutil>=6.0        # process identity and ancestry without a subprocess per hook

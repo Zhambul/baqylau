@@ -1,6 +1,8 @@
+import type { EntryPage } from '../entries/model';
+import { translateEntryPage } from './translators/entries';
 import type { SessionId } from '../app/domain-ids';
 import type { SessionList, SessionSnapshot } from '../sessions/model';
-import { apiClient, execute } from './client';
+import { apiClient, execute, HttpFailure } from './client';
 import {
   translateSessionList,
   translateSessionSnapshot,
@@ -11,6 +13,7 @@ export async function readSessionList(
 ): Promise<SessionList> {
   const wire = await execute(() =>
     apiClient.GET('/sessionData', {
+      params: { query: { include_repository: false } },
       ...(signal === undefined ? {} : { signal }),
     }),
   );
@@ -30,10 +33,31 @@ export async function readSessionDirectories(
 export async function readSession(
   id: SessionId,
   signal?: AbortSignal,
-): Promise<SessionSnapshot> {
+  pageSize?: number,
+): Promise<SessionSnapshot & { firstPage?: EntryPage }> {
+  if (pageSize !== undefined) {
+    try {
+      const view = await execute(() =>
+        apiClient.GET('/sessionData/{session_id}/view', {
+          params: { path: { session_id: id }, query: { limit: pageSize } },
+          ...(signal === undefined ? {} : { signal }),
+        }),
+      );
+      return {
+        ...translateSessionSnapshot(view.snapshot),
+        firstPage: translateEntryPage(view.page),
+      };
+    } catch (error) {
+      // A browser with a new bundle can reach an older daemon during a restart.
+      if (!(error instanceof HttpFailure) || error.status !== 404) throw error;
+    }
+  }
   const wire = await execute(() =>
     apiClient.GET('/sessionData/{session_id}', {
-      params: { path: { session_id: id } },
+      params: {
+        path: { session_id: id },
+        query: { include_repository: false },
+      },
       ...(signal === undefined ? {} : { signal }),
     }),
   );

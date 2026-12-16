@@ -21,6 +21,10 @@
   // The daemon names the related workspace, so that the browser does not
   // repeat how a workspace is identified.
   $effect(() => {
+    if (pages.length === 0) {
+      workspaceIds = [];
+      return;
+    }
     const controller = new AbortController();
     void readRelatedScopes(scopeText, controller.signal)
       .then((related) => {

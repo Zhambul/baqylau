@@ -16,6 +16,7 @@ export class FakeEventSource extends EventTarget {
 
 /** Replace the global EventSource, run the opening code, and return its source. */
 export function openedSource(open: () => void): FakeEventSource {
+  vi.stubGlobal('WebSocket', undefined);
   vi.stubGlobal('EventSource', FakeEventSource);
   open();
   const source = sources.at(-1);

@@ -153,7 +153,7 @@ test('receives application changes without polling the snapshot endpoint', async
 
   await page.goto('/');
   await expect(page.getByRole('button', { name: '◉ alerts' })).toBeVisible();
-  await expect.poll(() => applicationReads).toBe(1);
+  await expect.poll(() => applicationReads).toBe(0);
 
   const update = await request.post('/api/application/notifications', {
     data: { enabled: false },
@@ -164,7 +164,7 @@ test('receives application changes without polling the snapshot endpoint', async
   ).toBeVisible();
 
   await page.waitForTimeout(5_500);
-  expect(applicationReads).toBe(1);
+  expect(applicationReads).toBe(0);
   expect(failures).toEqual([]);
 });
 
@@ -246,6 +246,7 @@ test('recovers a launch after the hidden page loses its global stream', async ({
         new MessageEvent('sessionData', { data: JSON.stringify(frame) }),
       );
     };
+    Reflect.set(window, 'WebSocket', undefined);
     Reflect.set(window, 'EventSource', ControlledEventSource);
   });
 
@@ -549,6 +550,16 @@ test('loads older activity when the feed bottom enters the viewport', async ({
         typeof input === 'string' || input instanceof URL
           ? new URL(input, window.location.href)
           : new URL(input.url);
+      if (requestUrl.pathname === '/sessionData/fixture-active/view') {
+        const response = await originalFetch(input, init);
+        const view: unknown = await response.json();
+        if (typeof view !== 'object' || view === null)
+          throw new Error('missing session view');
+        return Response.json({
+          ...view,
+          page: { ...fixture, oldest_cursor: 1, has_more: true },
+        });
+      }
       if (requestUrl.pathname !== '/sessionData/fixture-active/entries')
         return originalFetch(input, init);
       if (!requestUrl.searchParams.has('before'))
@@ -631,9 +642,11 @@ test('starts rewind target selection without opening a native menu', async ({
     if (request.url().includes('/controls/open-rewind'))
       nativeOpenRequests += 1;
   });
-  await page.route('**/sessionData/fixture-active', async (route) => {
+  await page.route('**/sessionData/fixture-active/view?*', async (route) => {
     const response = await route.fetch();
-    const value: unknown = await response.json();
+    const view: unknown = await response.json();
+    if (!isRecord(view)) throw new Error('missing view');
+    const value = view.snapshot;
     if (!isRecord(value) || !Array.isArray(value.actors))
       throw new Error('the session fixture has no actor list');
     const actors = value.actors.map((actor: unknown) =>
@@ -642,7 +655,7 @@ test('starts rewind target selection without opening a native menu', async ({
         : actor,
     );
     const body = { ...value, live: true, actors };
-    await route.fulfill({ response, json: body });
+    await route.fulfill({ response, json: { ...view, snapshot: body } });
   });
 
   await page.goto('/#/s/fixture-active');
@@ -659,9 +672,11 @@ test('shows no text input for a question that accepts no free text', async ({
   page,
 }) => {
   const failures = watchBrowserFailures(page);
-  await page.route('**/sessionData/fixture-active/entries*', async (route) => {
+  await page.route('**/sessionData/fixture-active/view?*', async (route) => {
     const response = await route.fetch();
-    const value: unknown = await response.json();
+    const view: unknown = await response.json();
+    if (!isRecord(view)) throw new Error('missing view');
+    const value = view.page;
     if (!isRecord(value) || !Array.isArray(value.items))
       throw new Error('the entries fixture has no item list');
     const items = value.items.map((item: unknown) => {
@@ -677,7 +692,10 @@ test('shows no text input for a question that accepts no free text', async ({
       );
       return { ...item, body: { ...item.body, questions } };
     });
-    await route.fulfill({ response, json: { ...value, items } });
+    await route.fulfill({
+      response,
+      json: { ...view, page: { ...value, items } },
+    });
   });
 
   await page.goto('/#/s/fixture-active');
@@ -770,6 +788,7 @@ test('shows all visible directories on focus and filters after input', async ({
 }) => {
   const hiddenDirectory = '/work/hidden';
   await page.addInitScript(() => {
+    Reflect.set(window, 'WebSocket', undefined);
     Object.defineProperty(window, 'EventSource', {
       configurable: true,
       value: undefined,

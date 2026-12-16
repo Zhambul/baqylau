@@ -1,3 +1,5 @@
+import { socketAvailable } from '../api/live-source';
+import { RepositoryBadges } from '../sessions/repository-badges.svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 import {
@@ -93,6 +95,7 @@ export class AppState {
     number,
     ReturnType<typeof setTimeout>
   >();
+  readonly badges = new RepositoryBadges();
   readonly clientId = newClientId();
   readonly deviceId = stableDeviceId(localStorage, this.clientId);
   readonly audit = new BrowserAudit(this.clientId, this.deviceId, () =>
@@ -193,7 +196,10 @@ export class AppState {
       online: navigator.onLine,
       visibility: document.visibilityState,
     });
-    const applicationRequest = this.loadApplication(signal);
+    this.applicationState = 'loading';
+    const applicationRequest = socketAvailable()
+      ? undefined
+      : this.loadApplication(signal);
     const harnessRequest = this.loadHarnesses(signal);
     await this.loadSessions(signal);
     if (!signal.aborted) {
@@ -210,6 +216,7 @@ export class AppState {
     try {
       const list = await readSessionList(signal);
       this.allSessions = list.sessions;
+      for (const row of list.sessions) void this.badges.refresh(row.session);
       this.sessionCursor = list.cursor;
       this.listState = 'ready';
       this.push.present(this.sessions);
@@ -335,7 +342,7 @@ export class AppState {
   }
 
   private openGlobalStream(cursor: number, signal: AbortSignal): void {
-    if (typeof EventSource === 'undefined') {
+    if (!socketAvailable() && typeof EventSource === 'undefined') {
       return;
     }
     this.globalStream?.close();
@@ -353,8 +360,9 @@ export class AppState {
           this.audit.markStream('global', false);
           this.streamRecovery.disconnected();
         },
-        delta: (frame) => {
+        delta: (frame, cursor) => {
           this.applyGlobalDelta(frame);
+          if (cursor !== null) this.sessionCursor = cursor;
         },
         application: (application) => {
           this.applicationStreamSequence += 1;
@@ -408,7 +416,7 @@ export class AppState {
   private async reloadAndReconnect(signal: AbortSignal): Promise<void> {
     await Promise.all([
       this.loadSessions(signal),
-      this.loadApplication(signal),
+      socketAvailable() ? undefined : this.loadApplication(signal),
     ]);
     if (signal.aborted) return;
     this.openGlobalStream(
@@ -497,6 +505,7 @@ export class AppState {
         )
       ) {
         this.allSessions = [...this.allSessions, snapshot];
+        void this.badges.refresh(snapshot.session);
       }
       this.resolvePendingLaunch();
     } catch (error) {
@@ -674,6 +683,7 @@ export class AppState {
     this.clearLaunchTimer();
     this.globalStream?.close();
     this.globalStream = null;
+    this.badges.destroy();
     this.presence.destroy();
     this.push.destroy();
     document.removeEventListener('visibilitychange', this.refreshWhenVisible);
@@ -757,8 +767,11 @@ export class AppState {
   }
 
   private refreshWhenVisible = (): void => {
-    if (document.visibilityState !== 'visible') return;
-    void this.activeSession?.refreshApplication();
+    if (document.visibilityState !== 'visible') {
+      this.activeSession?.pause();
+      return;
+    }
+    this.activeSession?.resume();
     if (this.connection !== 'connected') this.recoverGlobalStream();
   };
 

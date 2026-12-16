@@ -146,6 +146,7 @@ function openedSources(): FakeEventSource[] {
       opened.push(this);
     }
   }
+  vi.stubGlobal('WebSocket', undefined);
   vi.stubGlobal('EventSource', OpenedSource);
   return opened;
 }

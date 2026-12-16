@@ -323,6 +323,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessionData/{session_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Session View
+         * @description Read the session and its first page at the same cursor. The browser reads Git separately.
+         *
+         *     Returns:
+         *         The session and its first page.
+         */
+        get: operations["session_view_sessionData__session_id__view_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessionData/{session_id}/repository": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Session Repository
+         * @description Read Git status for the directory of a known session.
+         *
+         *     Returns:
+         *         The Git status, if the directory has a repository.
+         */
+        get: operations["session_repository_sessionData__session_id__repository_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessionData/{session_id}/entries": {
         parameters: {
             query?: never;
@@ -5578,6 +5624,14 @@ export interface components {
             harness: string;
         };
         /**
+         * SessionViewResponse
+         * @description A session snapshot and the first page at its cursor.
+         */
+        SessionViewResponse: {
+            snapshot: components["schemas"]["SessionDataResponse"];
+            page: components["schemas"]["EntryPageResponse"];
+        };
+        /**
          * SetPanePercentRequest
          * @description Represent set pane percent request.
          */
@@ -6748,7 +6802,9 @@ export interface operations {
     };
     session_data_list_sessionData_get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_repository?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6824,7 +6880,9 @@ export interface operations {
     };
     session_data_sessionData__session_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_repository?: boolean;
+            };
             header?: never;
             path: {
                 session_id: string;
@@ -6840,6 +6898,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionDataResponse"];
+                };
+            };
+            /** @description The request names something unknown, or cannot be acted on as posed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description An internal failure. Audited as an `errors` row; the body says nothing more. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    session_view_sessionData__session_id__view_get: {
+        parameters: {
+            query: {
+                limit: number;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionViewResponse"];
+                };
+            };
+            /** @description The request names something unknown, or cannot be acted on as posed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description An internal failure. Audited as an `errors` row; the body says nothing more. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    session_repository_sessionData__session_id__repository_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryStatusResponse"] | null;
                 };
             };
             /** @description The request names something unknown, or cannot be acted on as posed. */

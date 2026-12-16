@@ -16,8 +16,8 @@ from typing import (
     get_type_hints,
 )
 
-from fastapi import Request
 from fastapi.concurrency import run_in_threadpool
+from starlette.requests import HTTPConnection
 
 from app.injection_types import provider_from_hint
 
@@ -25,14 +25,14 @@ Instances = dict[Any, Any]
 # A registry can keep None as the instance of a build.
 NOT_BUILT = object()
 REQUEST_SIGNATURE = inspect.Signature((
-    inspect.Parameter("request", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Request),
+    inspect.Parameter("request", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=HTTPConnection),
 ))
 
 
 class SingletonProvider[Instance](Protocol):
     """A route dependency that gives the one instance of its build in the application."""
 
-    async def __call__(self, request: Request) -> Instance:
+    async def __call__(self, request: HTTPConnection) -> Instance:
         """Return the instance; build it and its graph on a worker thread the first time."""
         ...
 
@@ -108,7 +108,7 @@ def _built[Instance](instances: Instances, provider: Callable[..., Instance]) ->
     return built_instance
 
 
-async def _provide_singleton[Instance](singleton_build: Callable[..., Instance], request: Request) -> Instance:
+async def _provide_singleton[Instance](singleton_build: Callable[..., Instance], request: HTTPConnection) -> Instance:
     instances: Instances = request.app.state.instances
     instance = instances.get(singleton_build, NOT_BUILT)
     if instance is not NOT_BUILT:

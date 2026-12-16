@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from repository.contract.workspace import SessionWorkspaceRepository
-from repository.impl.sqlite import rows
+from repository.impl.sqlite import reader_notices, rows
 from repository.mapper import workspace as mapper
 
 if TYPE_CHECKING:
@@ -108,6 +108,7 @@ class SqliteSessionWorkspaceRepository(SessionWorkspaceRepository):
             ).fetchone()
             if composer_draft.sequence < current["composer_sequence"]:
                 return False
+            reader_notices.note_workspace(connection, session_id)
             connection.execute(
                 "UPDATE session_workspaces SET composer_text=?, composer_origin=?, "
                 "composer_sequence=? WHERE session_id=?",
@@ -129,6 +130,7 @@ class SqliteSessionWorkspaceRepository(SessionWorkspaceRepository):
         """Return the enqueue composer message."""
         session_id_text = str(session_id)
         with self.sqlite_database.write() as connection:
+            reader_notices.note_workspace(connection, session_id)
             _ensure_workspace(connection, session_id)
             connection.execute(
                 "UPDATE session_workspaces SET queue_origin=? WHERE session_id=?",
@@ -151,6 +153,7 @@ class SqliteSessionWorkspaceRepository(SessionWorkspaceRepository):
         """Remove queued message."""
         session_id_text = str(session_id)
         with self.sqlite_database.write() as connection:
+            reader_notices.note_workspace(connection, session_id)
             connection.execute(
                 "DELETE FROM composer_queue_items WHERE session_id=? AND request_id=?",
                 (session_id_text, str(request_id)),
@@ -161,6 +164,7 @@ class SqliteSessionWorkspaceRepository(SessionWorkspaceRepository):
         session_id_text = str(session_id)
         session_parameters = (session_id_text,)
         with self.sqlite_database.write() as connection:
+            reader_notices.note_workspace(connection, session_id)
             _ensure_workspace(connection, session_id)
             connection.execute(
                 "UPDATE session_workspaces SET dialog_attention_id=?, dialog_origin=? WHERE session_id=?",

@@ -83,13 +83,18 @@ async def session_frame_loop(
         entry_cursor=position.entry_cursor, more_to_read=True, changes=signal,
     )
     # A commit of another session does not wake this stream.
-    with signal.subscribe(session_changes(session_id)) as changed:
+    with (
+        signal.subscribe(session_changes(session_id)) as changed,
+        signal.subscribe(lambda change: session_id in change.workspaces) as workspace,
+    ):
         application = None
         try:
             while True:
                 if session_application_service is not None and application is None:
                     application = asyncio.create_task(
-                        application_updates.next_application_frame(session_application_service, session_id, state),
+                        application_updates.next_application_frame(
+                            session_application_service, session_id, state, workspace,
+                        ),
                     )
                 if changed.is_set() or state.more_to_read:
                     changed.clear()

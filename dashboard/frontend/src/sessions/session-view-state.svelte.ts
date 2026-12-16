@@ -1,3 +1,4 @@
+import { socketAvailable } from '../api/live-source';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 import type {
@@ -170,7 +171,11 @@ export class SessionViewState {
   session = $state<Session | null>(null);
   actors = $state<readonly Actor[]>([]);
   live = $state<boolean | null>(null);
-  repository = $state<SessionSnapshot['repository']>(null);
+  get repository(): SessionSnapshot['repository'] {
+    return this.session === null
+      ? null
+      : this.appState.badges.get(this.session.workingDirectory);
+  }
   entries = $state<readonly Entry[]>([]);
   cursor = $state(0);
   oldestCursor = $state<number | null>(null);
@@ -184,7 +189,7 @@ export class SessionViewState {
   catalogState = $state<LoadState>('idle');
   catalogFailure = $state<string | null>(null);
   capabilities = $state<SessionCapabilities | null>(null);
-  streamState = $state<LoadState>('idle');
+  streamState = $state<LoadState | 'paused'>('idle');
   streamFailure = $state<string | null>(null);
   loadingOlder = $state(false);
   olderFailure = $state<string | null>(null);
@@ -285,6 +290,16 @@ export class SessionViewState {
   }
 
   async initialize(signal: AbortSignal): Promise<void> {
+    if (this.streamSignal !== signal) {
+      this.streamSignal = signal;
+      signal.addEventListener(
+        'abort',
+        () => {
+          this.destroy();
+        },
+        { once: true },
+      );
+    }
     this.loadState = 'loading';
     this.loadFailure = null;
     // The list has enough data to show the header and enable typing.
@@ -295,14 +310,13 @@ export class SessionViewState {
       );
       if (listed) this.applySnapshot(listed);
     }
-    let snapshot: SessionSnapshot;
+    let snapshot: Awaited<ReturnType<typeof readSession>>;
     try {
-      snapshot = await readSession(this.sessionId, signal);
+      snapshot = await readSession(this.sessionId, signal, HISTORY_FETCH);
     } catch (error) {
       if (cancelled(signal)) return;
       this.loadState = 'failed';
       this.loadFailure = message(error);
-      this.streamSignal = signal;
       this.snapshotRecovery.disconnected();
       return;
     }
@@ -310,16 +324,20 @@ export class SessionViewState {
     this.applySnapshot(snapshot);
     this.cursor = snapshot.cursor;
     const background = this.backgroundReads.signal;
-    void this.loadApplication(background);
+    void this.appState.badges.refresh(snapshot.session);
+    this.applicationState = 'loading';
+    if (!socketAvailable()) void this.loadApplication(background);
     void this.loadCatalogAndCapabilities(background);
 
     this.firstPageAt = snapshot.cursor;
     try {
-      const page = await readEntryPage(this.sessionId, {
-        at: snapshot.cursor,
-        limit: HISTORY_FETCH,
-        signal,
-      });
+      const page =
+        snapshot.firstPage ??
+        (await readEntryPage(this.sessionId, {
+          at: snapshot.cursor,
+          limit: HISTORY_FETCH,
+          signal,
+        }));
       if (cancelled(signal)) return;
       const actorId = this.scopedActorId;
       const entries =
@@ -479,8 +497,21 @@ export class SessionViewState {
     }
   }
 
-  async refreshApplication(): Promise<void> {
-    await this.loadApplication(new AbortController().signal);
+  pause(): void {
+    if (this.stream === null) return;
+    this.stream.close();
+    this.stream = null;
+    this.streamState = 'paused';
+  }
+
+  resume(): void {
+    if (this.stream === null && this.streamState !== 'paused') return;
+    const signal = this.streamSignal;
+    if (signal === null || signal.aborted) return;
+    this.streamRecovery.opened();
+    this.connect(this.cursor, signal);
+    if (!socketAvailable())
+      void this.loadApplication(this.backgroundReads.signal);
   }
 
   async retryCatalog(): Promise<void> {
@@ -654,7 +685,6 @@ export class SessionViewState {
     this.session = snapshot.session;
     this.actors = snapshot.actors;
     this.live = snapshot.live;
-    this.repository = snapshot.repository;
     this.selectHarness(snapshot.session);
   }
 
@@ -711,9 +741,15 @@ export class SessionViewState {
   }
 
   private connect(cursor: number, signal: AbortSignal): void {
-    if (typeof EventSource === 'undefined') return;
+    if (!socketAvailable() && typeof EventSource === 'undefined') return;
     this.streamSignal = signal;
     this.stream?.close();
+    if (document.visibilityState === 'hidden') {
+      this.stream = null;
+      this.streamState = 'paused';
+      return;
+    }
+    let firstApplication = true;
     this.streamState = 'loading';
     this.stream = new SessionStream(
       this.sessionId,
@@ -754,7 +790,7 @@ export class SessionViewState {
           // The view saves the other preferences itself, and a frame can
           // come before the server has that save.
           this.application =
-            current === null
+            current === null || (firstApplication && socketAvailable())
               ? application
               : {
                   ...application,
@@ -763,6 +799,7 @@ export class SessionViewState {
                     goalHidden: application.preferences.goalHidden,
                   },
                 };
+          firstApplication = false;
           this.adoptServerQueue(application);
           this.applicationState = 'ready';
         },
@@ -790,13 +827,6 @@ export class SessionViewState {
           });
         },
       },
-    );
-    signal.addEventListener(
-      'abort',
-      () => {
-        this.destroy();
-      },
-      { once: true },
     );
   }
 

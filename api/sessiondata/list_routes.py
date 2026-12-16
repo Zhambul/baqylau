@@ -21,6 +21,8 @@ def session_data_list(
     terminal: Terminal,
     repositories: Repositories,
     session_storage: Sessions,
+    *,
+    include_repository: bool = True,
 ) -> SessionDataListResponse:
     """Return the live session-data list.
 
@@ -40,7 +42,7 @@ def session_data_list(
             mapper.session_data(
                 session_record,
                 live=True,
-                repository_status=status(session_record.session.working_directory),
+                repository_status=status(session_record.session.working_directory) if include_repository else None,
                 project_directory=lookups.project_directory(
                     session_storage,
                     repositories,

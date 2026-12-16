@@ -1,3 +1,4 @@
+import { liveSource, type LiveSource } from './live-source';
 import type { SessionId } from '../app/domain-ids';
 import type { SessionApplication } from '../application/session-model';
 import {
@@ -16,8 +17,6 @@ export type SessionStreamCallbacks = {
   readonly reset: (viewRevision: number) => void;
   readonly invalid: (error: Error) => void;
 };
-
-type EventSourceFactory = (url: string) => EventSource;
 
 function eventValue(event: Event, name: string): unknown {
   return Reflect.get(event, name);
@@ -44,7 +43,7 @@ function eventCursor(event: Event): number {
 }
 
 export class SessionStream {
-  readonly source: EventSource;
+  readonly source: LiveSource;
 
   constructor(
     sessionId: SessionId,
@@ -55,7 +54,7 @@ export class SessionStream {
       readonly entryCursor?: number | null;
     },
     callbacks: SessionStreamCallbacks,
-    factory: EventSourceFactory = (url) => new EventSource(url),
+    factory: typeof liveSource = liveSource,
   ) {
     const view =
       position.viewRevision === null
@@ -67,6 +66,13 @@ export class SessionStream {
         : `&after_entry=${encodeURIComponent(String(position.entryCursor))}`;
     this.source = factory(
       `/sessionData/${encodeURIComponent(sessionId)}/stream?after_cursor=${encodeURIComponent(String(position.cursor))}${view}${entries}`,
+      {
+        kind: 'session',
+        cursor: position.cursor,
+        view_revision: position.viewRevision,
+        session_id: sessionId,
+        after_entry: position.entryCursor ?? null,
+      },
     );
     this.source.onopen = callbacks.opened;
     // A reconnect of the browser keeps the first URL and its old entry row.

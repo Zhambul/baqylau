@@ -1,3 +1,4 @@
+import { liveSource, type LiveSource } from './live-source';
 import type { GlobalApplication } from '../application/model';
 import {
   decodeGlobalApplicationFrame,
@@ -10,15 +11,13 @@ import type { GlobalStreamDelta } from './stream-decoder';
 export type GlobalStreamCallbacks = {
   readonly opened: () => void;
   readonly disconnected: () => void;
-  readonly delta: (frame: GlobalStreamDelta) => void;
+  readonly delta: (frame: GlobalStreamDelta, cursor: number | null) => void;
   readonly application: (application: GlobalApplication) => void;
   readonly ready: (bootId: string) => void;
   /** The server closes the stream after this; the client reloads its list. */
   readonly reset: (viewRevision: number) => void;
   readonly invalid: (error: Error) => void;
 };
-
-type EventSourceFactory = (url: string) => EventSource;
 
 function eventData(event: Event): unknown {
   return Reflect.get(event, 'data');
@@ -33,12 +32,12 @@ function messageData(event: Event): string {
 }
 
 export class GlobalStream {
-  readonly source: EventSource;
+  readonly source: LiveSource;
 
   constructor(
     position: { readonly cursor: number; readonly viewRevision: number | null },
     callbacks: GlobalStreamCallbacks,
-    factory: EventSourceFactory = (url) => new EventSource(url),
+    factory: typeof liveSource = liveSource,
   ) {
     const view =
       position.viewRevision === null
@@ -46,9 +45,17 @@ export class GlobalStream {
         : `&view_revision=${encodeURIComponent(String(position.viewRevision))}`;
     this.source = factory(
       `/sessionData/stream?after_cursor=${encodeURIComponent(String(position.cursor))}${view}`,
+      {
+        kind: 'global',
+        cursor: position.cursor,
+        view_revision: position.viewRevision,
+      },
     );
     this.source.onopen = callbacks.opened;
-    this.source.onerror = callbacks.disconnected;
+    this.source.onerror = () => {
+      this.source.close();
+      callbacks.disconnected();
+    };
     this.source.addEventListener('ready', (event) => {
       try {
         callbacks.ready(decodeReadyFrame(messageData(event)));
@@ -71,7 +78,11 @@ export class GlobalStream {
     });
     this.source.addEventListener('sessionData', (event) => {
       try {
-        callbacks.delta(decodeGlobalStreamFrame(messageData(event)));
+        const cursor =
+          event instanceof MessageEvent && /^\d+$/.test(event.lastEventId)
+            ? Number(event.lastEventId)
+            : null;
+        callbacks.delta(decodeGlobalStreamFrame(messageData(event)), cursor);
       } catch (error) {
         callbacks.invalid(
           error instanceof Error ? error : new Error(String(error)),

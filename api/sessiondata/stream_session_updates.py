@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import TYPE_CHECKING
 
 from api import sse
@@ -50,16 +51,20 @@ async def next_application_frame(
     service: session_models.SessionSnapshotReader,
     session_id: SessionId,
     state: session_models.SessionFrameState,
+    workspace: asyncio.Event | None = None,
 ) -> str:
-    """Poll the terminal independently of the feed. Keep only one read in progress.
+    """Read drafts and queued messages on change. Check the terminal on a timer.
 
     Returns:
         The initial application frame or the next changed frame.
 
     """
+    changed = workspace if workspace is not None else asyncio.Event()
     while True:
         if state.application is not None:
-            await asyncio.sleep(APPLICATION_POLL_SECONDS)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(changed.wait(), APPLICATION_POLL_SECONDS)
+        changed.clear()
         application = await read_application(service, session_id, state)
         if application != state.application:
             state.application = application

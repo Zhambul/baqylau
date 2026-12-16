@@ -118,6 +118,7 @@ def test_owned_packages_never_use_raw() -> None:
         "api/responses.py": {"Documented", "EVERY_ROUTE", "documented", "statuses"},
         "api/runtime_config.py": {"base_environment", ENVIRONMENT_FIELD},
         "api/sse.py": {"NO_STORE"},
+        "api/sessiondata/live.py": {"readers"},
         "api/telemetry/models/browser_events_request.py": {"connection", "details"},
         "api/terminal/panes.py": {"PANE_RESPONSES"},
         "app/injection.py": {"Instances", "dependencies", "instances"},

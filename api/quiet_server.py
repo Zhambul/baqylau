@@ -17,12 +17,27 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 import uvicorn
+from uvicorn.protocols.websockets.websockets_sansio_impl import WebSocketsSansIOProtocol
 from uvicorn.server import ServerState
+from websockets.exceptions import InvalidState
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from fastapi import FastAPI
+
+
+class _DashboardWebSocket(WebSocketsSansIOProtocol):
+    """Allow a browser and the daemon to close the connection at the same time."""
+
+    def shutdown(self) -> None:
+        """Finish the transport if the browser has already started the close."""
+        try:
+            super().shutdown()
+        except InvalidState:
+            # Uvicorn can send a second close before connection_lost removes
+            # this peer from its list. The first close is sufficient.
+            self.transport.close()
 
 
 class _CurrentHeaders(ServerState):
@@ -106,6 +121,8 @@ def build_server(web_application: FastAPI, graceful_shutdown_seconds: int = 3) -
     return QuietServer(
         uvicorn.Config(
             web_application,
+            ws=_DashboardWebSocket,
+            ws_max_size=131_072,
             # The graceful path waits for open connections, and the SSE
             # streams never close on their own — force-close after the grace.
             timeout_graceful_shutdown=graceful_shutdown_seconds,

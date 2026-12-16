@@ -109,6 +109,7 @@ async function openSession(id: string, title: string): Promise<void> {
 describe('header actions after a session switch', () => {
   beforeEach(() => {
     sources.length = 0;
+    vi.stubGlobal('WebSocket', undefined);
     vi.stubGlobal('EventSource', Source);
     vi.stubGlobal(
       'fetch',

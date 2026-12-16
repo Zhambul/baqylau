@@ -23,6 +23,10 @@
   let armed = $state(false);
   let confirmTimer: ReturnType<typeof setTimeout> | null = null;
 
+  const repository = $derived(
+    appState.badges.get(snapshot.session.workingDirectory) ??
+      snapshot.repository,
+  );
   const lead = $derived(leadActor(snapshot));
   const status = $derived(sessionStatus(snapshot));
   const statusLabel = $derived(
@@ -114,15 +118,13 @@
     {#if lastActiveAt(snapshot) > 0}
       <span><span class="v">{timeAgo(lastActiveAt(snapshot))}</span></span>
     {/if}
-    {#if snapshot.repository !== null}
+    {#if repository !== null}
       <span class="gitchip">
         <span class="gb"
-          >⎇ {snapshot.repository.branch}{snapshot.repository.dirty
-            ? '*'
-            : ''}</span
+          >⎇ {repository.branch}{repository.dirty ? '*' : ''}</span
         >
-        {#if snapshot.repository.worktree !== null}
-          <span class="gw">⋔ {snapshot.repository.worktree}</span>
+        {#if repository.worktree !== null}
+          <span class="gw">⋔ {repository.worktree}</span>
         {/if}
       </span>
     {/if}

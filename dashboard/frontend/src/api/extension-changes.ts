@@ -1,3 +1,6 @@
+import { StreamRecovery } from '../shared/browser/stream-recovery';
+import { liveSource, type LiveSource } from './live-source';
+
 /**
  * One change stream for each extension and scope, which every view of that
  * extension and scope shares. A page can mount one view for each feed row, and
@@ -5,7 +8,8 @@
  * each stream.
  */
 type SharedStream = {
-  readonly source: EventSource;
+  source: LiveSource;
+  readonly recovery: StreamRecovery;
   readonly listeners: Set<() => void>;
 };
 
@@ -15,19 +19,37 @@ function notify(stream: SharedStream): void {
   for (const listener of [...stream.listeners]) listener();
 }
 
-function opened(url: string): SharedStream {
+function opened(url: string, owner: string, scope: unknown): SharedStream {
   const found = streams.get(url);
   if (found !== undefined) return found;
+  const open = (): LiveSource => {
+    const source = liveSource(url, {
+      kind: 'extension',
+      extension_id: owner,
+      scope,
+    });
+    source.onopen = () => {
+      stream.recovery.opened();
+    };
+    source.onerror = () => {
+      source.close();
+      stream.recovery.disconnected();
+    };
+    source.addEventListener('changes', () => {
+      notify(stream);
+    });
+    source.addEventListener('reset', () => {
+      notify(stream);
+    });
+    return source;
+  };
   const stream: SharedStream = {
-    source: new EventSource(url),
+    source: open(),
+    recovery: new StreamRecovery(() => {
+      stream.source = open();
+    }),
     listeners: new Set(),
   };
-  stream.source.addEventListener('changes', () => {
-    notify(stream);
-  });
-  stream.source.addEventListener('reset', () => {
-    notify(stream);
-  });
   streams.set(url, stream);
   return stream;
 }
@@ -35,7 +57,7 @@ function opened(url: string): SharedStream {
 /**
  * Follow one extension's record changes in one scope. The open stream holds
  * the scope on the host, so the scope's sources stay active while a view
- * watches it. EventSource connects again by itself after a drop. The stream
+ * watches it. The watch connects again after a drop. The stream
  * closes when the last view that watches it stops.
  */
 export function watchExtensionChanges(
@@ -46,7 +68,7 @@ export function watchExtensionChanges(
 ): () => void {
   const path = `/api/extensions/${encodeURIComponent(owner)}/changes`;
   const url = `${path}?scope=${encodeURIComponent(JSON.stringify(scope))}`;
-  const stream = opened(url);
+  const stream = opened(url, owner, scope);
   // A watch of its own, so that one view that watches twice stops each watch alone.
   const watch = (): void => {
     listener();
@@ -55,6 +77,7 @@ export function watchExtensionChanges(
   const stop = (): void => {
     signal.removeEventListener('abort', stop);
     if (!stream.listeners.delete(watch) || stream.listeners.size > 0) return;
+    stream.recovery.destroy();
     stream.source.close();
     streams.delete(url);
   };

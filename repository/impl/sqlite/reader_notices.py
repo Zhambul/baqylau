@@ -29,3 +29,9 @@ def note_every_session(connection: sqlite3.Connection) -> None:
     """Note that the open write can change the read model of every session."""
     if isinstance(connection, NoticeConnection):
         connection.change = connection.change.merge(EVERY_SESSION)
+
+
+def note_workspace(connection: sqlite3.Connection, session_id: SessionId) -> None:
+    """Wake only readers of this session's drafts and queue after the commit."""
+    if isinstance(connection, NoticeConnection):
+        connection.change = connection.change.merge(Change(workspaces=frozenset((session_id,))))
