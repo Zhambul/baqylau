@@ -398,13 +398,19 @@ test('keeps activity details readable and expandable', async ({ page }) => {
   await page.goto('/#/s/fixture-active');
 
   const modes = page.getByLabel('feed density');
-  await expect(modes.getByRole('button', { pressed: true })).toHaveText(
-    'focus',
-  );
+  const selected = modes.getByRole('button', { pressed: true });
+  await expect(selected).toBeEnabled();
+  await expect(selected).toHaveText('focus');
+  const saved = page.waitForResponse('**/application/view-mode');
   await modes.getByRole('button', { name: 'standard' }).click();
-  await expect(modes.getByRole('button', { pressed: true })).toHaveText(
-    'standard',
-  );
+  expect((await saved).ok()).toBe(true);
+  await expect(selected).toHaveText('standard');
+
+  await page.goto('/#/s/fixture-waiting');
+  await expect(selected).toHaveText('focus');
+  await expect(selected).toBeEnabled();
+  await page.goto('/#/s/fixture-active');
+  await expect(selected).toHaveText('standard');
 
   const queued = page.locator('.msg.prompt.queued');
   await expect(queued).toContainText('show this complete queued message');
