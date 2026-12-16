@@ -124,7 +124,7 @@ describe('stream decoder', () => {
     const application = decodeSessionApplicationFrame(
       JSON.stringify({
         preferences: {
-          view_mode: 'default',
+          view_mode: 'standard',
           notifications_muted: false,
           tasks_hidden: false,
           goal_hidden: false,
@@ -142,6 +142,7 @@ describe('stream decoder', () => {
       }),
     );
 
+    expect(application.preferences.viewMode).toBe('standard');
     expect(application.composer.draft?.text).toBe('test');
     expect(application.composer.draft?.origin).toBe('terminal');
     expect(() =>

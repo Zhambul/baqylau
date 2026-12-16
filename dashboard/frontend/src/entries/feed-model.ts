@@ -45,7 +45,7 @@ export type DensityUnit =
 
 type Disposition = 'show' | 'hide' | 'dim' | 'fold';
 
-const DEFAULT_FOLD = new Set<SummaryKind>(['shell', 'file_read', 'monitor']);
+const STANDARD_FOLD = new Set<SummaryKind>(['shell', 'file_read', 'monitor']);
 const FOCUS_FOLD = new Set<SummaryKind>([
   'shell',
   'file_read',
@@ -349,7 +349,7 @@ function dispositions(
   busy: boolean,
 ): readonly Disposition[] {
   if (mode === 'verbose') return items.map(() => 'show');
-  const folded = mode === 'focus' ? FOCUS_FOLD : DEFAULT_FOLD;
+  const folded = mode === 'focus' ? FOCUS_FOLD : STANDARD_FOLD;
   const replies = mode === 'focus' ? focusReplies(items) : null;
   let inNewestTurn = true;
   return items.map((item) => {

@@ -35,7 +35,7 @@
     return entries;
   });
   const items = $derived(view.feedItems);
-  const mode = $derived(view.application?.preferences.viewMode ?? 'default');
+  const mode = $derived(view.viewMode);
   const busy = $derived(BUSY.has(view.scopedActor?.status ?? ''));
   const openRuns = new SvelteSet<string>();
   const units = $derived(planDensity(items, mode, busy, openRuns));

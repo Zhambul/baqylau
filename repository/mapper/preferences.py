@@ -28,16 +28,13 @@ if TYPE_CHECKING:
 
 
 def view_mode(session_view_mode_row: SessionViewModeRow) -> ViewMode:
-    # The column carries a CHECK against the same three words, so the store
-    # cannot hold a fourth.
     """Return the view mode.
 
     Returns:
         View mode.
 
     """
-    mode: ViewMode = session_view_mode_row.view_mode  # type: ignore[assignment]
-    return mode
+    return ViewMode(session_view_mode_row.view_mode)
 
 
 def hidden_directory(hidden_directory_row: HiddenDirectoryRow) -> HiddenDirectory:

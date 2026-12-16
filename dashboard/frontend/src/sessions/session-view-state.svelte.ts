@@ -225,11 +225,14 @@ export class SessionViewState {
       this.harness?.supportsReadableCompactionContext ?? false,
     );
   });
+  readonly viewMode = $derived(
+    this.application?.preferences.viewMode ?? 'focus',
+  );
   readonly visibleFeedCount = $derived(
     visibleDensityCount(
       planDensity(
         this.feedItems,
-        this.application?.preferences.viewMode ?? 'default',
+        this.viewMode,
         BUSY_STATUSES.has(this.scopedActor?.status ?? ''),
         new SvelteSet(),
       ),

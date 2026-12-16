@@ -1,6 +1,7 @@
 import type { ClientId } from '../app/domain-ids';
 
-export type ViewMode = 'verbose' | 'default' | 'focus';
+export const VIEW_MODES = ['verbose', 'standard', 'focus'] as const;
+export type ViewMode = (typeof VIEW_MODES)[number];
 
 export type SessionApplication = {
   readonly preferences: {

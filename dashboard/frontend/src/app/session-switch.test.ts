@@ -84,7 +84,7 @@ function application() {
   return decodeSessionApplicationFrame(
     JSON.stringify({
       preferences: {
-        view_mode: 'default',
+        view_mode: 'focus',
         notifications_muted: false,
         tasks_hidden: false,
         goal_hidden: false,

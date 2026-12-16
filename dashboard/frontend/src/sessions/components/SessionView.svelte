@@ -3,6 +3,7 @@
 
   import { getAppState } from '../../app/app-context';
   import type { SessionRoute } from '../../app/route';
+  import { VIEW_MODES } from '../../application/session-model';
   import { SessionViewState } from '../session-view-state.svelte';
   import AgentsView from './AgentsView.svelte';
   import AskCard from './AskCard.svelte';
@@ -131,19 +132,14 @@
     {/if}
     <div class="fbar">
       <div class="vmodes" aria-label="feed density">
-        {#each ['verbose', 'default', 'focus'] as mode (mode)}
+        {#each VIEW_MODES as mode (mode)}
           <button
-            class:on={view.application?.preferences.viewMode === mode}
+            class:on={view.viewMode === mode}
             class="vmode"
             type="button"
-            onclick={() =>
-              view.setViewMode(
-                mode === 'verbose'
-                  ? 'verbose'
-                  : mode === 'focus'
-                    ? 'focus'
-                    : 'default',
-              )}
+            aria-pressed={view.viewMode === mode}
+            disabled={view.application === null}
+            onclick={() => view.setViewMode(mode)}
           >
             {mode}
           </button>

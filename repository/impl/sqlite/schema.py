@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
-MAIN_SCHEMA_VERSION = 48
+MAIN_SCHEMA_VERSION = 49
 AUDIT_SCHEMA_VERSION = 1
 TOOL_COUNTS_REPAIR_VERSION = 15
 FIRST_REPEATED_REPAIR_VERSION = 21
@@ -1057,6 +1057,23 @@ _CHANGE_READ_INDEXES = (
         "ON extension_records(owner, scope, projection_revision, revision, collection, record_key)"
     ),
 )
+# Version 49 changes the name of the middle mode in the SQLite constraint and saved preferences.
+_SESSION_VIEW_MODES = """
+CREATE TABLE IF NOT EXISTS session_view_modes(
+    session_id TEXT PRIMARY KEY,
+    view_mode TEXT NOT NULL CHECK(view_mode IN ('verbose', 'standard', 'focus'))
+)
+"""
+_VIEW_MODE_MIGRATION = (
+    "ALTER TABLE session_view_modes RENAME TO old_session_view_modes",
+    _SESSION_VIEW_MODES,
+    """
+    INSERT INTO session_view_modes(session_id, view_mode)
+    SELECT session_id, CASE view_mode WHEN 'default' THEN 'standard' ELSE view_mode END
+    FROM old_session_view_modes
+    """,
+    "DROP TABLE old_session_view_modes",
+)
 MAIN_MIGRATIONS = _repeat_repairs({
     34: _EXTENSION_SHUTDOWN_TABLES,
     37: _EXTENSION_JOB_TABLES,
@@ -1071,6 +1088,7 @@ MAIN_MIGRATIONS = _repeat_repairs({
     46: _JOURNAL_BODY_LINK_INDEX,
     47: _UNUSED_INDEX_MIGRATION,
     48: _CHANGE_READ_INDEXES,
+    49: _VIEW_MODE_MIGRATION,
     5: (
         """
         UPDATE session_data_actors
@@ -1866,11 +1884,6 @@ CREATE TABLE IF NOT EXISTS session_notification_mutes(
     muted_at REAL NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS session_view_modes(
-    session_id TEXT PRIMARY KEY,
-    view_mode TEXT NOT NULL CHECK(view_mode IN ('verbose', 'default', 'focus'))
-);
-
 CREATE TABLE IF NOT EXISTS hidden_directories(
     working_directory TEXT PRIMARY KEY,
     hidden_at REAL NOT NULL
@@ -1944,6 +1957,7 @@ CREATE INDEX IF NOT EXISTS index_uploads_by_age ON uploads(created_at);
 MAIN_SCHEMA = "".join((
     _SCHEMA_VERSION_TABLE, _MAIN_SCHEMA_BODY,
     ";\n".join((
+        _SESSION_VIEW_MODES,
         _RAW_EVENT_TABLE, *_RAW_EVENT_INDEXES, _PENDING_RAW_TABLE,
         _CANONICAL_HISTORY_TABLE, _DEFAULT_CANONICAL_HISTORY, _CANONICAL_EVENT_TABLE, *_CANONICAL_EVENT_INDEXES,
         _VERSIONED_INTERPRETATION_TABLE, _VERSIONED_INTERPRETATION_LINK_TABLE,

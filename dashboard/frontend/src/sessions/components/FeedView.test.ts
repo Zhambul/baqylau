@@ -7,6 +7,7 @@ import { translateHarness } from '../../api/translators/harnesses';
 import { translateEntry } from '../../api/translators/entries';
 import { AppState } from '../../app/app-state.svelte';
 import { sessionId } from '../../app/domain-ids';
+import type { ViewMode } from '../../application/session-model';
 import * as markup from '../../entries/markup';
 import { wireEntry } from '../../test/session-fixture';
 import { SessionViewState } from '../session-view-state.svelte';
@@ -19,7 +20,7 @@ vi.mock('../../entries/markup', async () => {
   return { ...actual, markdownHtml: vi.fn(actual.markdownHtml) };
 });
 
-function applicationFrame(viewMode: 'default' | 'verbose') {
+function applicationFrame(viewMode: ViewMode) {
   return decodeSessionApplicationFrame(
     JSON.stringify({
       preferences: {
@@ -97,7 +98,7 @@ describe('session feed', () => {
       undefined,
       new AppState('#/'),
     );
-    view.application = applicationFrame('default');
+    view.application = applicationFrame('standard');
     view.entries = Array.from({ length: 50 }, (_, index) =>
       message(50 - index),
     );

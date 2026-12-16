@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Protocol
 
 from dashboard.services import terminal_drafts, workspace_attention, workspace_models
 from domain import composer, dialogs, preferences
@@ -63,14 +63,15 @@ class SessionPreferenceOperations:
 
         """
         repository = self.core.view_mode_repository
-        if view_mode == preferences.DEFAULT_VIEW_MODE:
-            repository.clear_view_mode(session_id)
-            return
-        if view_mode not in {"verbose", "focus"}:
+        try:
+            mode = preferences.ViewMode(view_mode)
+        except ValueError as error:
             msg = f"unknown view mode: {view_mode}"
-            raise UnsupportedRequestError(msg)
-        view_mode_value = cast("preferences.ViewMode", view_mode)
-        repository.set_view_mode(session_id, view_mode_value)
+            raise UnsupportedRequestError(msg) from error
+        if mode == preferences.DEFAULT_VIEW_MODE:
+            repository.clear_view_mode(session_id)
+        else:
+            repository.set_view_mode(session_id, mode)
 
     def set_notifications_muted(self: SessionApplicationContext, session_id: SessionId, *, muted: bool) -> None:
         """Set session notification muting."""

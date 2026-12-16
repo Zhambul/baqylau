@@ -345,6 +345,15 @@ test('keeps activity details readable and expandable', async ({ page }) => {
   const failures = watchBrowserFailures(page);
   await page.goto('/#/s/fixture-active');
 
+  const modes = page.getByLabel('feed density');
+  await expect(modes.getByRole('button', { pressed: true })).toHaveText(
+    'focus',
+  );
+  await modes.getByRole('button', { name: 'standard' }).click();
+  await expect(modes.getByRole('button', { pressed: true })).toHaveText(
+    'standard',
+  );
+
   const queued = page.locator('.msg.prompt.queued');
   await expect(queued).toContainText('show this complete queued message');
   await expect(queued.locator('.qbadge')).toHaveText('⧗ queued');

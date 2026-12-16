@@ -6131,11 +6131,11 @@ export interface components {
          * ViewMode
          * @description Select the history density for the web mirror.
          *
-         *     The order matches the control. It goes from the most dense view to the
-         *     least dense view. Thus, the default is not the first item.
+         *     The control lists the modes from most detail to least detail.
+         *     Sessions start in focus mode unless a saved preference selects another mode.
          * @enum {string}
          */
-        ViewMode: "verbose" | "default" | "focus";
+        ViewMode: "verbose" | "standard" | "focus";
         /**
          * ViewModeRequest
          * @description Represent view mode request.

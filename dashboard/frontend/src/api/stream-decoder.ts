@@ -1,6 +1,9 @@
 import type { Entry } from '../entries/model';
 import type { GlobalApplication } from '../application/model';
-import type { SessionApplication } from '../application/session-model';
+import {
+  VIEW_MODES,
+  type SessionApplication,
+} from '../application/session-model';
 import type { Actor, Session } from '../sessions/model';
 import type { components } from './generated/schema';
 import { decodeEntry } from './translators/entries';
@@ -107,12 +110,8 @@ function arrayValue(value: unknown, name: string): readonly unknown[] {
 
 function viewMode(value: unknown, name: string): Schemas['ViewMode'] {
   const candidate = stringValue(value, name);
-  if (
-    candidate === 'verbose' ||
-    candidate === 'default' ||
-    candidate === 'focus'
-  )
-    return candidate;
+  const mode = VIEW_MODES.find((item) => item === candidate);
+  if (mode !== undefined) return mode;
   throw new StreamValidationFailure(
     `event field has an unknown view mode: ${name}`,
   );

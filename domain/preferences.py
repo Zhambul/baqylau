@@ -18,16 +18,16 @@ from domain.ids import DeviceId, HarnessName
 class ViewMode(StrEnum):
     """Select the history density for the web mirror.
 
-    The order matches the control. It goes from the most dense view to the
-    least dense view. Thus, the default is not the first item.
+    The control lists the modes from most detail to least detail.
+    Sessions start in focus mode unless a saved preference selects another mode.
     """
 
     VERBOSE = "verbose"
-    DEFAULT = "default"
+    STANDARD = "standard"
     FOCUS = "focus"
 
 
-DEFAULT_VIEW_MODE: ViewMode = ViewMode.DEFAULT
+DEFAULT_VIEW_MODE: ViewMode = ViewMode.FOCUS
 
 
 @dataclass(frozen=True)

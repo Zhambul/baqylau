@@ -38,7 +38,7 @@ const FEED_BOUND = 3000;
 function wireApplication(queue: unknown, dialogDraft: unknown = null): string {
   return JSON.stringify({
     preferences: {
-      view_mode: 'default',
+      view_mode: 'focus',
       notifications_muted: false,
       tasks_hidden: false,
       goal_hidden: false,
@@ -191,13 +191,14 @@ describe('session view state', () => {
     const view = sessionView();
     view.entries = entries(8000, FEED_BOUND);
     view.oldestCursor = 5001;
-    vi.mocked(readEntryPage).mockImplementation((_session, request) => {
-      const before = request.before ?? 0;
-      return Promise.resolve({
-        items: [...entries(before - 1, request.limit)].reverse(),
-        oldestCursor: before - request.limit,
-        hasMore: true,
-      });
+    // Focus mode shows one reply per prompt.
+    expect(view.visibleFeedCount).toBe(1);
+    vi.mocked(readEntryPage).mockResolvedValueOnce({
+      items: Array.from({ length: 40 }, (_, index) =>
+        prompt(4961 + index, 'Older prompt'),
+      ),
+      oldestCursor: 4961,
+      hasMore: true,
     });
 
     await view.loadOlder();

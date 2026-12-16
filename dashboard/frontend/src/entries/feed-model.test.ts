@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { actorId, entryId } from '../app/domain-ids';
+import type { ViewMode } from '../application/session-model';
 import type { Entry } from './model';
 import { buildFeedItems, planDensity } from './feed-model';
 
@@ -243,13 +244,13 @@ describe('feed density', () => {
       new Map(),
       [],
     );
-    const keys = (mode: 'focus' | 'default' | 'verbose') =>
+    const keys = (mode: ViewMode) =>
       planDensity(items, mode, false, new Set()).flatMap((unit) =>
         unit.kind === 'item' ? [unit.item.key] : [],
       );
 
     expect(keys('focus')).toEqual(['2', '1']);
-    expect(keys('default')).toEqual(['5', '4', '2', '1']);
+    expect(keys('standard')).toEqual(['5', '4', '2', '1']);
     expect(keys('verbose')).toEqual(['5', '4', '3', '2', '1']);
   });
 
@@ -297,7 +298,7 @@ describe('feed density', () => {
       new Map(),
       [],
     );
-    expect(planDensity(items, 'default', false, new Set())).toHaveLength(1);
+    expect(planDensity(items, 'standard', false, new Set())).toHaveLength(1);
     expect(planDensity(items, 'verbose', false, new Set())).toHaveLength(2);
   });
 
@@ -413,6 +414,6 @@ describe('feed density', () => {
     expect(items[0]?.kind === 'message' ? items[0].label : null).toBe(
       'reviewer',
     );
-    expect(planDensity(items, 'default', false, new Set())).toHaveLength(1);
+    expect(planDensity(items, 'standard', false, new Set())).toHaveLength(1);
   });
 });
