@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import Mock, call
 
-from api.sessiondata import stream_session_updates
+from api.sessiondata import stream_session_models, stream_session_updates
 from core.change_signal import STORE_CHANGE, ChangeSignal
 from domain import composer, ids as domain_ids
 from tests import terminal_draft_support
@@ -43,7 +43,8 @@ async def _check_reads() -> None:
     signal = ChangeSignal()
     states = terminal_draft_support.TerminalStates("test")
     application = Mock(wraps=service(states, terminal_draft_support.Workspaces(), [1.0]))
-    state = await stream_session_updates.initial_session_state(application, SESSION, 0, signal)
+    state = stream_session_models.SessionFrameState(0, None, 0, changes=signal)
+    await stream_session_updates.next_application_frame(application, SESSION, state)
     await stream_session_updates.read_application(application, SESSION, state)
     signal.publish(STORE_CHANGE)
     await stream_session_updates.read_application(application, SESSION, state)

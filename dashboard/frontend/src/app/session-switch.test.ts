@@ -173,6 +173,34 @@ describe('header actions after a session switch', () => {
     });
   }
 
+  it('lets the user type during a switch and reads history at the fresh cursor', async () => {
+    await connectedApp();
+    let finish: () => void = () => {
+      throw new Error('No snapshot request');
+    };
+    vi.mocked(readSession).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve({ ...snapshot('session-b', 'Updated B'), cursor: 500 });
+          };
+        }),
+    );
+    await openSession('session-b', 'Session B');
+    const input = screen.getByRole('textbox', { name: 'message' });
+    expect(input).toBeEnabled();
+    await userEvent.setup().type(input, 'next draft');
+    expect(readEntryPage).toHaveBeenCalledTimes(1);
+    finish();
+    await waitFor(() => {
+      expect(document.querySelector('.shead .proj')?.textContent).toBe(
+        'Updated B',
+      );
+    });
+    expect(input).toHaveValue('next draft');
+    expect(vi.mocked(readEntryPage).mock.calls.at(-1)?.[1].at).toBe(500);
+  });
+
   it('closes the session with Ctrl+Q only in an empty message box', async () => {
     const user = userEvent.setup();
     await connectedApp();

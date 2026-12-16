@@ -8,14 +8,12 @@ from contextlib import aclosing
 from typing import TYPE_CHECKING
 
 from api import sse
-from api.application.mapper import preferences as application_mapper
 from api.sessiondata import (
     mapper,
     stream_session_contract,
     stream_session_models as session_models,
     stream_session_updates as application_updates,
 )
-from api.sessiondata.stream_frames import present_frames
 from core.change_signal import ChangeSignal, session_changes
 
 if TYPE_CHECKING:
@@ -24,7 +22,6 @@ if TYPE_CHECKING:
     from domain.ids import SessionId
     from repository.contract.session_data import SessionDelta
 
-APPLICATION_EVENT = "application"
 RESET_EVENT = "reset"
 
 
@@ -70,58 +67,60 @@ async def session_frame_loop(
     *,
     change_signal: ChangeSignal | None = None,
 ) -> AsyncGenerator[str]:
-    """Read session data only after a change notice of this session; end with a reset after a view switch.
+    """Send ready session data without waiting for the terminal.
+
+    Read each later page on a change notice or when more rows remain.
+    End the stream on a view switch.
 
     Yields:
         Encoded application, session-data, heartbeat, or reset frames.
 
     """
     signal = ChangeSignal() if change_signal is None else change_signal
+    loop = asyncio.get_running_loop()
+    state = session_models.SessionFrameState(
+        position.cursor, None, loop.time(), view_revision=position.view_revision,
+        entry_cursor=position.entry_cursor, more_to_read=True, changes=signal,
+    )
     # A commit of another session does not wake this stream.
     with signal.subscribe(session_changes(session_id)) as changed:
-        state = await application_updates.initial_session_state(
-            session_application_service, session_id, position.cursor, signal,
-        )
-        state.view_revision = position.view_revision
-        state.entry_cursor = position.entry_cursor
-        if state.application is not None:
-            yield sse.sse_frame(APPLICATION_EVENT, application_mapper.session_application(state.application))  # noqa: ASYNC119 -- The caller closes this stream generator.
-        while True:
-            changed.clear()
-            for frame in await session_iteration(
-                session_data_repository, session_application_service, session_id, state,
-            ):
-                yield frame  # noqa: ASYNC119 -- The caller closes this stream generator.
-            if state.reset:
-                return
-            while _waits(changed, state):
-                idle_frame = await application_updates.wait_frame(
-                    changed, session_application_service, session_id, state,
-                )
-                if idle_frame is not None:
-                    yield idle_frame  # noqa: ASYNC119 -- The caller closes this stream generator.
-
-
-def _waits(changed: asyncio.Event, state: session_models.SessionFrameState) -> bool:
-    """Wait for a change only when the last read sent everything that it found.
-
-    Returns:
-        True while there is no change and nothing more to read.
-
-    """
-    return not changed.is_set() and not state.more_to_read
+        application = None
+        try:
+            while True:
+                if session_application_service is not None and application is None:
+                    application = asyncio.create_task(
+                        application_updates.next_application_frame(session_application_service, session_id, state),
+                    )
+                if changed.is_set() or state.more_to_read:
+                    changed.clear()
+                    frame = await session_iteration(session_data_repository, session_id, state)
+                    if frame is not None:
+                        yield frame  # noqa: ASYNC119 -- The caller closes this stream generator.
+                    if state.reset:
+                        return
+                if application is not None and application.done():
+                    state.heartbeat_at = loop.time()
+                    yield application.result()  # noqa: ASYNC119 -- The caller closes this stream generator.
+                    application = None
+                    continue
+                beat = await application_updates.wait_frame(changed, application, state)
+                if beat is not None:
+                    yield beat  # noqa: ASYNC119 -- The caller closes this stream generator.
+        finally:
+            if application is not None:
+                application.cancel()
+                await asyncio.gather(application, return_exceptions=True)
 
 
 async def session_iteration(
     session_data_repository: session_models.SessionDeltaReader,
-    session_application_service: session_models.SessionSnapshotReader | None,
     session_id: SessionId,
     state: session_models.SessionFrameState,
-) -> tuple[str, ...]:
+) -> str | None:
     """Read and present changes after a session notice.
 
     Returns:
-        The encoded frames produced by the change batch.
+        One session frame, a reset, or None when no data changed.
 
     """
     delta = await sse.off_loop(session_data_repository.delta, session_id, state.cursor, state.entry_cursor)
@@ -132,16 +131,8 @@ async def session_iteration(
     elif delta.view_revision != state.view_revision:
         state.reset = True
         reset = stream_session_contract.ViewReset(view_revision=delta.view_revision)
-        return (sse.sse_frame(RESET_EVENT, reset),)
-    now = asyncio.get_running_loop().time()
-    application = await application_updates.session_application_frame(
-        session_application_service, session_id, state, now,
-    )
-    return present_frames(
-        session_delta_frame(delta, state, now),
-        application[1],
-        session_heartbeat(delta, state, now, application_checked=application[0]),
-    )
+        return sse.sse_frame(RESET_EVENT, reset)
+    return session_delta_frame(delta, state, asyncio.get_running_loop().time())
 
 
 def session_delta_frame(session_delta: SessionDelta, state: session_models.SessionFrameState, now: float) -> str | None:
@@ -165,22 +156,3 @@ def session_delta_frame(session_delta: SessionDelta, state: session_models.Sessi
     state.cursor = session_delta.cursor
     state.heartbeat_at = now
     return frame
-
-
-def session_heartbeat(
-    session_delta: SessionDelta,
-    state: session_models.SessionFrameState,
-    now: float,
-    *,
-    application_checked: bool,
-) -> str | None:
-    """Return a heartbeat when the read did not produce other frames.
-
-    Returns:
-        A heartbeat when the read did not produce other frames.
-
-    """
-    if application_checked or not session_delta.empty or now - state.heartbeat_at < sse.STREAM_HEARTBEAT_SECONDS:
-        return None
-    state.heartbeat_at = now
-    return sse.BEAT

@@ -24,7 +24,7 @@ async def read_application_and_session_frames(
     """Read the initial application and session snapshots.
 
     Returns:
-        The application frame followed by the session frame.
+        The session frame followed by the application frame.
 
     """
     reader = stream_models.FrameReader(
@@ -36,10 +36,10 @@ async def read_application_and_session_frames(
             streams.SessionStreamPosition(0),
         ),
     )
-    application = await reader.next()
     session_data = await reader.next()
+    application = await reader.next()
     await reader.aclose()
-    return application, session_data
+    return session_data, application
 
 
 async def read_reconnected_frame(

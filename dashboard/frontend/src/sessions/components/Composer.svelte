@@ -113,7 +113,8 @@
     const saved = application.composer.draft;
     untrack(() => {
       if (!seeded) {
-        if (!edited && pendingSave === null && saved !== null) {
+        // A snapshot taken before Send can still contain the previous draft.
+        if (!sending && !edited && pendingSave === null && saved !== null) {
           draft = saved.text;
           remoteSequence = saved.sequence;
         }
@@ -130,7 +131,7 @@
         saved.sequence <= remoteSequence
       )
         return;
-      if (edited || pendingSave !== null) {
+      if (sending || edited || pendingSave !== null) {
         pendingRemote = { text: saved.text, sequence: saved.sequence };
         return;
       }
@@ -272,6 +273,21 @@
       : notice;
   }
 
+  function restoreFailedSend(
+    text: string,
+    sequence: number,
+    reason: string,
+  ): void {
+    if (view.localDraftSequence !== sequence || draft.length > 0) {
+      // Keep the new draft. The user can copy the failed message from the alert.
+      failure = text ? `${reason} — “${text}”` : reason;
+      return;
+    }
+    failure = reason;
+    draft = text;
+    dispatchDraft(text);
+  }
+
   async function submit(): Promise<void> {
     dictation?.stop();
     const text = draft.trim();
@@ -295,8 +311,15 @@
     }
     const requestId = newRequestId();
     view.showPendingPrompt(requestId, text);
+    const sentFiles = view.attachmentTray.items;
+    edited = false;
+    pendingRemote = null;
+    historyIndex = null;
+    draft = '';
     // This immediate clear has a later dispatch timestamp than every pending save.
     dispatchDraft('');
+    const sequence = view.localDraftSequence;
+    if (!ipad) textarea?.focus({ preventScroll: true });
     try {
       const outcome = await sendText(
         view.sessionId,
@@ -308,8 +331,7 @@
       const rejected = rejection(outcome);
       if (rejected !== null) {
         view.settlePendingPrompt(requestId, 'dropped', outcome.status);
-        failure = rejected;
-        dispatchDraft(text);
+        restoreFailedSend(text, sequence, rejected);
         return;
       }
       // The harness can have the text already. The prompt stays in the feed,
@@ -326,18 +348,17 @@
       ) {
         view.confirmPendingPrompt(requestId);
       }
-      edited = false;
-      pendingRemote = null;
-      draft = '';
-      view.attachmentTray.clear();
+      for (const file of sentFiles) view.attachmentTray.remove(file.id);
     } catch (error) {
       view.settlePendingPrompt(requestId, 'dropped', 'send-failed');
       reportClientFailure(view.sessionId, 'send', error, text.length);
-      failure = error instanceof Error ? error.message : String(error);
-      dispatchDraft(text);
+      restoreFailedSend(
+        text,
+        sequence,
+        error instanceof Error ? error.message : String(error),
+      );
     } finally {
       sending = false;
-      if (!ipad) textarea?.focus();
     }
   }
 
@@ -459,6 +480,7 @@
       if (
         !event.repeat &&
         !event.isComposing &&
+        !sending &&
         seeded &&
         draft.length === 0 &&
         view.attachmentTray.items.length === 0
@@ -587,7 +609,7 @@
     class="cinput"
     rows="1"
     spellcheck="false"
-    disabled={!editable || sending}
+    disabled={!editable || (sending && canResume)}
     {placeholder}
     oninput={(event) => {
       input(event.currentTarget.value);

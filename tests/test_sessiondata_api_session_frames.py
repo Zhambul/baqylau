@@ -52,8 +52,8 @@ def test_session_stream_frame_per_change(
 
 
 @pytest.mark.usefixtures("tmp_path")
-def test_session_stream_starts_with_shared_app(session_data_store: SqliteSessionDataRepository) -> None:
-    """Verify a session stream starts with the shared application state."""
+def test_session_stream_sends_ready_data_before_shared_app(session_data_store: SqliteSessionDataRepository) -> None:
+    """Send available session data before the terminal snapshot."""
     read_model = session_data_store
     read_model.apply(
         api_values.SESSION,
@@ -61,7 +61,7 @@ def test_session_stream_starts_with_shared_app(session_data_store: SqliteSession
         1,
     )
 
-    application, session_data = asyncio.run(stream_reads.read_application_and_session_frames(read_model))
+    session_data, application = asyncio.run(stream_reads.read_application_and_session_frames(read_model))
 
     assert "event: application" in application
     assert "id:" not in application

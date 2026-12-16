@@ -2,39 +2,60 @@
 """Check application reads during a session stream wait."""
 
 import asyncio
+from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
 
 from api import sse
 from api.sessiondata import stream_session_frames, stream_session_models, stream_session_updates
+from core.change_signal import ChangeSignal
 from repository.contract.session_data import SessionDelta
 from tests.canonical_sessiondata_api_stream_models import SessionApplicationSnapshots
 from tests.canonical_sessiondata_api_values import FACTS, SESSION
 
 
-@pytest.mark.parametrize("changed", [True, False])
-def test_timeout_emits_application_or_heartbeat(*, changed: bool) -> None:
-    """Send changed application data, or a heartbeat for unchanged data."""
-    application = SessionApplicationSnapshots().snapshot(SESSION)
-    service = Mock()
-    service.snapshot.return_value = application
-    state = stream_session_models.SessionFrameState(0, None if changed else application, 0, 0)
-    frame = asyncio.run(stream_session_updates.timeout_frame(service, SESSION, state))
-    service.snapshot.assert_called_once_with(SESSION, None)
-    assert frame is not None
-    assert ("event: application" in frame, frame == sse.BEAT) == (changed, not changed)
-    assert state.application == application and state.heartbeat_at > 0
+async def _read_during_terminal_wait() -> None:
+    signal = ChangeSignal()
+    repository = Mock()
+    repository.delta.side_effect = [SessionDelta(FACTS, (), (), 1), SessionDelta(FACTS, (), (), 2)]
+    application = Mock()
+    services = stream_session_models.SessionStreamServices(repository, Mock(), application, signal)
+    stream = stream_session_frames.session_frames(services, SESSION, stream_session_models.SessionStreamPosition(0))
+    assert "id: 1" in await asyncio.wait_for(anext(stream), 1)
+    signal.publish()
+    assert "id: 2" in await asyncio.wait_for(anext(stream), 1)
+    await stream.aclose()
 
 
-def test_change_notice_does_not_read_application() -> None:
-    """Return to the data loop as soon as a change notice is present."""
-    changed = asyncio.Event()
-    changed.set()
+def test_slow_terminal_does_not_stop_the_feed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send both the first page and a later change while the terminal read waits."""
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def blocked(*_args: object) -> str:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+        raise AssertionError
+
+    monkeypatch.setattr(stream_session_updates, "next_application_frame", blocked)
+    asyncio.run(_read_during_terminal_wait())
+    assert started.is_set() and stopped.is_set()
+
+
+def test_poll_skips_unchanged_application(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send only a changed snapshot after the initial application frame."""
+    initial = SessionApplicationSnapshots().snapshot(SESSION)
     service = Mock()
-    state = stream_session_models.SessionFrameState(0, None, 0, 0)
-    assert asyncio.run(stream_session_updates.wait_frame(changed, service, SESSION, state)) is None
-    service.snapshot.assert_not_called()
+    service.snapshot.side_effect = [initial, replace(initial, composer=replace(initial.composer, draft=None))]
+    state = stream_session_models.SessionFrameState(0, initial, 0)
+    monkeypatch.setattr(stream_session_updates, "APPLICATION_POLL_SECONDS", 0)
+    frame = asyncio.run(stream_session_updates.next_application_frame(service, SESSION, state))
+    assert "event: application" in frame
+    assert state.application is not None and state.application.composer.draft is None
 
 
 async def _read_without_application() -> None:
@@ -56,8 +77,8 @@ def test_application_can_be_excluded() -> None:
 
 async def _due_heartbeat() -> str | None:
     now = asyncio.get_running_loop().time()
-    state = stream_session_models.SessionFrameState(0, None, now - sse.STREAM_HEARTBEAT_SECONDS, now)
-    waiting = stream_session_updates.wait_frame(asyncio.Event(), None, SESSION, state)
+    state = stream_session_models.SessionFrameState(0, None, now - sse.STREAM_HEARTBEAT_SECONDS)
+    waiting = stream_session_updates.wait_frame(asyncio.Event(), None, state)
     return await asyncio.wait_for(waiting, 1)
 
 

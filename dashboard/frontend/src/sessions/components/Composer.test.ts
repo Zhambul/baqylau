@@ -256,6 +256,60 @@ describe('session composer', () => {
     expect(view.pendingPrompts).toEqual([]);
   });
 
+  it.each(['sent', 'rejected', 'failed'])(
+    'keeps the next draft when a slow send is %s',
+    async (result) => {
+      appState.connection = 'connected';
+      vi.mocked(saveComposerDraft).mockResolvedValue(true);
+      let finish: () => void = () => {
+        throw new Error('Send did not start');
+      };
+      vi.mocked(sendText).mockImplementationOnce(
+        (_session, id) =>
+          new Promise((resolve, reject) => {
+            finish = () => {
+              if (result === 'failed') reject(new Error('offline'));
+              else if (result === 'rejected')
+                resolve({
+                  kind: 'basic',
+                  requestId: id,
+                  status: 'rejected',
+                  reason: null,
+                });
+              else
+                resolve({
+                  kind: 'message-delivery',
+                  requestId: id,
+                  status: 'sent',
+                });
+            };
+          }),
+      );
+      const user = userEvent.setup();
+      const view = sessionView(true);
+      render(Composer, { props: { view } });
+      const input = screen.getByRole('textbox');
+      await user.type(input, 'first{Enter}');
+      expect(input).toBeEnabled();
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue('');
+      expect(view.pendingPrompts[0]?.text).toBe('first');
+      await user.keyboard('second{Enter}');
+      expect(sendText).toHaveBeenCalledOnce();
+      finish();
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'send' })).toBeEnabled();
+      });
+      expect(input).toHaveValue('second');
+      expect(input).toHaveFocus();
+      if (result !== 'sent')
+        expect(screen.getByRole('alert')).toHaveTextContent('first');
+      await waitFor(() => {
+        expect(savedDrafts().at(-1)).toBe('second');
+      });
+    },
+  );
+
   it('clears the text of a send that the session confirmed', async () => {
     const view = await send((id) => ({
       kind: 'message-delivery',

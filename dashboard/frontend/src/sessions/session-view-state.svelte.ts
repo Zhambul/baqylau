@@ -128,6 +128,8 @@ function highestRow(
 export class SessionViewState {
   private stream: SessionStream | null = null;
   private streamSignal: AbortSignal | null = null;
+  private applicationRequest = 0;
+  private backgroundReads = new AbortController();
   // Aborts when the view ends, so that a read of older pages stops.
   private readonly lifetime = new AbortController();
   // The history view that the loaded rows belong to; null until a reset names one.
@@ -285,6 +287,14 @@ export class SessionViewState {
   async initialize(signal: AbortSignal): Promise<void> {
     this.loadState = 'loading';
     this.loadFailure = null;
+    // The list has enough data to show the header and enable typing.
+    // Only a fresh snapshot can supply the cursor for history and live data.
+    if (this.session === null) {
+      const listed = this.appState.sessions.find(
+        (row) => row.session.sessionId === this.sessionId,
+      );
+      if (listed) this.applySnapshot(listed);
+    }
     let snapshot: SessionSnapshot;
     try {
       snapshot = await readSession(this.sessionId, signal);
@@ -298,6 +308,10 @@ export class SessionViewState {
     }
     if (cancelled(signal)) return;
     this.applySnapshot(snapshot);
+    this.cursor = snapshot.cursor;
+    const background = this.backgroundReads.signal;
+    void this.loadApplication(background);
+    void this.loadCatalogAndCapabilities(background);
 
     this.firstPageAt = snapshot.cursor;
     try {
@@ -321,17 +335,13 @@ export class SessionViewState {
       this.olderFailure = this.loadFailure;
     }
 
-    await Promise.all([
-      this.loadApplication(signal),
-      this.loadCatalogAndCapabilities(signal),
-      this.loadRunningShellStarts(signal),
-    ]);
-    if (cancelled(signal)) return;
     this.loadState = this.loadFailure === null ? 'ready' : 'failed';
     this.connect(snapshot.cursor, signal);
+    await this.loadRunningShellStarts(background);
   }
 
   destroy(): void {
+    this.backgroundReads.abort();
     this.lifetime.abort();
     this.streamRecovery.destroy();
     this.snapshotRecovery.destroy();
@@ -645,18 +655,27 @@ export class SessionViewState {
     this.actors = snapshot.actors;
     this.live = snapshot.live;
     this.repository = snapshot.repository;
-    this.cursor = snapshot.cursor;
+    this.selectHarness(snapshot.session);
+  }
+
+  private selectHarness(session: Session): void {
+    this.harness =
+      this.appState.harnesses.find((row) => row.name === session.harness) ??
+      null;
+    this.capabilities = this.harness?.capabilities ?? NO_CAPABILITIES;
   }
 
   private async loadApplication(signal: AbortSignal): Promise<void> {
+    const request = ++this.applicationRequest;
     this.applicationState = 'loading';
     try {
       const application = await readSessionApplication(this.sessionId, signal);
+      if (cancelled(signal) || request !== this.applicationRequest) return;
       this.application = application;
       this.adoptServerQueue(application);
-      if (!cancelled(signal)) this.applicationState = 'ready';
+      this.applicationState = 'ready';
     } catch (error) {
-      if (cancelled(signal)) return;
+      if (cancelled(signal) || request !== this.applicationRequest) return;
       this.applicationState = 'failed';
       this.applicationFailure = message(error);
     }
@@ -673,18 +692,17 @@ export class SessionViewState {
       this.capabilities = NO_CAPABILITIES;
       return;
     }
-    this.harness =
-      this.appState.harnesses.find((row) => row.name === session.harness) ??
-      null;
-    this.capabilities = this.harness?.capabilities ?? NO_CAPABILITIES;
+    this.selectHarness(session);
     try {
-      this.catalog = await readHarnessCatalog(
+      const catalog = await readHarnessCatalog(
         session.harness,
         this.sessionId,
         session.workingDirectory,
         signal,
       );
-      if (!cancelled(signal)) this.catalogState = 'ready';
+      if (cancelled(signal)) return;
+      this.catalog = catalog;
+      this.catalogState = 'ready';
     } catch (error) {
       if (cancelled(signal)) return;
       this.catalogState = 'failed';
@@ -730,6 +748,8 @@ export class SessionViewState {
           this.applyDelta(frame, nextCursor);
         },
         application: (application) => {
+          // A late HTTP response must not replace a newer queue or draft.
+          this.applicationRequest += 1;
           const current = this.application;
           // The view saves the other preferences itself, and a frame can
           // come before the server has that save.
@@ -750,6 +770,8 @@ export class SessionViewState {
           // A history switch rewrote rows that this view has. Drop them, then
           // read a new snapshot and page, and reconnect at the new revision.
           this.stream = null;
+          this.backgroundReads.abort();
+          this.backgroundReads = new AbortController();
           this.viewRevision = viewRevision;
           this.entries = [];
           this.pushedShellRows = [];

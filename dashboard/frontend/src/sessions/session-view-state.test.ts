@@ -187,6 +187,34 @@ describe('session view state', () => {
     vi.resetAllMocks();
   });
 
+  it('connects while the application and catalog are pending and keeps newer stream data', async () => {
+    const initial = decodeSessionApplicationFrame(wireApplication(null));
+    let finish: () => void = () => {
+      throw new Error('No application request');
+    };
+    vi.mocked(readSessionApplication).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => {
+          resolve(initial);
+        };
+      }),
+    );
+    vi.mocked(readHarnessCatalog).mockReturnValueOnce(
+      new Promise(() => undefined),
+    );
+    const [view, source] = await connectedView();
+    expect(view.loadState).toBe('ready');
+    expect(view.applicationState).toBe('loading');
+    expect(view.catalogState).toBe('loading');
+    source.dispatchEvent(liveRows([wireEntry(50)]));
+    source.dispatchEvent(queueFrame('new'));
+    finish();
+    await Promise.resolve();
+    expect(view.entries[0]?.cursor).toBe(50);
+    expect(view.queuedPromptTexts).toEqual(['fix it']);
+    view.destroy();
+  });
+
   it('keeps older rows that the user asks for in a full feed', async () => {
     const view = sessionView();
     view.entries = entries(8000, FEED_BOUND);

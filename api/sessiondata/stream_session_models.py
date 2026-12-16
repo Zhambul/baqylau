@@ -41,7 +41,6 @@ class SessionFrameState:
     cursor: int
     application: SessionApplicationSnapshot | None
     heartbeat_at: float
-    application_read_at: float
     view_revision: int | None = None
     reset: bool = False
     entry_cursor: int | None = None

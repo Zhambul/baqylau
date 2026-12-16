@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Serve the session-data list and directory history."""
 
+from functools import cache, partial
+
 from fastapi import APIRouter
 
 from api.sessiondata import lookups, mapper
@@ -29,15 +31,16 @@ def session_data_list(
     cursor = read_model.high_water_cursor()
     visible = read_model.running()
     live = terminal.shown_sessions(session_record.session.session_id for session_record in visible)
+    # Sessions in one directory share its Git status. Use the list cursor
+    # so a change in any of these sessions invalidates the previous read.
+    status = cache(partial(repositories.recent_status, cursor=cursor))
     return SessionDataListResponse(
         cursor=cursor,
         sessions=tuple(
             mapper.session_data(
                 session_record,
                 live=True,
-                repository_status=repositories.recent_status(
-                    session_record.session.working_directory, session_record.cursor,
-                ),
+                repository_status=status(session_record.session.working_directory),
                 project_directory=lookups.project_directory(
                     session_storage,
                     repositories,
