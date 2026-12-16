@@ -53,6 +53,7 @@ def ended_with_session(actor: actor_state.ActorFacts, at: float) -> actor_state.
         status=None,
         statistics=closed_interval(actor.statistics, at),
         background=replace(actor.background, running_shell_ids=()),
+        shell_wait_ids_internal=(),
         pending_attention_internal=(),
         running_assignment_ids_internal=(),
     )

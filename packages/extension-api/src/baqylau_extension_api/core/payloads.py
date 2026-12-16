@@ -25,6 +25,7 @@ type SessionPayload = (
 )
 type ShellPayload = (
     shell.ShellStarted | shell.ShellProgressed | shell.ShellInputProvided | shell.ShellFinished
+    | shell.ShellWaitChanged
     | shell.ShellOutputLocated | shell.ShellBackgrounded | shell.ShellOutputFinished
 )
 type TelemetryPayload = (

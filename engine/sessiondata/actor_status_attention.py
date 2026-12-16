@@ -65,7 +65,7 @@ def _shown_waiting(
     aggregate_state: contract.AggregateState,
     actor_id: ids.ActorId,
 ) -> contract.AggregateState:
-    """Show an actor as waiting for a person while one of its dialogs waits.
+    """Keep a shell wait visible until it ends. A user dialog takes priority.
 
     A harness does not go on with its turn while its dialog waits for an
     answer. A fact of that turn can still come after the dialog, because one
@@ -77,11 +77,15 @@ def _shown_waiting(
 
     """
     actor = aggregate_state.actor(actor_id)
-    if actor is None or not actor.pending_attention_internal:
+    if actor is None:
         return aggregate_state
-    if actor.status == actor_state.ActorStatus.AWAITING_ATTENTION:
+    if actor.pending_attention_internal:
+        status = actor_state.ActorStatus.AWAITING_ATTENTION
+    elif actor.shell_wait_ids_internal:
+        status = actor_state.ActorStatus.EXECUTING
+    else:
         return aggregate_state
-    return aggregate_state.with_actor(replace(actor, status=actor_state.ActorStatus.AWAITING_ATTENTION))
+    return aggregate_state if actor.status == status else aggregate_state.with_actor(replace(actor, status=status))
 
 
 def _finish_shell_output(

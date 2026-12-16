@@ -32,6 +32,14 @@ class ShellProgressed(EventPayload):
 
 
 @dataclass(frozen=True)
+class ShellWaitChanged(EventPayload):
+    """Record the start or end of a tool call that waits for shell output."""
+
+    wait_id: str
+    waiting: bool
+
+
+@dataclass(frozen=True)
 class ShellInputProvided(EventPayload):
     """Record input or an input close for a running shell."""
 

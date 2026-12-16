@@ -56,7 +56,7 @@ def test_projection_rejects_session_state_change(change: dict[str, object]) -> N
 
 @pytest.mark.parametrize("change", [
     {STATE_FIELD: FINISHED}, {"role": "child"}, {"parent_actor_id": "another"},
-    {"pending_attention_internal": ()}, {"running_assignment_ids_internal": ()},
+    {"shell_wait_ids_internal": ()}, {"pending_attention_internal": ()}, {"running_assignment_ids_internal": ()},
 ])
 def test_projection_rejects_actor_state_change(change: dict[str, object]) -> None:
     """Protect actor lifecycle and live-work references from display changes."""

@@ -40,6 +40,7 @@
       "tool_counts":[{"tool":"shell","count":5},{"tool":"read","count":2}],
       "active_seconds":2.5,"active_since_internal":4.25,"file_paths_internal":["a.py","dir/file with spaces.py"]
     },
+    "shell_wait_ids_internal": ["wait/1"],
     "pending_attention_internal": ["attention/1"],
     "running_assignment_ids_internal": ["assignment/1"]
   }]

@@ -37,6 +37,7 @@ EVENT_TYPES: Mapping[type[EventPayload], str] = MappingProxyType(
         event_conversation.MessagesUnqueued: "message.unqueued",
         event_conversation.ReasoningCreated: "reasoning.created",
         event_shell.ShellStarted: "shell.started",
+        event_shell.ShellWaitChanged: "shell.wait_changed",
         event_shell.ShellInputProvided: "shell.input_provided",
         event_shell.ShellProgressed: "shell.progressed",
         event_shell.ShellFinished: "shell.finished",

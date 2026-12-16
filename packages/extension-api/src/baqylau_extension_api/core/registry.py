@@ -28,6 +28,7 @@ CORE_MODELS: Mapping[str, type[CorePayloadModel]] = MappingProxyType({
     "message.unqueued": conversation.MessagesUnqueued,
     "reasoning.created": conversation.ReasoningCreated,
     "shell.started": shell.ShellStarted,
+    "shell.wait_changed": shell.ShellWaitChanged,
     "shell.input_provided": shell.ShellInputProvided,
     "shell.progressed": shell.ShellProgressed,
     "shell.finished": shell.ShellFinished,

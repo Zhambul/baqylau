@@ -80,5 +80,6 @@ class CoreActorFacts(CoreModel):
     context: ActorContext = ActorContext()
     background: ActorBackground = ActorBackground()
     statistics: ActorStatistics = ActorStatistics()
+    shell_wait_ids_internal: Annotated[tuple[OpaqueId, ...], Field(exclude_if=lambda waits: not waits)] = ()
     pending_attention_internal: tuple[OpaqueId, ...] = ()
     running_assignment_ids_internal: tuple[OpaqueId, ...] = ()

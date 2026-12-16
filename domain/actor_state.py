@@ -111,5 +111,6 @@ class ActorFacts:
     context: ActorContext = field(default_factory=ActorContext)
     background: ActorBackground = field(default_factory=ActorBackground)
     statistics: ActorStatistics = field(default_factory=ActorStatistics)
+    shell_wait_ids_internal: tuple[str, ...] = ()
     pending_attention_internal: tuple[AttentionId, ...] = ()
     running_assignment_ids_internal: tuple[AssignmentId, ...] = ()

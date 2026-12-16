@@ -42,6 +42,13 @@ def test_actor_aggregate_round_trip() -> None:
     assert core_aggregates.private_actor(mapped) == original
 
 
+def test_empty_shell_waits_keep_the_previous_wire_format() -> None:
+    """Do not send an extra field to an older extension when there is no wait."""
+    actor = core_projection_samples.AGGREGATE.actors[0].model_copy(update={"shell_wait_ids_internal": ()})
+    assert "shell_wait_ids_internal" not in actor.model_dump()
+    assert public_actors.CoreActorFacts.model_validate_json(actor.model_dump_json()) == actor
+
+
 def test_session_aggregate_round_trip() -> None:
     """Keep task, goal, account, and title state through a complete wire round trip."""
     fixture = core_projection_samples.AGGREGATE.session

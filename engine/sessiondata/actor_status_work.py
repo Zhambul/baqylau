@@ -35,7 +35,7 @@ def _finished_turn_actor(actor: actor_state.ActorFacts) -> actor_state.ActorFact
     status = (
         actor_state.ActorStatus.AWAITING_BACKGROUND if has_background else actor_state.ActorStatus.AWAITING_RESPONSE
     )
-    return replace(actor, status=status, pending_attention_internal=())
+    return replace(actor, status=status, pending_attention_internal=(), shell_wait_ids_internal=())
 
 
 def _is_new_actor(payload: event_base.EventPayload, actor: actor_state.ActorFacts) -> bool:

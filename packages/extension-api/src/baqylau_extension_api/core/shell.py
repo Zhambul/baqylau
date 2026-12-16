@@ -30,6 +30,14 @@ class ShellProgressed(CorePayloadModel):
     mode: OutputMode
 
 
+class ShellWaitChanged(CorePayloadModel):
+    """Record a wait for shell output independently of the command lifetime."""
+
+    kind: Literal["shell.wait_changed"] = "shell.wait_changed"
+    wait_id: OpaqueId
+    waiting: bool
+
+
 class ShellInputProvided(CorePayloadModel):
     """Record input or an input close."""
 

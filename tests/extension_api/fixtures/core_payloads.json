@@ -19,6 +19,7 @@
   {"kind":"message.unqueued","content":{"text":"Next task","media_type":"text/plain"}},
   {"kind":"reasoning.created","reasoning_id":"reasoning/1","content":{"json_text":"{\"step\":1}"}},
   {"kind":"shell.started","shell_id":"shell/1","command":{"text":"git status --short","media_type":"text/plain"},"execution":"background","description":"Read worktree state"},
+  {"kind":"shell.wait_changed","wait_id":"wait/1","waiting":true},
   {"kind":"shell.input_provided","shell_id":"shell/1","content":{"text":"yes\n","media_type":"text/plain"},"closed":true},
   {"kind":"shell.progressed","shell_id":"shell/1","ordinal":2,"stream":"error","content":{"text":"warning","media_type":"text/plain"},"mode":"replace"},
   {"kind":"shell.finished","shell_id":"shell/1","outcome":"failed","result":{"json_text":"{\"exit\":2}"},"exit_code":2},

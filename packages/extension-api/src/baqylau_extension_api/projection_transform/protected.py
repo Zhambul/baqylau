@@ -52,6 +52,7 @@ class _ActorExecution(CoreModel):
     usage: _UsageExecution
     context: _ContextExecution
     statistics: _StatisticsExecution
+    shell_wait_ids_internal: tuple[OpaqueId, ...]
     pending_attention_internal: tuple[OpaqueId, ...]
     running_assignment_ids_internal: tuple[OpaqueId, ...]
 

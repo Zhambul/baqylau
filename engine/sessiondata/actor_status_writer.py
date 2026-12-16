@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from domain import event_base
 
 from engine.sessiondata.actor_status_attention import _assignment_status, _attention_status, _shown_waiting
-from engine.sessiondata.actor_status_background import _shell_started, _with_background, _without_background
+from engine.sessiondata.actor_status_background import _added, _shell_started, _with_background, _without_background
 from engine.sessiondata.actor_status_work import (
     _finished_turn_actor,
     _is_finished_work,
@@ -35,10 +35,8 @@ class StatusWriter(contract.SessionDataWriter):
     """The one word an actor's tab colour and list row are painted from.
 
     A replay, not a rule engine: the last fact wins, and the ORDER of the
-    branches below is the whole semantics. Two sets carry between events — the
-    background commands still running, and the attentions still unanswered —
-    because two of the branches ask a question about the past that no single
-    event can answer.
+    branches below is the whole semantics. Keep active shell waits separate
+    from background commands. A wait can time out before the command ends.
 
     The one asymmetry worth naming: a command's finish does NOT end background
     work. A background job's launch reports finished immediately, while its
@@ -90,6 +88,8 @@ def _early_status_actor(
 def _execution_status_actor(
     actor: actor_state.ActorFacts, payload: event_base.EventPayload,
 ) -> actor_state.ActorFacts | None:
+    if isinstance(payload, event_shell.ShellWaitChanged):
+        return _shell_wait_changed(actor, payload)
     if isinstance(payload, event_shell.ShellStarted):
         return _shell_started(actor, payload)
     if isinstance(payload, (event_resource.SkillStarted, event_work.TaskChanged, event_work.TaskListChanged)):
@@ -97,6 +97,16 @@ def _execution_status_actor(
     if isinstance(payload, event_shell.ShellBackgrounded):
         return _with_background(actor, payload.shell_id, counts_as_job=True)
     return None
+
+
+def _shell_wait_changed(actor: actor_state.ActorFacts, wait: event_shell.ShellWaitChanged) -> actor_state.ActorFacts:
+    waits = actor.shell_wait_ids_internal
+    if wait.waiting:
+        return replace(actor, shell_wait_ids_internal=_added(waits, wait.wait_id))
+    if wait.wait_id not in waits:
+        return actor
+    remaining = tuple(key for key in waits if key != wait.wait_id)
+    return replace(actor, shell_wait_ids_internal=remaining, status=_status_after_work_settled(actor))
 
 
 def _late_status(
