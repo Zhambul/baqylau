@@ -66,13 +66,44 @@ describe('account usage strip', () => {
     vi.useRealTimers();
   });
 
+  it('starts each harness in the first bar column without a divider', () => {
+    const application = limitedApplication(Date.now() / 1_000 + 60);
+    const [claude] = application.usageRows;
+    if (!claude) throw new Error('Missing Claude usage');
+    const grok = {
+      ...claude,
+      harness: 'grok',
+      displayName: 'Grok',
+      limit: null,
+      windows: ['Grok Models', 'Other Models'].map((label) => ({
+        key: label,
+        label,
+        usedPercent: '20',
+        resetsAt: null,
+        durationMinutes: 43_200,
+        scope: 'model' as const,
+        modelId: label,
+      })),
+    };
+    appState.application = { ...application, usageRows: [claude, grok] };
+    const { container } = render(AccountUsageStrip);
+    const bars = container.querySelectorAll<HTMLElement>('.ubar');
+    expect(Array.from(bars, (bar) => bar.style.gridColumn)).toEqual([
+      '2',
+      '2',
+      '3',
+    ]);
+    expect(bars[1]).not.toHaveClass('usep');
+    expect(bars[2]).toHaveClass('usep');
+  });
+
   it('hides usage until the harness is enabled again', async () => {
     appState.application = limitedApplication(Date.now() / 1_000 + 60);
     const { container } = render(AccountUsageStrip);
-    appState.setHarnessEnabled('claude_code', false);
+    void appState.setHarnessEnabled('claude_code', false);
     await tick();
     expect(container.querySelector('.ureset')).toBeNull();
-    appState.setHarnessEnabled('claude_code', true);
+    void appState.setHarnessEnabled('claude_code', true);
     await tick();
     expect(container.querySelector('.ureset')).toBeVisible();
   });

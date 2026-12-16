@@ -22,6 +22,17 @@
     ),
   );
   const columns = $derived(usageColumns(shown));
+  const harnesses = $derived([...new Set(shown.map((row) => row.harness))]);
+  const groups = $derived(
+    harnesses.map((harness) => ({
+      harness,
+      rows: shown.filter((row) => row.harness === harness),
+      columns: columns.filter((column) => column.hosts.has(harness)),
+    })),
+  );
+  const barCount = $derived(
+    Math.max(0, ...groups.map((group) => group.columns.length)),
+  );
   const hasAuthenticationError = $derived(
     shown.some((row) => row.authenticationError !== null),
   );
@@ -29,7 +40,7 @@
     shown.some((row) => row.collectionError !== null),
   );
   const hasWarning = $derived(hasAuthenticationError || hasCollectionError);
-  const tracks = $derived(usageTracks(columns.length, hasWarning));
+  const tracks = $derived(usageTracks(barCount, hasWarning));
   const nameCharacters = $derived(
     shown.reduce(
       (width, row) => Math.max(width, accountName(row).length),
@@ -43,7 +54,6 @@
       .fill('auto')
       .join(' ')}`,
   );
-  const harnesses = $derived([...new Set(shown.map((row) => row.harness))]);
 
   function percent(row: UsageRow, slot: string, index: number): number | null {
     const value = windowsBySlot(row).get(slot)?.[index]?.usedPercent;
@@ -73,8 +83,8 @@
 </script>
 
 <div id="accounts" hidden={shown.length === 0} style={gridStyle}>
-  {#each harnesses as harness (harness)}
-    {#each shown.filter((row) => row.harness === harness) as row (`${row.harness}:${row.accountId ?? ''}`)}
+  {#each groups as group (group.harness)}
+    {#each group.rows as row (`${row.harness}:${row.accountId ?? ''}`)}
       {@const slots = windowsBySlot(row)}
       <div class="acct" style:grid-column="1 / -1">
         <span class="aname" style:grid-column={tracks.name}
@@ -108,18 +118,16 @@
             >
           {/if}
         {:else}
-          {#each columns as column, index (`${column.slot}:${String(column.index)}`)}
+          {#each group.columns as column, index (`${column.slot}:${String(column.index)}`)}
             {@const current = slots.get(column.slot)?.[column.index]}
-            {#if current !== undefined || column.hosts.has(row.harness)}
-              <UsageBar
-                label={column.label}
-                percent={percent(row, column.slot, column.index)}
-                resetsAt={current?.resetsAt ?? null}
-                showReset={column.scope === 'account'}
-                separator={index > 0}
-                column={tracks.firstBar + index}
-              />
-            {/if}
+            <UsageBar
+              label={column.label}
+              percent={percent(row, column.slot, column.index)}
+              resetsAt={current?.resetsAt ?? null}
+              showReset={column.scope === 'account'}
+              separator={index > 0}
+              column={tracks.firstBar + index}
+            />
           {/each}
         {/if}
         {#if row.limit !== null}

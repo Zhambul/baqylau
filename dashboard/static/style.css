@@ -559,15 +559,9 @@ body.in-session.fs-on #fsbtn { display: revert; }
    poll and painter, welded flush under this one so the two would read as a
    single strip; now they are one. */
 body.in-session #accounts { display: none; }
-/* THE STRIP IS ONE GRID and every row is a `subgrid` of it — the tracks
-   (--acct-tracks, one `auto` per column, written by AccountUsageStrip.svelte) are
-   measured across ALL the rows at once, so a duration's bar sits in the same
-   track in each of them no matter how long that row's account name is, whether
-   it wears the ⚠ badge, or how many windows it reports. The rows were flex lines before this, each laying out its own
-   sequence of fixed-width parts; that only stacks while every part measures the
-   same in every row, and it kept not doing so. Cells name their track
-   explicitly (`grid-column`, AccountUsageStrip.svelte), so the alignment does not
-   rest on the source order either.
+/* Each account row uses the same grid. Each harness starts at the first
+   bar column and uses only its own windows. Accounts on the same harness
+   keep the same column for each window.
    An `auto` track takes its max-content width when the strip has the space,
    and shrinks toward its min-content width when it does not. A bar's
    min-content width is its meter or its reset text, whichever is wider, so in
@@ -618,11 +612,7 @@ body.in-session #accounts { display: none; }
    reset text can wrap, to a second line under the meter */
 .ubar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 11px; }
 .ubar .umeter { display: inline-flex; align-items: center; gap: 5px; flex: none; }
-/* separate each usage-window GRID COLUMN (5h · 7d · 7d fable) with a hairline
-   + extra space so its "resets in …" tail doesn't run into the next label.
-   `usep` is assigned from the strip-wide column index, not sibling adjacency:
-   a foreign-host column emits no invisible DOM box, but the next real bar must
-   keep the same inset as that column on rows which do fill the earlier track. */
+/* Put a divider between adjacent usage bars in each row. */
 .ubar.usep { padding-left: 14px; border-left: 1px solid var(--hair); }
 .ubar .ulabel { color: var(--dim); font: 10px/1 var(--mono); flex: none; }
 .ubar .utrack {
