@@ -324,6 +324,7 @@ test('recovers a launch after the hidden page loses its global stream', async ({
   await dialog.getByRole('button', { name: 'launch', exact: true }).click();
   await launchResponse;
   await expect(page.getByText('starting session')).toBeVisible();
+  await expect(page.getByText('automatic', { exact: true })).toHaveCount(0);
 
   await page.evaluate(
     (frame) => {

@@ -143,8 +143,8 @@
     })),
   );
   const accountOptions = $derived.by(() => {
-    const options = [{ value: '', label: 'automatic' }];
-    if (selectedHarness?.supportsAccounts !== true) return options;
+    if (selectedHarness?.supportsAccounts !== true) return [];
+    const options = [];
     const seen = new SvelteSet<string>();
     for (const row of appState.application?.usageRows ?? []) {
       if (
@@ -157,7 +157,8 @@
       seen.add(row.accountId);
       options.push({ value: row.accountId, label: row.displayName });
     }
-    return options;
+    if (options.length < 2) return [];
+    return [{ value: '', label: 'automatic' }, ...options];
   });
 
   $effect(() => {
@@ -610,7 +611,7 @@
             />
           </div>
         {/if}
-        {#if selectedHarness?.supportsAccounts}
+        {#if accountOptions.length > 0}
           <div class="nsfield">
             <span class="nslabel">account</span>
             <CustomSelect
