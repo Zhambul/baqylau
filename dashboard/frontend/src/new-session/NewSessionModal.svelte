@@ -210,6 +210,8 @@
 
   onMount(() => {
     document.body.classList.add('modal-open');
+    if (fresh && !ipad && window.matchMedia('(pointer: fine)').matches)
+      promptBox?.focus({ preventScroll: true });
     const controller = new AbortController();
     void readSessionDirectories(controller.signal)
       .then((directories) => {
@@ -511,61 +513,8 @@
     aria-modal="true"
     aria-labelledby="new-session-title"
   >
-    <div id="new-session-title" class="nstitle">new session</div>
-    <div class="nsfield">
-      <label class="nslabel" for="new-session-directory">directory</label>
-      <input
-        id="new-session-directory"
-        bind:value={workingDirectory}
-        class="nsinput"
-        type="text"
-        autocomplete="off"
-        autocapitalize="none"
-        spellcheck="false"
-        placeholder="/path/to/project"
-        onfocus={() => {
-          directoryQuery = '';
-          directoryMenu = true;
-        }}
-        oninput={() => {
-          directoryQuery = workingDirectory;
-          directoryMenu = true;
-        }}
-        onblur={settleDirectory}
-      />
-      {#if directoryMenu && matchingDirectories.length > 0}
-        <div class="nsdropmenu" role="listbox" aria-label="known directories">
-          {#each matchingDirectories as directory (directory)}
-            <button
-              class="nsdropitem"
-              role="option"
-              aria-selected={directory === workingDirectory}
-              type="button"
-              onmousedown={(event) => {
-                event.preventDefault();
-              }}
-              onclick={() => {
-                workingDirectory = directory;
-                settleDirectory();
-              }}>{directory}</button
-            >
-          {/each}
-        </div>
-      {/if}
-    </div>
-
-    <div class="nsfield">
-      <span class="nslabel">harness</span>
-      <CustomSelect
-        bind:value={harness}
-        options={harnessOptions}
-        label="harness"
-        disabled={appState.harnessState === 'loading'}
-      />
-    </div>
-
-    <div class="nsfield">
-      <span class="nslabel">start</span>
+    <div class="nshead">
+      <h2 id="new-session-title" class="nstitle">new session</h2>
       <label class="nsswitch">
         <input bind:checked={fresh} type="checkbox" />
         <span class="nsslider"></span>
@@ -575,83 +524,132 @@
       </label>
     </div>
 
-    {#if !fresh}
-      <div class="nsfield nsresumerow">
-        <span class="nslabel">resume</span>
-        <ResumePicker
-          bind:value={resumeSessionId}
-          {workingDirectory}
-          harnesses={appState.harnesses}
-          onselect={selectResume}
+    <div class="nsbody">
+      <div class="nsfield">
+        <label class="nslabel" for="new-session-directory">directory</label>
+        <input
+          id="new-session-directory"
+          bind:value={workingDirectory}
+          class="nsinput"
+          type="text"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="/path/to/project"
+          onfocus={() => {
+            directoryQuery = '';
+            directoryMenu = true;
+          }}
+          oninput={() => {
+            directoryQuery = workingDirectory;
+            directoryMenu = true;
+          }}
+          onblur={settleDirectory}
         />
+        {#if directoryMenu && matchingDirectories.length > 0}
+          <div class="nsdropmenu" role="listbox" aria-label="known directories">
+            {#each matchingDirectories as directory (directory)}
+              <button
+                class="nsdropitem"
+                role="option"
+                aria-selected={directory === workingDirectory}
+                type="button"
+                onmousedown={(event) => {
+                  event.preventDefault();
+                }}
+                onclick={() => {
+                  workingDirectory = directory;
+                  settleDirectory();
+                }}>{directory}</button
+              >
+            {/each}
+          </div>
+        {/if}
       </div>
-    {/if}
 
-    {#if selectedHarness?.supportsAccounts}
+      {#if !fresh}
+        <div class="nsfield nsresumerow">
+          <span class="nslabel">resume</span>
+          <ResumePicker
+            bind:value={resumeSessionId}
+            {workingDirectory}
+            harnesses={appState.harnesses}
+            onselect={selectResume}
+          />
+        </div>
+      {/if}
+
       <div class="nssplit">
         <div class="nsfield">
-          <span class="nslabel">account</span>
+          <span class="nslabel">harness</span>
           <CustomSelect
-            bind:value={accountId}
-            options={accountOptions}
-            label="account"
+            bind:value={harness}
+            options={harnessOptions}
+            label="harness"
+            disabled={appState.harnessState === 'loading'}
           />
         </div>
-      </div>
-    {/if}
 
-    <div class="nssplit">
-      <div class="nsfield">
-        <span class="nslabel">model</span>
-        <CustomSelect
-          bind:value={modelId}
-          options={modelOptions}
-          label="model"
-          disabled={catalogLoading || modelOptions.length === 0}
-        />
-      </div>
-      {#if catalogLoading || effortOptions.length > 0}
         <div class="nsfield">
-          <span class="nslabel">effort</span>
+          <span class="nslabel">model</span>
           <CustomSelect
-            bind:value={effort}
-            options={effortOptions}
-            label="effort"
-            disabled={catalogLoading}
+            bind:value={modelId}
+            options={modelOptions}
+            label="model"
+            disabled={catalogLoading || modelOptions.length === 0}
           />
         </div>
-      {/if}
-    </div>
+        {#if catalogLoading || effortOptions.length > 0}
+          <div class="nsfield">
+            <span class="nslabel">effort</span>
+            <CustomSelect
+              bind:value={effort}
+              options={effortOptions}
+              label="effort"
+              disabled={catalogLoading}
+            />
+          </div>
+        {/if}
+        {#if selectedHarness?.supportsAccounts}
+          <div class="nsfield">
+            <span class="nslabel">account</span>
+            <CustomSelect
+              bind:value={accountId}
+              options={accountOptions}
+              label="account"
+            />
+          </div>
+        {/if}
+      </div>
 
-    <label
-      bind:this={promptHost}
-      class:dropping
-      class="nsfield"
-      ondragover={dragover}
-      ondragleave={(event) => {
-        if (event.target === event.currentTarget) dropping = false;
-      }}
-      ondrop={drop}
-    >
-      <span class="nslabel"
+      <label class="nslabel" for="new-session-prompt"
         >first prompt ({selectedHarness?.requiresInitialMessage
           ? 'required'
-          : 'optional'})</span
+          : 'optional'})</label
       >
-      {#if selectedHarness?.supportsAttachments === true}
-        <AttachmentStrip tray={attachmentTray} />
-      {/if}
-      <div class="nsdictrow">
+      <div
+        role="presentation"
+        bind:this={promptHost}
+        class:dropping
+        class="nseditor"
+        ondragover={dragover}
+        ondragleave={(event) => {
+          if (event.target === event.currentTarget) dropping = false;
+        }}
+        ondrop={drop}
+      >
+        {#if selectedHarness?.supportsAttachments === true}
+          <AttachmentStrip tray={attachmentTray} />
+        {/if}
         <textarea
+          id="new-session-prompt"
           bind:this={promptBox}
           bind:value={prompt}
           use:autoGrow={prompt}
           class="nsinput nsprompt"
-          rows="3"
+          rows="7"
           spellcheck="false"
-          placeholder={ipad
-            ? `what should ${selectedHarness?.displayName ?? 'the agent'} start on?`
-            : `what should ${selectedHarness?.displayName ?? 'the agent'} start on?  (Enter to launch · Shift+Enter for newline)`}
+          placeholder={`what should ${selectedHarness?.displayName ?? 'the agent'} start on?`}
           oninput={scheduleDraft}
           onpaste={paste}
           onkeydown={(event) => {
@@ -666,39 +664,46 @@
               submit();
             }
           }}></textarea>
-        {#if selectedHarness?.supportsAttachments === true}
-          <AttachmentButton disabled={submitting} onpick={pickFiles} />
-        {/if}
-        <DictationButton
-          bind:this={dictation}
+        <div class="nstools">
+          {#if selectedHarness?.supportsAttachments === true}
+            <AttachmentButton disabled={submitting} onpick={pickFiles} />
+          {/if}
+          <DictationButton
+            bind:this={dictation}
+            textarea={promptBox}
+            {harness}
+            {workingDirectory}
+            sessionId={null}
+            disabled={submitting}
+            onfailure={dictationFailure}
+            ontelemetry={dictationTelemetry}
+          />
+          {#if !ipad}
+            <span class="nskeys"
+              ><kbd>Enter</kbd> to launch <span>·</span>
+              <kbd>Shift + Enter</kbd> for a new line</span
+            >
+          {/if}
+        </div>
+        <SlashCommandMenu
+          bind:this={slashMenu}
+          bind:value={prompt}
+          commands={catalog?.commands ?? []}
           textarea={promptBox}
-          {harness}
-          {workingDirectory}
-          sessionId={null}
-          disabled={submitting}
-          onfailure={dictationFailure}
-          ontelemetry={dictationTelemetry}
+          host={promptHost}
+          enterSends={!ipad}
+          onneedcommands={() => {
+            if (!catalogLoading && harness.length > 0)
+              void loadCatalog(harness, workingDirectory);
+          }}
         />
       </div>
-      <SlashCommandMenu
-        bind:this={slashMenu}
-        bind:value={prompt}
-        commands={catalog?.commands ?? []}
-        textarea={promptBox}
-        host={promptHost}
-        enterSends={!ipad}
-        onneedcommands={() => {
-          if (!catalogLoading && harness.length > 0)
-            void loadCatalog(harness, workingDirectory);
-        }}
-      />
-    </label>
-
+    </div>
     {#if catalogFailure !== null}
-      <div class="nsresempty" role="alert">{catalogFailure}</div>
+      <div class="nserror" role="alert">{catalogFailure}</div>
     {/if}
     {#if failure !== null || attachmentTray.failure !== null}
-      <div class="nsresempty" role="alert">
+      <div class="nserror" role="alert">
         {attachmentTray.failure ?? failure}
       </div>
     {/if}
@@ -715,10 +720,6 @@
 </div>
 
 <style>
-  .nsfield > .nsdropmenu {
-    top: calc(100% - 8px);
-  }
-
   button.nsdropitem {
     display: block;
     width: 100%;

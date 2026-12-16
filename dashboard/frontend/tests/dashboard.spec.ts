@@ -642,7 +642,10 @@ test('preserves the session, agent, monitor, and statistics routes', async ({
   ]);
   await expect(recordedAnswer).not.toContainText('you ▸ answered0All 120');
   await expect(page.locator('.rchip.rk-monitor')).toHaveText(/monitor/);
-  await expect(page.getByText('Audit the old router')).toBeVisible();
+  await expect(page.locator('aside[aria-label="agents"]')).toHaveCount(0);
+  await expect(
+    page.getByRole('link', { name: /Audit the old router/ }),
+  ).toHaveCount(0);
   await expect(page.getByRole('button', { name: '↶ rewind' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '↶ rewind' })).toHaveAttribute(
     'title',
@@ -665,6 +668,7 @@ test('preserves the session, agent, monitor, and statistics routes', async ({
     maxDiffPixelRatio: SCREENSHOT_MAX_DIFF_PIXEL_RATIO,
   });
 
+  await page.getByRole('link', { name: /agents/ }).click();
   await page.getByRole('link', { name: /Audit the old router/ }).click();
   await expect(page).toHaveURL(/\/a\/fixture-active%3Aresearcher$/);
   await expect(page.locator('.shead .proj')).toHaveText(
@@ -863,6 +867,10 @@ test('expands the new-session prompt without an input scrollbar', async ({
   const prompt = page
     .getByRole('dialog', { name: 'new session' })
     .getByPlaceholder(/what should .* start on\?/);
+  await expect(prompt).toBeFocused();
+  const initial = await prompt.boundingBox();
+  expect(initial?.width).toBeGreaterThan(700);
+  expect(initial?.height).toBeGreaterThan(150);
   await prompt.fill(
     Array.from(
       { length: 40 },
@@ -879,6 +887,20 @@ test('expands the new-session prompt without an input scrollbar', async ({
   expect(size.clientHeight).toBeGreaterThan(size.viewportHeight * 0.4);
   expect(size.clientHeight).toBeGreaterThanOrEqual(size.scrollHeight);
   expect(size.overflowY).toBe('hidden');
+  await expect(
+    page.getByRole('button', { name: 'launch', exact: true }),
+  ).toBeInViewport();
+});
+
+test('keeps the new session form within a phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '+ session' }).click();
+  const dialog = page.getByRole('dialog', { name: 'new session' });
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  const prompt = dialog.getByRole('textbox', { name: /first prompt/ });
+  await expect(prompt).toBeInViewport({ ratio: 1 });
+  expect((await prompt.boundingBox())?.width).toBeGreaterThan(300);
 });
 
 test('keeps the active resume row visible during keyboard navigation', async ({

@@ -4,7 +4,6 @@
   import { getAppState } from '../../app/app-context';
   import type { SessionRoute } from '../../app/route';
   import { SessionViewState } from '../session-view-state.svelte';
-  import AgentCard from './AgentCard.svelte';
   import AgentsView from './AgentsView.svelte';
   import AskCard from './AskCard.svelte';
   import Composer from './Composer.svelte';
@@ -119,7 +118,16 @@
       {#if view.attention.question !== null}
         <AskCard entry={view.attention.question} {view} />
       {/if}
-      <Composer {view} />
+      {#if view.queuedPromptTexts.length > 0}
+        <div class="pinq">
+          {#each view.queuedPromptTexts as text, index (`${text}:${String(index)}`)}
+            <div class="msg prompt queued">
+              <span class="who">you <span class="qbadge">⧗ queued</span></span>
+              <div class="md"><p>{text}</p></div>
+            </div>
+          {/each}
+        </div>
+      {/if}
     {/if}
     <div class="fbar">
       <div class="vmodes" aria-label="feed density">
@@ -148,15 +156,12 @@
     {#if sessionScope !== null}
       <ExtensionSlot slot="feed" scope={sessionScope} label="feed additions" />
     {/if}
-    <div class="split">
-      <div class="scol"><FeedView {view} scope={sessionScope} /></div>
-      <aside class="rail" aria-label="agents">
-        {#if view.childActors.length > 0}<div class="mhead">agents</div>{/if}
-        {#each view.childActors as actor (actor.actorId)}
-          <AgentCard {actor} />
-        {/each}
-      </aside>
-    </div>
+    <FeedView {view} scope={sessionScope} />
+    {#if route.actorId === undefined}
+      <div class="composer-dock">
+        <Composer {view} />
+      </div>
+    {/if}
   {:else if route.tab === 'agents'}
     <AgentsView {view} />
   {:else if route.tab === 'errors'}

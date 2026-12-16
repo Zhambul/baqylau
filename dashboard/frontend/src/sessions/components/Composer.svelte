@@ -75,13 +75,9 @@
     suggestion.length > 0 && draft.length === 0
       ? suggestion
       : canSend
-        ? ipad
-          ? 'message this session…'
-          : 'message this session…  (Enter to send · Shift+Enter for newline)'
+        ? 'message this session…'
         : canResume
-          ? ipad
-            ? 'message this parked session — sending resumes it'
-            : 'message this parked session — sending resumes it  (Enter to resume & send)'
+          ? 'resume this session…'
           : appState.connection !== 'connected'
             ? 'dashboard is reconnecting…'
             : view.capabilities?.send === false
@@ -514,17 +510,6 @@
   }
 </script>
 
-{#if view.queuedPromptTexts.length > 0}
-  <div class="pinq">
-    {#each view.queuedPromptTexts as text, index (`${text}:${String(index)}`)}
-      <div class="msg prompt queued">
-        <span class="who">you <span class="qbadge">⧗ queued</span></span>
-        <div class="md"><p>{text}</p></div>
-      </div>
-    {/each}
-  </div>
-{/if}
-
 <div
   bind:this={composer}
   class:dropping
@@ -545,6 +530,10 @@
     bind:value={draft}
     use:autoGrow={draft}
     class:hasghost={suggestion.length > 0 && draft.length === 0}
+    aria-label="message"
+    title={ipad || !usable
+      ? undefined
+      : 'Enter to send · Shift+Enter for a new line'}
     class="cinput"
     rows="1"
     spellcheck="false"

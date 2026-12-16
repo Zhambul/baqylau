@@ -61,7 +61,7 @@
   --gx: 20px;
   /* top safe-area inset (notch / status bar under viewport-fit=cover); 0 on
      devices without one. Added to the header's top padding and to every
-     sticky element pinned below the header (#attn, .rail) so the whole stack
+     sticky element pinned below the header (#attn) so the whole stack
      clears the notch instead of hiding under it. */
   --sat: env(safe-area-inset-top, 0px);
 }
@@ -513,9 +513,10 @@ body.in-session.fs-on #fsbtn { display: revert; }
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--done) 34%, transparent); }
 
 
-.tabs { display: flex; gap: 2px; margin: 16px 0 12px;
+.tabs { display: flex; gap: 2px; margin: 16px 0 12px; overflow-x: auto;
   box-shadow: inset 0 -1px 0 var(--hair); }
 .tabs a {
+  flex: none;
   color: var(--dim); padding: 6px 15px; border-radius: var(--r) var(--r) 0 0;
   font-size: 12.5px; font-weight: 500;
 }
@@ -529,15 +530,6 @@ body.in-session.fs-on #fsbtn { display: revert; }
    dimension, so the scope has to be said out loud. Pushed to the far end, deliberately quiet. */
 .tabs .tabnote { margin-left: auto; align-self: center; color: var(--dim2);
   font-size: 11px; padding-right: 4px; }
-
-.split { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 12px; }
-/* the transcript column: the pinned queued-message pane (.pinq) stacked above
-   the stream, sharing the stream's width. min-width:0 so the grid col can shrink
-   and the stream's own overflow-x handles wide content (not the wrapper). */
-.scol { min-width: 0; display: flex; flex-direction: column; }
-@media (max-width: 1000px) { .split { grid-template-columns: minmax(0, 1fr); } }
-/* the rail's own narrow restyle lives NEXT TO its base rule below — a media
-   block placed before an equal-specificity base rule loses the cascade */
 
 /* ---- stream view bar ---------------------------------------------------- */
 .fbar {
@@ -919,21 +911,35 @@ body.in-session #accounts { display: none; }
 .planfb { display: flex; gap: 6px; align-items: center; }
 .planfb .askother { margin-top: 0; flex: 1; }
 
+/* Keep the input at the bottom even when the session has only one message. */
+#app:has(> #view > .composer-dock) {
+  min-height: 100dvh; display: flex; flex-direction: column;
+}
+#view:has(> .composer-dock) {
+  width: 100%; flex: 1; display: flex; flex-direction: column; padding-bottom: 0;
+}
+.composer-dock {
+  position: sticky; bottom: 0; z-index: 35; margin-top: auto;
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--bg) 12px);
+}
+.composer .attach-strip { max-height: 16dvh; overflow-y: auto; }
 .composer {
-  display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px;
-  box-shadow: var(--card); border-radius: var(--r);
-  background: var(--panel); padding: 8px 10px; margin-bottom: 10px;
-  position: relative;               /* the "/" menu anchors to the composer box */
+  position: relative; display: flex; align-items: flex-end; flex-wrap: wrap;
+  gap: 8px; padding: 10px; background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--hair2); border-radius: 14px;
 }
-/* active drag-drop target (composer wrap / new-session prompt row) */
-.composer.dropping, .nsfield.dropping {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--exec) 60%, transparent);
+.composer:focus-within, .nseditor:focus-within {
+  box-shadow: inset 0 0 0 1px var(--blue),
+    0 0 0 3px color-mix(in srgb, var(--blue) 10%, transparent);
 }
-/* the "/" command menu — drops BELOW its host box (downward over the stream /
-   form actions, never up over the stats row), scrolls past ~9 rows */
+.composer.dropping, .nseditor.dropping {
+  box-shadow: inset 0 0 0 2px var(--exec);
+}
+/* Open the command list above the session input. */
 .cmenu {
-  position: absolute; left: 10px; right: 10px; top: calc(100% + 4px);
-  z-index: 50; max-height: 260px; overflow-y: auto;
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 6px);
+  z-index: 50; max-height: min(260px, 35dvh); overflow-y: auto;
   background: var(--panel); box-shadow: var(--card-hover);
   border-radius: var(--r); padding: 4px;
 }
@@ -975,26 +981,29 @@ body.in-session #accounts { display: none; }
   border-radius: 3px; color: var(--exec);
 }
 .cinput {
-  flex: 1; resize: none; overflow-y: hidden;
-  background: color-mix(in srgb, var(--bg) 88%, black);
-  color: var(--text); border: none; box-shadow: inset 0 0 0 1px var(--hair);
-  border-radius: var(--r); padding: 8px 10px;
-  font: 12.5px/1.5 var(--mono);
+  flex: 1; min-width: 0; resize: none; max-height: 40dvh; overflow-y: auto;
+  background: transparent; color: var(--text); border: none; outline: none;
+  padding: 8px; font: 14px/1.55 var(--mono);
 }
-.cinput:focus { outline: none; box-shadow: inset 0 0 0 1px var(--hair2); }
-.cinput::placeholder { color: var(--dim2); }
-/* a live ghost suggestion (the TUI's faint "suggested answer") reuses the
-   placeholder slot — italic sets it apart from the static "message this…" hint;
-   → / Tab accepts it */
+.cinput::placeholder, .nsinput::placeholder { color: var(--text-soft); }
+.cinput::placeholder { white-space: nowrap; text-overflow: ellipsis; }
 .cinput.hasghost::placeholder { color: var(--dim); font-style: italic; }
-.cinput:disabled { color: var(--dim); background: transparent; box-shadow: var(--card); }
-.csend {
-  flex: none; background: var(--panel2); color: var(--text-soft); border: none;
-  cursor: pointer; box-shadow: inset 0 0 0 1px var(--hair);
-  border-radius: var(--r); padding: 8px 16px; font: 600 12px/1 var(--sans);
+.cinput:disabled { color: var(--dim); }
+.composer :is(.cattach, .micbtn, .csend, .chint) { min-height: 38px; }
+.csend, .nsbtn {
+  flex: none; border: none; cursor: pointer; border-radius: var(--r);
+  padding: 10px 20px; font: 600 13px/1.4 var(--sans);
+  box-shadow: var(--card); background: transparent; color: var(--text);
 }
-.csend:hover:not(:disabled) { color: var(--text); box-shadow: inset 0 0 0 1px var(--hair2); }
-.csend:disabled { color: var(--dim2); cursor: default; }
+.csend:not(:disabled), .nsbtn.primary:not(:disabled) {
+  background: var(--blue); color: var(--bg);
+}
+.csend:hover:not(:disabled), .nsbtn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--blue) 80%, white);
+}
+.csend:disabled, .nsbtn:disabled {
+  color: var(--dim); background: var(--panel2); cursor: default;
+}
 
 /* iPad "use hint" button — accepts the ghost suggestion into the box (no → / Tab
    on the on-screen keyboard). Same chrome as .csend but italic/dim, echoing the
@@ -1056,7 +1065,7 @@ body.in-session #accounts { display: none; }
    flex-wraps; the new-session form stacks it in the field label) */
 .attach-strip { display: none; flex-basis: 100%; flex-wrap: wrap; gap: 6px; }
 .attach-strip.has { display: flex; }
-.nsfield .attach-strip.has { margin-bottom: 6px; }
+.nseditor .attach-strip.has { padding: 12px 14px 0; }
 .attach-chip {
   display: inline-flex; align-items: center; gap: 6px; max-width: 220px;
   background: var(--panel2); box-shadow: inset 0 0 0 1px var(--hair);
@@ -1077,10 +1086,6 @@ body.in-session #accounts { display: none; }
   color: var(--dim2); font-size: 11px; padding: 0 2px; line-height: 1;
 }
 .attach-x:hover { color: var(--text); }
-
-/* the new-session prompt row: textarea + mic side by side inside the label */
-.nsdictrow { display: flex; align-items: flex-end; gap: 8px; }
-.nsdictrow .nsinput { flex: 1; }
 
 /* ---- queued messages (Claude Code's mid-turn queue) ---------------------- */
 /* A harness-queued message stays at the top until its real prompt arrives. */
@@ -1129,38 +1134,67 @@ body.in-session #accounts { display: none; }
    hover-red, dimmer than at rest so it reads as unavailable not just secondary */
 .dirhide:disabled { opacity: .4; cursor: default; box-shadow: none; }
 .nsback {
-  position: fixed; inset: 0; z-index: 80;   /* above #top (50) and #attn (46) */
-  display: flex; align-items: flex-start; justify-content: center;
-  padding-top: 12vh; padding-bottom: 24px;
-  background: color-mix(in srgb, var(--bg) 68%, transparent);
-  backdrop-filter: blur(2px);
-  overflow-y: auto;              /* a tall panel scrolls INSIDE the overlay */
+  position: fixed; inset: 0; z-index: 80; display: flex; justify-content: center;
+  align-items: center; padding: clamp(12px, 4dvh, 48px) 16px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(4px); overflow-y: auto;
 }
-/* scroll lock while the form is up — wheel over the overlay must not scroll
-   the dashboard behind it (body.modal-open set by open/closeNewSession) */
 body.modal-open { overflow: hidden; }
 .nspanel {
-  width: min(520px, 92vw);
-  background: var(--panel); box-shadow: var(--card); border-radius: var(--r);
-  padding: 18px 18px 14px;
+  --ns-pad: clamp(16px, 3vw, 28px);
+  width: min(840px, 100%); min-width: 0; max-height: 100%;
+  display: flex; flex-direction: column;
+  background: var(--panel); box-shadow: var(--card-hover); border-radius: 16px;
 }
-.nstitle { color: var(--text); font-weight: 650; font-size: 14px; margin-bottom: 14px; }
-.nsfield { display: block; margin-bottom: 12px; position: relative; }
-.nsfield .cmenu { left: 0; right: 0; }        /* the field has no side padding */
-.nslabel { display: block; color: var(--dim); font-size: 11px; margin-bottom: 4px; }
+.nsbody {
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px var(--ns-pad);
+}
+.nshead {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 16px; padding: var(--ns-pad) var(--ns-pad) 16px;
+}
+.nstitle { margin: 0; color: var(--text); font: 650 20px/1.35 var(--sans); }
+.nsfield { min-width: 0; margin-bottom: 16px; position: relative; }
+.nslabel {
+  display: block; color: var(--text-soft); margin-bottom: 6px;
+  font: 550 13px/1.4 var(--sans);
+}
 .nsinput {
-  width: 100%; box-sizing: border-box;
-  background: color-mix(in srgb, var(--bg) 88%, black);
-  color: var(--text); border: none; box-shadow: inset 0 0 0 1px var(--hair);
-  border-radius: var(--r); padding: 8px 10px; font: 12.5px/1.5 var(--mono);
+  width: 100%; min-width: 0; background: var(--bg);
+  color: var(--text); border: none; box-shadow: var(--card);
+  border-radius: var(--r); padding: 10px 12px; font: 13px/1.5 var(--mono);
 }
-.nsinput:focus { outline: none; box-shadow: inset 0 0 0 1px var(--hair2); }
-.nsinput::placeholder { color: var(--dim2); }
-.nsprompt {
-  resize: none; overflow-y: hidden; min-height: 56px;
+.nsinput:focus { outline: none; box-shadow: inset 0 0 0 1px var(--blue); }
+.nssplit {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px;
 }
-.nssplit { display: flex; gap: 10px; }
-.nssplit .nsfield { flex: 1; min-width: 0; }
+.nseditor {
+  position: relative; background: var(--bg); border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+.nseditor .cmenu { bottom: auto; top: 42px; left: 10px; right: 10px; }
+.nsprompt, .nsprompt:focus {
+  display: block; resize: none; overflow-y: hidden;
+  background: transparent; box-shadow: none; padding: 14px 16px;
+}
+.nsprompt { font: 14px/1.6 var(--mono); min-height: min(24dvh, 280px); }
+.nstools { display: flex; align-items: center; gap: 8px; padding: 6px 12px 12px; }
+.nskeys { color: var(--text-soft); margin-left: auto; font-size: 12px; }
+.nskeys kbd { font: 11px/1.5 var(--mono); color: var(--text);
+  border-radius: 4px; box-shadow: var(--card); padding: 2px 5px; }
+.nskeys span { margin-inline: 5px; }
+@media (max-width: 760px) {
+  .nssplit { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 0; }
+  .nssplit .nsfield:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .nsback { padding: 10px; }
+  .nskeys { display: none; }
+  .composer { justify-content: flex-end; gap: 6px; padding: 8px; }
+  .cinput { flex-basis: 100%; padding: 6px; }
+  .composer .cattach { margin-right: auto; }
+}
 /* custom dropdown (app.js dropdown()) — replaces native <select>: Safari
    ignores most select styling and its popup menu is native regardless */
 .nsdrop { position: relative; }
@@ -1264,16 +1298,15 @@ body.modal-open { overflow: hidden; }
 .nspvbody { flex: 1; overflow-y: auto; padding: 10px 14px; }
 .nspreview-empty { padding: 4px 2px; color: var(--dim2); font: 12px/1.5 var(--mono); }
 
-.nsactions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.nsbtn {
-  background: transparent; color: var(--dim); border: none; cursor: pointer;
-  box-shadow: var(--card); border-radius: var(--r); padding: 7px 16px;
-  font: 600 12px/1 var(--sans);
+.nserror {
+  padding: 8px var(--ns-pad) 0; overflow-wrap: anywhere;
+  color: var(--red); font-size: 13px;
 }
-.nsbtn:hover { color: var(--text); box-shadow: var(--card-hover); }
-.nsbtn.primary { color: var(--text-soft); background: var(--panel2); }
-.nsbtn.primary:hover { color: var(--text); }
-.nsbtn:disabled { color: var(--dim2); cursor: default; }
+.nsactions {
+  display: flex; justify-content: flex-end; gap: 10px;
+  padding: 14px var(--ns-pad) 18px;
+}
+.nsbtn:hover:not(:disabled) { box-shadow: var(--card-hover); }
 
 /* ---- the optimistic launch pending view (#/launching) ------------------- */
 .pendcard {
@@ -1904,26 +1937,7 @@ body.modal-open { overflow: hidden; }
    Skimmed content keeps its box: see `.bbody` (a command's output) below. */
 .msg .md, .ent .bd .md { max-height: none; overflow: visible; }
 
-/* ---- agents rail -------------------------------------------------------- */
-.rail { display: flex; flex-direction: column; gap: 8px; align-self: start;
-  position: sticky; top: calc(59px + var(--sat)); max-height: calc(100vh - 72px - var(--sat)); overflow-y: auto; }
-/* when the session strip is showing it takes the below-header slot; drop the
-   sticky rail below it (min-height 34px) so the two never overlap */
-body.attn-on .rail { top: calc(101px + var(--sat)); max-height: calc(100vh - 114px - var(--sat)); }
-/* single-column .split (the 1000px breakpoint above): the rail's DOM position
-   would bury the agent cards BELOW a long stream — order: -1 lifts it above
-   instead, restyled from a sticky sidebar into a horizontally swipable strip.
-   AFTER the base rules: an equal-specificity media block placed before them
-   would lose the cascade. */
-@media (max-width: 1000px) {
-  .rail, body.attn-on .rail {
-    order: -1; position: static; top: auto; max-height: none;
-    flex-direction: row; overflow-y: visible; overflow-x: auto;
-    padding-bottom: 2px;
-  }
-  .rail .mhead { flex: none; align-self: center; margin: 0; }
-  .rail .acard { flex: 0 0 260px; }
-}
+/* ---- agents tab --------------------------------------------------------- */
 .acard {
   display: block; color: var(--text);
   background:
@@ -2122,6 +2136,9 @@ body.attn-on .rail { top: calc(101px + var(--sat)); max-height: calc(100vh - 114
   bottom: max(16px, env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: 8px;
   max-width: min(360px, calc(100vw - 24px));
+}
+#view:has(> .composer-dock) ~ #toasts {
+  bottom: calc(84px + env(safe-area-inset-bottom));
 }
 .toast {
   background: var(--panel2);
