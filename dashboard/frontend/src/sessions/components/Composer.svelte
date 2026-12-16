@@ -38,7 +38,6 @@
   let seeded = $state(false);
   let edited = false;
   let focused = $state(false);
-  let focusOnOpen = true;
   let localSequence = 0;
   let pendingSave: { text: string; sequence: number } | null = null;
   let saveFailed = $state(false);
@@ -138,15 +137,6 @@
       edited = false;
       remoteSequence = saved.sequence;
     });
-  });
-
-  $effect(() => {
-    // A live session can load its send capability after the input appears.
-    if (!focusOnOpen || !editable || textarea === undefined) return;
-    focusOnOpen = false;
-    if (document.activeElement?.matches('input, textarea, [contenteditable]'))
-      return;
-    textarea.focus({ preventScroll: true });
   });
 
   $effect(() => {
@@ -446,10 +436,6 @@
     if (slashMenu?.handleKey(event) === true) return;
     if (
       (event.key === 'ArrowRight' || event.key === 'Tab') &&
-      !event.ctrlKey &&
-      !event.shiftKey &&
-      !event.altKey &&
-      !event.metaKey &&
       draft.length === 0 &&
       suggestion.length > 0
     ) {
