@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
 from core.change_signal import ChangeSignal
+from domain.naming import CONVERSATION_JOB_KEY_PREFIX
 from inference.errors import ModelUnavailableError
 from naming.audit import NamingAudit, record_job_state
 
@@ -86,7 +87,10 @@ class NamingJobWorker:
         return True
 
     def _complete_job(self, job: NamingJob, session: Session) -> None:
-        title = self.namer.initial_name(session, job.prompt)
+        if job.key.startswith(CONVERSATION_JOB_KEY_PREFIX):
+            title = self.namer.conversation_name(session, job.key)
+        else:
+            title = self.namer.initial_name(session, job.prompt)
         self.jobs.complete(job.key, title)
         record_job_state(self.audit, job.key, str(session.session_id), "completed", title)
 
@@ -99,7 +103,7 @@ class NamingJobWorker:
     def _record_unexpected(self, job: NamingJob, session: Session, error: Exception) -> None:
         self.audit.error(
             str(session.session_id),
-            "automatic naming (initial)",
+            "automatic naming (queued)",
             NamingAudit(
                 job_key=job.key,
                 error_type=type(error).__name__,

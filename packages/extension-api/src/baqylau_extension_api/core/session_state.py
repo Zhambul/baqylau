@@ -1,6 +1,10 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Preserve complete typed session state across the extension boundary."""
 
+from typing import Annotated
+
+from pydantic import Field
+
 from baqylau_extension_api.core.base import CoreModel
 from baqylau_extension_api.core.derived_states import LifecycleState
 from baqylau_extension_api.core.references import AccountReference
@@ -44,5 +48,6 @@ class CoreSessionFacts(CoreModel):
     prompt_title_internal: str | None = None
     custom_title_internal: str | None = None
     automatic_title_internal: str | None = None
+    conversation_title_internal: Annotated[str | None, Field(exclude_if=lambda title: title is None)] = None
     summary_title_internal: str | None = None
     task_order_internal: tuple[OpaqueId, ...] = ()

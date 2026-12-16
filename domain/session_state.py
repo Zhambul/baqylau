@@ -56,6 +56,7 @@ class SessionFacts:
     prompt_title_internal: str | None = None
     custom_title_internal: str | None = None
     automatic_title_internal: str | None = None
+    conversation_title_internal: str | None = None
     summary_title_internal: str | None = None
     task_order_internal: tuple[TaskId, ...] = ()
 

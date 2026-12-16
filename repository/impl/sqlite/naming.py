@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain.ids import SessionId
-from domain.naming import INITIAL_JOB_KEY_PREFIX, NamingJob, NamingJobState
+from domain.naming import CONVERSATION_JOB_KEY_PREFIX, INITIAL_JOB_KEY_PREFIX, NamingJob, NamingJobState
 
 if TYPE_CHECKING:
     import sqlite3
@@ -122,8 +122,8 @@ class SqliteNamingJobRepository:
 def _next_job(connection: sqlite3.Connection) -> sqlite3.Row | None:
     row: sqlite3.Row | None = connection.execute(
         "SELECT * FROM naming_jobs WHERE state='pending' "
-        "OR (state='running' AND substr(job_key, 1, ?)=?) ORDER BY id LIMIT 1",
-        (len(INITIAL_JOB_KEY_PREFIX), INITIAL_JOB_KEY_PREFIX),
+        "OR (state='running' AND (job_key GLOB ? OR job_key GLOB ?)) ORDER BY id LIMIT 1",
+        (f"{INITIAL_JOB_KEY_PREFIX}*", f"{CONVERSATION_JOB_KEY_PREFIX}*"),
     ).fetchone()
     return row
 

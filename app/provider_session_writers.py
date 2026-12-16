@@ -6,12 +6,14 @@ from typing import Annotated
 from fastapi import Depends
 
 from app import (
+    provider_auxiliary_storage as storage_providers,
     provider_harness_registry as registry_providers,
     provider_harness_sessions as session_providers,
     provider_terminal as terminal_providers,
 )
 from app.injection import singleton
 from engine.sessiondata import actors, contract, entries, naming, session
+from naming.reaction import ConversationNamingListener
 from terminal import tabs
 
 
@@ -114,14 +116,17 @@ AppliedListeners = Annotated[
 
 
 @singleton
-def session_listeners(titles: terminal_providers.SessionTitles) -> tuple[contract.AppliedSessionListener, ...]:
+def session_listeners(
+    titles: terminal_providers.SessionTitles,
+    jobs: storage_providers.NamingJobs,
+) -> tuple[contract.AppliedSessionListener, ...]:
     """Return the side effects that need the session row as each fact left it.
 
     Returns:
-        The session renamer.
+        The tab renamer and the listener for the first answer.
 
     """
-    return (titles,)
+    return (titles, ConversationNamingListener(jobs))
 
 
 SessionListeners = Annotated[

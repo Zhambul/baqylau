@@ -39,6 +39,8 @@ def titled(session_facts: SessionFacts, session_title_changed: SessionTitleChang
     title = session_title_changed.title or None
     if session_title_changed.origin == "custom":
         session_facts = replace(session_facts, custom_title_internal=title)
+    elif session_title_changed.origin == "conversation":
+        session_facts = replace(session_facts, conversation_title_internal=title)
     elif session_title_changed.origin == "automatic":
         session_facts = replace(session_facts, automatic_title_internal=title)
     else:
@@ -76,9 +78,8 @@ def retitled(session_facts: SessionFacts) -> SessionFacts:
 def reported_title(session_facts: SessionFacts) -> str | None:
     """Return the title that the user or the harness gave the session.
 
-    A custom title has precedence over an automatic title, and an automatic
-    title has precedence over a summary. A title from the prompt is not a
-    reported title.
+    A manual title has first priority. A title from the first answer takes
+    priority over an automatic title or summary, even after a session resumes.
 
     Returns:
         The reported title, or None when no title was reported.
@@ -86,6 +87,7 @@ def reported_title(session_facts: SessionFacts) -> str | None:
     """
     return (
         session_facts.custom_title_internal
+        or session_facts.conversation_title_internal
         or session_facts.automatic_title_internal
         or session_facts.summary_title_internal
     )

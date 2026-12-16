@@ -32,6 +32,7 @@ class TitleOrigin(StrEnum):
 
     CUSTOM = "custom"
     AUTOMATIC = "automatic"
+    CONVERSATION = "conversation"
     SUMMARY = "summary"
 
 

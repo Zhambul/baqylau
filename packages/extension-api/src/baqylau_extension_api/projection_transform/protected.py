@@ -23,6 +23,7 @@ class _SessionExecution(CoreModel):
     prompt_title_internal: str | None
     custom_title_internal: str | None
     automatic_title_internal: str | None
+    conversation_title_internal: str | None
     summary_title_internal: str | None
     task_order_internal: tuple[OpaqueId, ...]
 

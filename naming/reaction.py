@@ -7,11 +7,13 @@ from typing import TYPE_CHECKING
 
 from domain.content import TextContent
 from domain.event_conversation import MessageCreated
-from domain.naming import INITIAL_JOB_KEY_PREFIX, NamingJob
+from domain.naming import CONVERSATION_JOB_KEY_PREFIX, INITIAL_JOB_KEY_PREFIX, NamingJob
+from naming.session_prompt import is_answer
 from naming.titles import bounded_prompt
 
 if TYPE_CHECKING:
     from domain.event_base import CanonicalEvent, EventPayload
+    from domain.session_state import SessionFacts
     from harness.registry import HarnessRegistry
     from repository.contract.naming import NamingJobRepository
 
@@ -49,3 +51,24 @@ def _user_prompt_content(payload: EventPayload) -> TextContent | None:
     if payload.role != "user" or payload.phase != "prompt":
         return None
     return payload.content if isinstance(payload.content, TextContent) else None
+
+
+class ConversationNamingListener:
+    """Queue one title after the lead agent gives a complete answer."""
+
+    def __init__(self, naming_job_repository: NamingJobRepository) -> None:
+        """Keep the queue that persists across restarts."""
+        self.jobs = naming_job_repository
+
+    def applied(self, canonical_event: CanonicalEvent[EventPayload], session_facts: SessionFacts | None) -> None:
+        """Leave the initial title in place until the worker has a new title."""
+        if session_facts is None or canonical_event.actor_id != session_facts.lead_actor_id:
+            return
+        if session_facts.custom_title_internal or session_facts.conversation_title_internal:
+            return
+        payload = canonical_event.payload
+        if not session_facts.prompt_title_internal or not isinstance(payload, MessageCreated) or not is_answer(payload):
+            return
+        # The worker reads the committed messages. Only the session key goes in the queue.
+        key = f"{CONVERSATION_JOB_KEY_PREFIX}{canonical_event.session_id}"
+        self.jobs.enqueue(NamingJob(key, canonical_event.session_id, ""))

@@ -30,7 +30,9 @@ class AutomaticTitleRecorder:
         """Create a recorder with its raw event repository."""
         self.raw_events = raw_event_repository
 
-    def record(self, session: Session, job_key: str, title: str) -> None:
+    def record(
+        self, session: Session, job_key: str, title: str, origin: TitleOrigin = TitleOrigin.AUTOMATIC,
+    ) -> None:
         """Record one automatic title observation.
 
         Raises:
@@ -39,7 +41,7 @@ class AutomaticTitleRecorder:
         """
         if session.plugin is None:
             raise MissingHarnessPluginError(str(session.session_id))
-        observation = SessionRenameObservation(title, TitleOrigin.AUTOMATIC)
+        observation = SessionRenameObservation(title, origin)
         source_identity = f"automatic-title:{session.session_id}"
         self.raw_events.record(
             (

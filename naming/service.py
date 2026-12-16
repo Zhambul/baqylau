@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain import naming as naming_domain
+from domain.work_state import TitleOrigin
 from harness.models.controls import ControlAcknowledgement, ControlResult
 from inference.errors import ModelUnavailableError
 from naming import audit as naming_audit, generator, observations, session_prompt
@@ -46,6 +47,18 @@ class AutomaticSessionNamer:
         title = self.generator.generate(first_prompt, str(session.session_id))
         key = f"{naming_domain.INITIAL_JOB_KEY_PREFIX}{session.session_id}"
         self.title_observations.record(session, key, title)
+        return title
+
+    def conversation_name(self, session: Session, job_key: str) -> str:
+        """Name the session from the first request and the first complete answer.
+
+        Returns:
+            The recorded title.
+
+        """
+        prompt, answer = session_prompt.first_exchange(session, self.read_model)
+        title = self.generator.generate(prompt, str(session.session_id), answer=answer)
+        self.title_observations.record(session, job_key, title, TitleOrigin.CONVERSATION)
         return title
 
     def requested_name(

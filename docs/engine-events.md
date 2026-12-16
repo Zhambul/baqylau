@@ -71,6 +71,12 @@ The naming worker also waits for database change notices. It drains all stored
 jobs before it waits. Failed database reads get a retry deadline. There is no
 periodic naming-job scan.
 
+After the first complete answer from the lead agent, the worker asks the
+small model for a title. It sends up to 4,000 characters each from the first
+user request and the answer. It excludes progress messages and tool results.
+Each session has one job for this title. The dashboard and the terminal tab
+keep the initial title if the job fails. A manual title always has priority.
+
 Account usage still has a timed refresh because it can change on a remote
 service without a local session event.
 
