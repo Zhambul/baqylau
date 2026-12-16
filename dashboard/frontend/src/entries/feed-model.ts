@@ -307,6 +307,42 @@ export function buildFeedItems(
   return items;
 }
 
+function isStopHook(item: FeedItem): boolean {
+  return (
+    item.conversationKind === 'system' &&
+    item.kind === 'message' &&
+    item.body.kind === 'content' &&
+    /^<hook_prompt\s+[^>]*\bhook_run_id=["']stop:/.test(item.body.content.text)
+  );
+}
+
+function focusReplies(items: readonly FeedItem[]): ReadonlySet<FeedItem> {
+  const replies = new Set<FeedItem>();
+  let reply: FeedItem | undefined;
+  let afterStop = false;
+  // Read from oldest to newest. A Stop hook can request more work after
+  // the final answer. Keep that answer until the next user prompt.
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item === undefined) continue;
+    if (item.conversationKind === 'prompt') {
+      if (reply !== undefined) replies.add(reply);
+      reply = undefined;
+      afterStop = false;
+    } else if (item.conversationKind === 'message' && !afterStop) {
+      reply = item;
+    } else if (
+      reply?.final &&
+      reply.turnId === item.turnId &&
+      isStopHook(item)
+    ) {
+      afterStop = true;
+    }
+  }
+  if (reply !== undefined) replies.add(reply);
+  return replies;
+}
+
 function dispositions(
   items: readonly FeedItem[],
   mode: ViewMode,
@@ -314,20 +350,17 @@ function dispositions(
 ): readonly Disposition[] {
   if (mode === 'verbose') return items.map(() => 'show');
   const folded = mode === 'focus' ? FOCUS_FOLD : DEFAULT_FOLD;
-  let sawReply = false;
+  const replies = mode === 'focus' ? focusReplies(items) : null;
   let inNewestTurn = true;
   return items.map((item) => {
     if (item.group === 'messages') {
       if (item.conversationKind === 'prompt') {
-        sawReply = false;
         inNewestTurn = false;
         return 'show';
       }
       if (item.conversationKind === 'system') return 'hide';
-      if (mode === 'focus' && item.conversationKind === 'message') {
-        const newest = !sawReply;
-        sawReply = true;
-        if (!newest) return 'hide';
+      if (replies !== null && item.conversationKind === 'message') {
+        if (!replies.has(item)) return 'hide';
         return busy && inNewestTurn ? 'dim' : 'show';
       }
       return 'show';

@@ -8,6 +8,7 @@ function message(
   id: string,
   role: 'user' | 'assistant' | 'system' | 'peer',
   phase: 'prompt' | 'intermediate' | 'end_turn' | 'synthetic' | null,
+  text = id,
 ): Extract<Entry, { readonly type: 'message' }> {
   return {
     type: 'message',
@@ -23,7 +24,7 @@ function message(
       messageId: `message-${id}`,
       role,
       phase,
-      content: { text: id, mediaType: 'text/plain' },
+      content: { text, mediaType: 'text/plain' },
       recipientActorId: null,
       replyTo: null,
     },
@@ -92,6 +93,13 @@ function skillEntry(
 }
 
 describe('feed density', () => {
+  const stopHook = message(
+    '3',
+    'system',
+    'synthetic',
+    '<hook_prompt hook_run_id="stop:27">Check the wiki.</hook_prompt>',
+  );
+
   it('includes browser interactions in a focused run summary', () => {
     const browser: Entry = {
       type: 'browser',
@@ -221,6 +229,66 @@ describe('feed density', () => {
           : [],
       ),
     ).toEqual(['4', '2']);
+  });
+
+  it('keeps the answer before a Stop hook in focus mode', () => {
+    const items = buildFeedItems(
+      [
+        message('5', 'assistant', 'end_turn', 'Wiki updated.'),
+        message('4', 'assistant', 'intermediate', 'I will check the wiki.'),
+        stopHook,
+        message('2', 'assistant', 'end_turn', 'The check passed.'),
+        message('1', 'user', 'prompt'),
+      ],
+      new Map(),
+      [],
+    );
+    const keys = (mode: 'focus' | 'default' | 'verbose') =>
+      planDensity(items, mode, false, new Set()).flatMap((unit) =>
+        unit.kind === 'item' ? [unit.item.key] : [],
+      );
+
+    expect(keys('focus')).toEqual(['2', '1']);
+    expect(keys('default')).toEqual(['5', '4', '2', '1']);
+    expect(keys('verbose')).toEqual(['5', '4', '3', '2', '1']);
+  });
+
+  it('shows the latest reply to a new prompt in the same turn after a Stop hook', () => {
+    const items = buildFeedItems(
+      [
+        message('6', 'assistant', 'end_turn'),
+        message('5', 'user', 'prompt'),
+        message('4', 'assistant', 'intermediate'),
+        stopHook,
+        message('2', 'assistant', 'end_turn'),
+        message('1', 'user', 'prompt'),
+      ],
+      new Map(),
+      [],
+    );
+    expect(planDensity(items, 'focus', true, new Set())).toMatchObject([
+      { item: { key: '6' }, extraClass: 'vdim' },
+      { item: { key: '5' } },
+      { item: { key: '2' }, extraClass: '' },
+      { item: { key: '1' } },
+    ]);
+  });
+
+  it('keeps the latest reply if there is no final answer before the hook', () => {
+    const items = buildFeedItems(
+      [
+        message('4', 'assistant', 'end_turn'),
+        stopHook,
+        message('2', 'assistant', 'intermediate'),
+        message('1', 'user', 'prompt'),
+      ],
+      new Map(),
+      [],
+    );
+    expect(planDensity(items, 'focus', false, new Set())).toMatchObject([
+      { item: { key: '4' } },
+      { item: { key: '1' } },
+    ]);
   });
 
   it('hides synthetic prompts outside verbose mode', () => {
