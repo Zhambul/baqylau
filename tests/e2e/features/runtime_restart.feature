@@ -95,7 +95,7 @@ Feature: live harness sessions survive a Baqylau restart
       """
     And I name the only running foreground command in turn "active work" containing 'time.sleep(40)' "persistence command"
     And I save composer draft 'durable restart draft' for session "primary"
-    And I set view mode focus for session "primary"
+    And I set view mode standard for session "primary"
     And I mute notifications for session "primary"
     And I send prompt to session "primary" as turn "queued work" and control "queued persistence"
       """
@@ -107,7 +107,7 @@ Feature: live harness sessions survive a Baqylau restart
     Then application restart "persistence restart" replaces the server process
     And session "primary" remains live and keeps turn "active work" after restart
     And composer draft for session "primary" is 'durable restart draft'
-    And view mode for session "primary" is focus
+    And view mode for session "primary" is standard
     And notifications for session "primary" are muted
     And session "primary" has control "queued persistence" queued as prompt 'Reply only with QUEUED_PERSISTENCE_DONE.' after a fresh application read
     And command "persistence command" has output containing 'persistence-survived'

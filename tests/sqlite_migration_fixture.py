@@ -35,6 +35,8 @@ CHANGED_SHAPES = (
     "CREATE INDEX index_raw_by_scope",
     "CREATE INDEX index_raw_owner_source",
     "CREATE INDEX index_journal_raw_history",
+    # Version 49 changes the list of permitted view modes.
+    "CREATE TABLE session_view_modes",
 )
 COPY_MIGRATION = (
     "CREATE TABLE observation_copy(observation_id INTEGER PRIMARY KEY, payload BLOB NOT NULL)",
