@@ -1,4 +1,5 @@
 import { render } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { decodeGlobalApplicationFrame } from '../../api/stream-decoder';
@@ -62,6 +63,17 @@ function limitedApplication(resetsAt: number) {
 describe('account usage strip', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('hides usage until the harness is enabled again', async () => {
+    appState.application = limitedApplication(Date.now() / 1_000 + 60);
+    const { container } = render(AccountUsageStrip);
+    appState.setHarnessEnabled('claude_code', false);
+    await tick();
+    expect(container.querySelector('.ureset')).toBeNull();
+    appState.setHarnessEnabled('claude_code', true);
+    await tick();
+    expect(container.querySelector('.ureset')).toBeVisible();
   });
 
   it('counts down to the reset while the page stays open', async () => {

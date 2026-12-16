@@ -41,6 +41,7 @@ export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
 export type LoadState = 'idle' | 'loading' | 'ready' | 'failed';
 
 const NO_HIDDEN_DIRECTORIES: ReadonlyMap<string, number> = new Map();
+const HIDDEN_HARNESSES = 'baqylau.hiddenHarnesses';
 const LAUNCH_TIMEOUT_MS = 120_000;
 const TOAST_LIFETIME_MS = 7_000;
 
@@ -115,7 +116,12 @@ export class AppState {
     NotificationPermission | 'unavailable'
   >(browserNotificationPermission());
   activeSession = $state<SessionViewState | null>(null);
-  sessions = $state<readonly SessionSnapshot[]>([]);
+  private allSessions = $state<readonly SessionSnapshot[]>([]);
+  readonly sessions = $derived(
+    this.allSessions.filter(({ session }) =>
+      this.harnessEnabled(session.harness),
+    ),
+  );
   readonly closingSessions = new SvelteSet<
     SessionSnapshot['session']['sessionId']
   >();
@@ -123,7 +129,14 @@ export class AppState {
   listState = $state<LoadState>('idle');
   applicationState = $state<LoadState>('idle');
   application = $state<GlobalApplication | null>(null);
-  harnesses = $state<readonly HarnessDescription[]>([]);
+  allHarnesses = $state<readonly HarnessDescription[]>([]);
+  private readonly hiddenHarnesses = new SvelteSet(
+    localStorage.getItem(HIDDEN_HARNESSES)?.split(',').filter(Boolean) ?? [],
+  );
+  readonly harnesses = $derived(
+    this.allHarnesses.filter(({ name }) => this.harnessEnabled(name)),
+  );
+  readonly canLaunch = $derived(this.harnesses.some((item) => item.launchable));
   harnessState = $state<LoadState>('idle');
   pendingLaunch = $state<PendingLaunch | null>(null);
   launchFailure = $state<string | null>(null);
@@ -140,6 +153,17 @@ export class AppState {
 
   constructor(initialHash: string) {
     this.route = parseHash(initialHash);
+  }
+
+  harnessEnabled(name: string): boolean {
+    return !this.hiddenHarnesses.has(name);
+  }
+
+  setHarnessEnabled(name: string, enabled: boolean): void {
+    if (enabled) this.hiddenHarnesses.delete(name);
+    else this.hiddenHarnesses.add(name);
+    localStorage.setItem(HIDDEN_HARNESSES, [...this.hiddenHarnesses].join(','));
+    this.push.present(this.sessions);
   }
 
   readHash(hash: string): void {
@@ -178,7 +202,7 @@ export class AppState {
     this.listState = 'loading';
     try {
       const list = await readSessionList(signal);
-      this.sessions = list.sessions;
+      this.allSessions = list.sessions;
       this.sessionCursor = list.cursor;
       this.listState = 'ready';
       this.push.present(this.sessions);
@@ -296,7 +320,7 @@ export class AppState {
 
   private async fetchHarnesses(signal?: AbortSignal): Promise<void> {
     try {
-      this.harnesses = await readHarnesses(signal);
+      this.allHarnesses = await readHarnesses(signal);
       this.harnessState = 'ready';
     } catch {
       this.harnessState = 'failed';
@@ -387,8 +411,8 @@ export class AppState {
   }
 
   private applyGlobalDelta(frame: GlobalStreamDelta): void {
-    const result = reduceGlobalDelta(this.sessions, frame);
-    this.sessions = result.sessions;
+    const result = reduceGlobalDelta(this.allSessions, frame);
+    this.allSessions = result.sessions;
     this.push.present(this.sessions);
     this.reconcileSessionCloses();
     for (const id of result.adopt) {
@@ -434,7 +458,7 @@ export class AppState {
       // the card immediately instead of leaving a stale live session visible
       // until the global SSE frame catches up.  The eventual durable frame is
       // idempotent against the already-absent card.
-      this.sessions = this.sessions.filter(
+      this.allSessions = this.allSessions.filter(
         (snapshot) => snapshot.session.sessionId !== sessionId,
       );
       this.reconcileSessionCloses();
@@ -460,11 +484,11 @@ export class AppState {
       const snapshot = await readSession(id);
       if (!snapshot.live) return;
       if (
-        !this.sessions.some(
+        !this.allSessions.some(
           (known) => known.session.sessionId === snapshot.session.sessionId,
         )
       ) {
-        this.sessions = [...this.sessions, snapshot];
+        this.allSessions = [...this.allSessions, snapshot];
       }
       this.resolvePendingLaunch();
     } catch (error) {
@@ -691,6 +715,13 @@ export class AppState {
   private announceNotice(
     notice: NonNullable<GlobalApplication['notifications']['latest']>,
   ): void {
+    if (
+      this.hiddenHarnesses.size > 0 &&
+      !this.sessions.some(
+        ({ session }) => session.sessionId === notice.sessionId,
+      )
+    )
+      return;
     const visible = document.visibilityState === 'visible';
     const focused = document.hasFocus();
     this.audit.record(notice.sessionId, 'notify.recv', {

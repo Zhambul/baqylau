@@ -85,7 +85,9 @@
         controller.signal,
       );
       if (request !== controller) return;
-      rows = result.slice(0, 25);
+      rows = result
+        .filter((row) => harnesses.some((item) => item.name === row.harness))
+        .slice(0, 25);
       const selectedIndex = rows.findIndex((row) => row.sessionId === value);
       activeIndex = selectedIndex >= 0 ? selectedIndex : 0;
       if (value !== null && selectedIndex < 0) value = null;

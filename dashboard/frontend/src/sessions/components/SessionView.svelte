@@ -77,7 +77,7 @@
   {:else}
     <div class="waiting">loading session…</div>
   {/if}
-{:else}
+{:else if appState.harnessEnabled(view.session.harness)}
   <SessionHeader {view} />
   {#if sessionScope !== null}
     <WorkspaceLinks

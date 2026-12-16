@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
+  import { getAppState } from '../app/app-context';
   import type { ExtensionAction } from '../api/extensions';
 
   import { extensionRows } from './catalog';
@@ -9,6 +10,7 @@
   import ShutdownEvidence from './ShutdownEvidence.svelte';
   import { webViewCatalog } from './views/web-view-catalog.svelte';
 
+  const appState = getAppState();
   const view = new ExtensionManagement();
   let confirmationDialog = $state<HTMLDialogElement | undefined>();
   let returnFocus: HTMLElement | null = null;
@@ -54,9 +56,40 @@
 </script>
 
 <section class="extension-settings" aria-labelledby="settings-title">
+  <h1 id="settings-title">Settings</h1>
+  <section class="notice" aria-labelledby="harness-title">
+    <h2 id="harness-title">Harnesses</h2>
+    <p>
+      Select the harnesses to show in this browser. Hidden sessions keep their
+      history.
+    </p>
+    <div class="actions">
+      {#each appState.allHarnesses as harness (harness.name)}
+        <label
+          ><input
+            type="checkbox"
+            checked={appState.harnessEnabled(harness.name)}
+            onchange={(event) => {
+              appState.setHarnessEnabled(
+                harness.name,
+                event.currentTarget.checked,
+              );
+            }}
+          />
+          {harness.displayName}</label
+        >
+      {/each}
+    </div>
+    {#if appState.harnessState === 'failed'}
+      <p role="alert">
+        Could not load harnesses. Reload this page to try again.
+      </p>
+    {:else if appState.harnessState === 'ready' && !appState.canLaunch}
+      <p>Select a harness to start a session.</p>
+    {/if}
+  </section>
   <header class="settings-heading">
     <div>
-      <h1 id="settings-title">Settings</h1>
       <h2>Extensions</h2>
     </div>
     <div class="actions">

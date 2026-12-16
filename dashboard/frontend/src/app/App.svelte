@@ -79,6 +79,16 @@
   let escapeTimer: ReturnType<typeof setTimeout> | null = null;
   let lastBusyEscape = 0;
 
+  $effect(() => {
+    const session = appState.activeSession?.session;
+    if (
+      appState.inSession &&
+      session &&
+      !appState.harnessEnabled(session.harness)
+    )
+      appState.navigate({ kind: 'list' }, true);
+  });
+
   function readHash(): void {
     appState.readHash(window.location.hash);
   }
@@ -105,6 +115,10 @@
       appState.harnessState !== 'ready'
     ) {
       pendingNewSessionDirectory = workingDirectory;
+      return;
+    }
+    if (!appState.canLaunch) {
+      showSettings();
       return;
     }
     newSessionDirectory = workingDirectory;

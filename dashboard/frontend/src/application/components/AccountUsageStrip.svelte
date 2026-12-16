@@ -15,9 +15,10 @@
   const shown = $derived(
     (appState.application?.usageRows ?? []).filter(
       (row) =>
-        row.windows.length > 0 ||
-        row.authenticationError !== null ||
-        row.collectionError !== null,
+        appState.harnessEnabled(row.harness) &&
+        (row.windows.length > 0 ||
+          row.authenticationError !== null ||
+          row.collectionError !== null),
     ),
   );
   const columns = $derived(usageColumns(shown));

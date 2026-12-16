@@ -59,20 +59,14 @@
         ? prefillWorkingDirectory
         : (appState.application?.preferences.newSession.workingDirectory ?? '');
     const directory = seed?.workingDirectory ?? preferredDirectory;
+    const preferred = appState.application?.preferences.newSession;
+    const savedHarness = seed?.harness ?? preferred?.harness ?? '';
+    const enabled = appState.harnessEnabled(savedHarness);
     return {
       directory,
-      harness:
-        seed?.harness ??
-        appState.application?.preferences.newSession.harness ??
-        '',
-      modelId:
-        seed?.modelId ??
-        appState.application?.preferences.newSession.model ??
-        '',
-      effort:
-        seed?.effort ??
-        appState.application?.preferences.newSession.effort ??
-        '',
+      harness: enabled ? savedHarness : '',
+      modelId: enabled ? (seed?.modelId ?? preferred?.model ?? '') : '',
+      effort: enabled ? (seed?.effort ?? preferred?.effort ?? '') : '',
       accountId: seed?.accountId ?? '',
       prompt: seed?.prompt ?? savedDraft(directory),
       draftEdited: seed?.prompt !== undefined,
