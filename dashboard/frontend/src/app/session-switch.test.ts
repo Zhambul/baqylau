@@ -7,7 +7,7 @@ import { readSession, readSessionList } from '../api/session-data';
 import { readEntryPage } from '../api/entries';
 import { readSessionApplication } from '../api/session-application';
 import { readHarnessCatalog, readHarnesses } from '../api/harnesses';
-import { closeSession, renameSession } from '../api/controls';
+import { closeSession, interrupt, renameSession } from '../api/controls';
 import { decodeSessionApplicationFrame } from '../api/stream-decoder';
 import { requestId } from './domain-ids';
 import { translateSessionSnapshot } from '../api/translators/session-data';
@@ -34,6 +34,7 @@ vi.mock('../api/controls', async () => {
   return {
     ...actual,
     closeSession: vi.fn(),
+    interrupt: vi.fn(),
     renameSession: vi.fn(),
   };
 });
@@ -171,6 +172,94 @@ describe('header actions after a session switch', () => {
       expect(screen.getByRole('button', { name: '✕ close' })).toBeEnabled();
     });
   }
+
+  it('closes the session with Ctrl+Q only in an empty message box', async () => {
+    const user = userEvent.setup();
+    await connectedApp();
+    const message = screen.getByRole('textbox', { name: 'message' });
+    await user.keyboard('draft{Control>}q{/Control}');
+    expect(message).toHaveValue('draft');
+    await user.clear(message);
+    await user.keyboard('{Control>}d{Shift>}q{/Shift}{/Control}');
+    expect(closeSession).not.toHaveBeenCalled();
+    await user.keyboard('{Control>}q{/Control}');
+    expect(closeSession).toHaveBeenCalledOnce();
+    expect(window.location.hash).toBe('#/');
+  });
+
+  it.each(['Stop', 'Escape'])(
+    'focuses the message box immediately on %s',
+    async (action) => {
+      const user = userEvent.setup();
+      const session = wireSnapshot('session-a');
+      vi.mocked(readSession).mockResolvedValueOnce(
+        translateSessionSnapshot({
+          ...session,
+          session: { ...session.session, title: 'Session A' },
+        }),
+      );
+      let finish: () => void = () => {
+        throw new Error('No interrupt request');
+      };
+      vi.mocked(interrupt).mockImplementationOnce(
+        (_session, id) =>
+          new Promise((resolve) => {
+            finish = () => {
+              resolve({
+                kind: 'interrupt',
+                status: 'acknowledged',
+                requestId: id,
+                reason: null,
+                corroborated: true,
+                restoredText: action === 'Stop' ? 'old prompt' : '',
+              });
+            };
+          }),
+      );
+      await connectedApp();
+      const message = screen.getByRole('textbox', { name: 'message' });
+      const stop = screen.getByRole('button', { name: '■ stop' });
+      stop.focus();
+      if (action === 'Stop') await user.click(stop);
+      else await user.keyboard('{Escape}');
+      expect(interrupt).toHaveBeenCalledOnce();
+      expect(message).toHaveFocus();
+      await user.keyboard('new prompt');
+      finish();
+      await waitFor(() => expect(stop).toBeEnabled());
+      expect(message).toHaveFocus();
+      expect(message).toHaveValue('new prompt');
+    },
+  );
+
+  it('focuses the message box on open and switches past a suggestion', async () => {
+    const user = userEvent.setup();
+    const initial = application();
+    vi.mocked(readSessionApplication).mockResolvedValueOnce({
+      ...initial,
+      terminal: {
+        ...initial.terminal,
+        inputState: { typedText: '', suggestion: 'run tests' },
+      },
+    });
+    await connectedApp();
+    const first = await screen.findByPlaceholderText('run tests');
+    expect(first).toHaveFocus();
+
+    await user.keyboard('{Control>}{Shift>}{ArrowRight}{/Shift}{/Control}');
+    await waitFor(() => {
+      expect(document.querySelector('.shead .proj')?.textContent).toBe(
+        'Session B',
+      );
+    });
+    expect(first).toHaveValue('');
+    const second = screen.getByRole('textbox', { name: 'message' });
+    await waitFor(() => {
+      expect(second).toHaveFocus();
+    });
+    await user.keyboard('hello');
+    expect(second).toHaveValue('hello');
+  });
 
   it('does not carry an armed close from session A to session B', async () => {
     const user = userEvent.setup();

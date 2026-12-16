@@ -980,6 +980,8 @@ body.in-session #accounts { display: none; }
   box-shadow: 0 0 0 1px var(--cmdtint-ring);
   border-radius: 3px; color: var(--exec);
 }
+.cinput, .nsprompt { scrollbar-width: none; }
+.cinput::-webkit-scrollbar, .nsprompt::-webkit-scrollbar { display: none; }
 .cinput {
   flex: 1; min-width: 0; resize: none; max-height: 40dvh; overflow-y: auto;
   background: transparent; color: var(--text); border: none; outline: none;

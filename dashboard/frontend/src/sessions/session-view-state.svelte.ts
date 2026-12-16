@@ -186,6 +186,9 @@ export class SessionViewState {
   streamFailure = $state<string | null>(null);
   loadingOlder = $state(false);
   olderFailure = $state<string | null>(null);
+  closeFromKeyboard: (() => void) | null = null;
+  composerFocusSequence = $state(0);
+  localDraftSequence = 0;
   composerOverride = $state<{
     readonly sequence: number;
     readonly text: string;
@@ -528,12 +531,15 @@ export class SessionViewState {
   }
 
   async interruptTurn(): Promise<StandardControlOutcome> {
+    this.composerFocusSequence += 1;
+    const editSequence = this.localDraftSequence;
     const queuedBeforeInterrupt = this.queuedPromptTexts;
     try {
       const result = await interrupt(this.sessionId, newRequestId());
       if (
         result.status === 'acknowledged' &&
         result.kind === 'interrupt' &&
+        this.localDraftSequence === editSequence &&
         result.restoredText.trim().length > 0 &&
         !restoredPromptIsQueued(result.restoredText, queuedBeforeInterrupt)
       )

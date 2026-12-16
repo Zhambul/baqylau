@@ -341,6 +341,58 @@ test('recovers a launch after the hidden page loses its global stream', async ({
   expect(failures).toEqual([]);
 });
 
+test('returns focus on Stop and closes with Ctrl+Q from an empty message box', async ({
+  page,
+}) => {
+  await page.route('**/fixture-waiting/controls/interrupt', (route) =>
+    route.fulfill({
+      json: {
+        request_id: 'stop-one',
+        reason: null,
+        status: 'acknowledged',
+        restored_text: '',
+        corroborated: true,
+      },
+    }),
+  );
+  await page.route('**/fixture-waiting/controls/close-session', (route) =>
+    route.fulfill({
+      json: { request_id: 'close-one', status: 'acknowledged', reason: null },
+    }),
+  );
+  await page.goto('/#/s/fixture-waiting');
+  const stop = page.getByRole('button', { name: '■ stop' });
+  await stop.click();
+  const message = page.getByRole('textbox', { name: 'message', exact: true });
+  await expect(message).toBeFocused();
+  await page.keyboard.type('next');
+  await expect(stop).toBeEnabled();
+  await page.keyboard.press('Control+q');
+  await expect(message).toHaveValue('next');
+  await message.clear();
+  await page.keyboard.press('Control+q');
+  await expect(page).toHaveURL(/#\/$/);
+});
+
+test('focuses the message box and scrolls long drafts without a scrollbar', async ({
+  page,
+}) => {
+  await page.goto('/#/s/fixture-active');
+  const message = page.getByRole('textbox', { name: 'message', exact: true });
+  await expect(message).toBeFocused();
+  await page.keyboard.press('Control+Shift+ArrowRight');
+  await expect(page).toHaveURL(/#\/s\/fixture-waiting$/);
+  await expect(message).toBeFocused();
+  await page.keyboard.insertText('a long line of text\n'.repeat(60));
+  await expect(message).toHaveCSS('scrollbar-width', 'none');
+  expect(
+    await message.evaluate((input) => {
+      input.scrollTop = input.scrollHeight;
+      return input.scrollTop;
+    }),
+  ).toBeGreaterThan(0);
+});
+
 test('keeps activity details readable and expandable', async ({ page }) => {
   const failures = watchBrowserFailures(page);
   await page.goto('/#/s/fixture-active');

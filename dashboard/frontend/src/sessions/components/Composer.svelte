@@ -38,7 +38,7 @@
   let seeded = $state(false);
   let edited = false;
   let focused = $state(false);
-  let localSequence = 0;
+  let focusedSequence = -1;
   let pendingSave: { text: string; sequence: number } | null = null;
   let saveFailed = $state(false);
   let remoteSequence = -1;
@@ -125,7 +125,8 @@
         return;
       }
       if (
-        (saved.origin === view.clientId && saved.sequence <= localSequence) ||
+        (saved.origin === view.clientId &&
+          saved.sequence <= view.localDraftSequence) ||
         saved.sequence <= remoteSequence
       )
         return;
@@ -137,6 +138,20 @@
       edited = false;
       remoteSequence = saved.sequence;
     });
+  });
+
+  $effect(() => {
+    // A live session can load its send capability after the input appears.
+    const sequence = view.composerFocusSequence;
+    if (sequence === focusedSequence || !editable || sending || !textarea)
+      return;
+    focusedSequence = sequence;
+    if (
+      sequence === 0 &&
+      document.activeElement?.matches('input, textarea, [contenteditable]')
+    )
+      return;
+    textarea.focus({ preventScroll: true });
   });
 
   $effect(() => {
@@ -173,8 +188,8 @@
   function queueDraft(text: string): void {
     if (timer !== null) clearTimeout(timer);
     timer = null;
-    localSequence = Math.max(localSequence + 1, Date.now());
-    pendingSave = { text, sequence: localSequence };
+    view.localDraftSequence = Math.max(view.localDraftSequence + 1, Date.now());
+    pendingSave = { text, sequence: view.localDraftSequence };
   }
 
   function dispatchDraft(text: string): void {
@@ -234,7 +249,7 @@
     edited = false;
     const pending = pendingRemote;
     pendingRemote = null;
-    if (pending === null || pending.sequence <= localSequence) return;
+    if (pending === null || pending.sequence <= view.localDraftSequence) return;
     draft = pending.text;
     remoteSequence = pending.sequence;
   }
@@ -433,9 +448,31 @@
   }
 
   function keydown(event: KeyboardEvent): void {
+    if (
+      event.ctrlKey &&
+      event.code === 'KeyQ' &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.metaKey
+    ) {
+      event.preventDefault();
+      if (
+        !event.repeat &&
+        !event.isComposing &&
+        seeded &&
+        draft.length === 0 &&
+        view.attachmentTray.items.length === 0
+      )
+        view.closeFromKeyboard?.();
+      return;
+    }
     if (slashMenu?.handleKey(event) === true) return;
     if (
       (event.key === 'ArrowRight' || event.key === 'Tab') &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.metaKey &&
       draft.length === 0 &&
       suggestion.length > 0
     ) {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
 
   import {
     autoNameSession,
@@ -56,6 +56,9 @@
   const busy = $derived(BUSY.has(actor?.status ?? ''));
   const waitingForAttention = $derived(actor?.status === 'awaiting_attention');
   const live = $derived(view.live === true);
+  const canClose = $derived(
+    !actorScope && caps?.close === true && connected && live && active === null,
+  );
   const canStop = $derived(
     actorScope ? actor?.state === 'running' : busy && !waitingForAttention,
   );
@@ -93,7 +96,12 @@
     menu = null;
   });
 
+  onMount(() => {
+    view.closeFromKeyboard = closeSession;
+  });
+
   onDestroy(() => {
+    view.closeFromKeyboard = null;
     if (confirmTimer !== null) clearTimeout(confirmTimer);
   });
 
@@ -162,15 +170,15 @@
     });
   }
 
-  function requestClose(): void {
-    arm('close', () => {
-      active = 'close';
-      failure = null;
-      void appState.requestSessionClose(view.sessionId).then((closed) => {
-        active = null;
-        if (closed) appState.navigate({ kind: 'list' });
-        else failure = 'the session could not be closed';
-      });
+  function closeSession(): void {
+    if (!canClose) return;
+    active = 'close';
+    failure = null;
+    void appState.requestSessionClose(view.sessionId).then((closed) => {
+      active = null;
+      if (!closed) failure = 'the session could not be closed';
+      else if (appState.activeSession === view)
+        appState.navigate({ kind: 'list' });
     });
   }
 
@@ -382,12 +390,13 @@
     class:arm={armed === 'close'}
     class="sstop actses"
     type="button"
-    disabled={caps?.close !== true || !connected || !live || active !== null}
+    disabled={!canClose}
     title={caps?.close === true
-      ? "close this session's terminal tab"
+      ? "close this session's terminal tab · Ctrl+Q in an empty message box"
       : CAPABILITY_OFF}
-    onclick={requestClose}
-    >{armed === 'close' ? 'close session?' : '✕ close'}</button
+    onclick={() => {
+      arm('close', closeSession);
+    }}>{armed === 'close' ? 'close session?' : '✕ close'}</button
   >
   {#if failure !== null}<span class="action-failure" role="alert"
       >{failure}</span
