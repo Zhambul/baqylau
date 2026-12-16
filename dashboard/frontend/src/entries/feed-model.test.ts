@@ -101,6 +101,21 @@ describe('feed density', () => {
     '<hook_prompt hook_run_id="stop:27">Check the wiki.</hook_prompt>',
   );
 
+  it('reuses unchanged rows and applies new display options', () => {
+    const prompt = message('1', 'user', 'prompt');
+    const reply = message('2', 'assistant', 'end_turn');
+    const initial = buildFeedItems([prompt], new Map(), []);
+    const first = planDensity(initial, 'focus', false, new Set());
+    const items = buildFeedItems([reply, prompt], new Map(), []);
+    const next = planDensity(items, 'focus', true, new Set());
+    expect(next[1]).toBe(first[0]);
+    expect(next[0]).toMatchObject({ extraClass: 'vdim' });
+    const settled = planDensity(items, 'focus', false, new Set());
+    expect(settled[0]).toMatchObject({ extraClass: '' });
+    const verbose = planDensity(items, 'verbose', false, new Set());
+    expect(verbose[0]).toMatchObject({ defaultOpen: true });
+  });
+
   it('includes browser interactions in a focused run summary', () => {
     const browser: Entry = {
       type: 'browser',
@@ -186,7 +201,10 @@ describe('feed density', () => {
       },
     ];
 
+    // An older page can add the question after the answer is on screen.
+    const partial = buildFeedItems(entries.slice(0, 1), new Map(), [])[0];
     const answer = buildFeedItems(entries, new Map(), [])[0];
+    expect(answer).not.toBe(partial);
 
     expect(answer?.kind).toBe('message');
     if (answer?.kind !== 'message') throw new Error('answer is not a message');

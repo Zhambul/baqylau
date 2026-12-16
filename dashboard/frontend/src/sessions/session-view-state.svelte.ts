@@ -48,10 +48,10 @@ import { newRequestId } from '../shared/browser/identity';
 import { StreamRecovery } from '../shared/browser/stream-recovery';
 import { sortedChildActors } from './agent-presentation';
 import {
-  appendOlderEntries,
   entriesForActor,
   initialEntriesNewestFirst,
   mergeActors,
+  mergeEntries,
   prependLiveEntries,
   pushedOutEntries,
 } from './session-reducer';
@@ -74,6 +74,7 @@ const HISTORY_FETCH = 40;
 const HISTORY_REQUEST_LIMIT = 400;
 const HISTORY_REQUEST_TRIES = 6;
 const FEED_FILL_MINIMUM = 15;
+const NO_SHELLS: readonly string[] = [];
 const BUSY_STATUSES = new Set([
   'thinking',
   'working',
@@ -168,24 +169,30 @@ export class SessionViewState {
   readonly clientId: ClientId;
   private readonly appState: AppState;
 
-  session = $state<Session | null>(null);
-  actors = $state<readonly Actor[]>([]);
+  // Each update replaces the snapshot. The feed only needs actor names and
+  // running shell IDs, so a change in usage can update the header alone.
+  session = $state.raw<Session | null>(null);
+  actors = $state.raw<readonly Actor[]>([]);
+  private readonly actorNames = new SvelteMap<ActorId, string>();
+  private readonly runningShellIds = $derived(
+    this.scopedActor?.background.runningShellIds ?? NO_SHELLS,
+  );
   live = $state<boolean | null>(null);
   get repository(): SessionSnapshot['repository'] {
     return this.session === null
       ? null
       : this.appState.badges.get(this.session.workingDirectory);
   }
-  entries = $state<readonly Entry[]>([]);
+  entries = $state.raw<readonly Entry[]>([]);
   cursor = $state(0);
   oldestCursor = $state<number | null>(null);
   loadState = $state<LoadState>('idle');
   loadFailure = $state<string | null>(null);
-  application = $state<SessionApplication | null>(null);
+  application = $state.raw<SessionApplication | null>(null);
   applicationState = $state<LoadState>('idle');
   applicationFailure = $state<string | null>(null);
-  harness = $state<HarnessDescription | null>(null);
-  catalog = $state<HarnessCatalog | null>(null);
+  harness = $state.raw<HarnessDescription | null>(null);
+  catalog = $state.raw<HarnessCatalog | null>(null);
   catalogState = $state<LoadState>('idle');
   catalogFailure = $state<string | null>(null);
   capabilities = $state<SessionCapabilities | null>(null);
@@ -207,7 +214,7 @@ export class SessionViewState {
   // Live rows can push the start row of a running shell out of the feed. The
   // jobs tab, the monitors tab and the running slots know a shell only from
   // its start row, so the view keeps these rows, newest first.
-  pushedShellRows = $state<readonly Entry[]>([]);
+  pushedShellRows = $state.raw<readonly Entry[]>([]);
   // Input that the person did not send yet. A tab switch ends the composer
   // and the plan card, so this input stays in the view.
   readonly attachmentTray = new AttachmentTrayState();
@@ -218,36 +225,31 @@ export class SessionViewState {
 
   readonly shellFolds = $derived(
     foldShellEntries(
-      [...this.entries, ...this.pushedShellRows],
-      this.scopedActor?.background.runningShellIds ?? [],
+      this.pushedShellRows.length === 0
+        ? this.entries
+        : [...this.entries, ...this.pushedShellRows],
+      this.runningShellIds,
     ),
   );
   readonly monitors = $derived(monitorFolds(this.shellFolds));
   readonly jobs = $derived(jobFolds(this.shellFolds));
   readonly attention = $derived(pendingAttention(this.entries));
-  readonly feedItems = $derived.by(() => {
-    const actors = new SvelteMap<ActorId, string>();
-    for (const actor of this.actors) actors.set(actor.actorId, actor.name);
-    return buildFeedItems(
+  readonly feedItems = $derived(
+    buildFeedItems(
       this.entries,
-      actors,
+      this.actorNames,
       this.shellFolds,
       this.harness?.supportsReadableCompactionContext ?? false,
-    );
-  });
+    ),
+  );
   readonly viewMode = $derived(
     this.application?.preferences.viewMode ?? 'focus',
   );
-  readonly visibleFeedCount = $derived(
-    visibleDensityCount(
-      planDensity(
-        this.feedItems,
-        this.viewMode,
-        BUSY_STATUSES.has(this.scopedActor?.status ?? ''),
-        new SvelteSet(),
-      ),
-    ),
+  readonly busy = $derived(BUSY_STATUSES.has(this.scopedActor?.status ?? ''));
+  readonly collapsedFeed = $derived(
+    planDensity(this.feedItems, this.viewMode, this.busy, new SvelteSet()),
   );
+  readonly visibleFeedCount = $derived(visibleDensityCount(this.collapsedFeed));
   constructor(
     sessionId: SessionId,
     actorId: ActorId | undefined,
@@ -409,7 +411,7 @@ export class SessionViewState {
         const actorId = this.scopedActorId;
         const entries =
           actorId === null ? page.items : entriesForActor(page.items, actorId);
-        this.entries = appendOlderEntries(this.entries, entries);
+        this.entries = mergeEntries(this.entries, entries);
         tries += 1;
         gained = this.visibleFeedCount - startedVisible;
         if (!page.hasMore) {
@@ -460,7 +462,7 @@ export class SessionViewState {
         const actorId = this.scopedActorId;
         const entries =
           actorId === null ? page.items : entriesForActor(page.items, actorId);
-        this.entries = appendOlderEntries(this.entries, entries);
+        this.entries = mergeEntries(this.entries, entries);
         this.oldestCursor = page.hasMore ? page.oldestCursor : null;
       }
     } catch (error) {
@@ -469,7 +471,7 @@ export class SessionViewState {
   }
 
   private runningShellStartMissing(): boolean {
-    return (this.scopedActor?.background.runningShellIds ?? []).some(
+    return this.runningShellIds.some(
       (shellId) => !this.shellFolds.some((fold) => fold.shellId === shellId),
     );
   }
@@ -684,6 +686,9 @@ export class SessionViewState {
   private applySnapshot(snapshot: SessionSnapshot): void {
     this.session = snapshot.session;
     this.actors = snapshot.actors;
+    this.actorNames.clear();
+    for (const actor of this.actors)
+      this.actorNames.set(actor.actorId, actor.name);
     this.live = snapshot.live;
     this.selectHarness(snapshot.session);
   }
@@ -847,6 +852,8 @@ export class SessionViewState {
       this.session = frame.session;
     }
     this.actors = mergeActors(this.actors, frame.actors);
+    for (const actor of frame.actors)
+      this.actorNames.set(actor.actorId, actor.name);
     this.cursor = cursor;
     this.entryCursor = highestRow(this.entryCursor, frame.entries);
     const actorId = this.scopedActorId;
@@ -863,10 +870,7 @@ export class SessionViewState {
     // Live rows pushed the oldest rows out, so the next older page reads them again.
     this.oldestCursor = Math.min(...this.entries.map((entry) => entry.cursor));
     this.pushedShellRows = [
-      ...runningShellRows(
-        pushedOut,
-        this.scopedActor?.background.runningShellIds ?? [],
-      ),
+      ...runningShellRows(pushedOut, this.runningShellIds),
       ...this.pushedShellRows,
     ];
   }

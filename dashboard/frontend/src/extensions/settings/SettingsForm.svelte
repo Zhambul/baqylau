@@ -6,7 +6,6 @@
   import { translation } from '@sjsf/form/translations/en';
   import { createFormValidator } from '@sjsf/cfworker-validator';
   import { theme } from '@sjsf/basic-theme';
-  import '@sjsf/basic-theme/css/basic.css';
   import { untrack } from 'svelte';
 
   let {
@@ -44,9 +43,3 @@
 <div class="settings-form">
   <BasicForm {form} />
 </div>
-
-<style>
-  .settings-form :global(button[type='submit']) {
-    margin-top: 8px;
-  }
-</style>

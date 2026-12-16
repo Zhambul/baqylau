@@ -30,6 +30,7 @@ _FIXTURE_PATH_PARAMETERS = library_dependencies.MappingProxyType({
 # Routes whose required query has a known test value; the root directory is in no repository.
 _FIXTURE_QUERIES = library_dependencies.MappingProxyType({
     "/api/extension-web/repository-scope": "?directory=%2F",
+    "/sessionData/{session_id}/view": "?limit=40",
 })
 
 

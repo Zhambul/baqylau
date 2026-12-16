@@ -12,9 +12,19 @@ export function mergeActors(
 ): readonly Actor[] {
   if (changed.length === 0) return current;
   const replacements = new Map(changed.map((actor) => [actor.actorId, actor]));
-  const merged = current.map(
-    (actor) => replacements.get(actor.actorId) ?? actor,
-  );
+  const merged = current.map((actor) => {
+    const next = replacements.get(actor.actorId);
+    if (next === undefined) return actor;
+    // A change to token counts or status does not change the shell rows.
+    const ids = actor.background.runningShellIds;
+    const updated = next.background.runningShellIds;
+    if (ids.length !== updated.length || ids.some((id, i) => id !== updated[i]))
+      return next;
+    return {
+      ...next,
+      background: { ...next.background, runningShellIds: ids },
+    };
+  });
   const known = new Set(current.map((actor) => actor.actorId));
   return [...merged, ...changed.filter((actor) => !known.has(actor.actorId))];
 }
@@ -62,13 +72,9 @@ export function prependLiveEntries(
   currentNewestFirst: readonly Entry[],
   liveOldestFirst: readonly Entry[],
 ): readonly Entry[] {
-  const known = new Set(currentNewestFirst.map((entry) => entry.entryId));
-  const incoming = liveOldestFirst
-    .filter((entry) => !known.has(entry.entryId))
-    .reverse();
-  return uniqueEntries(
-    [...incoming, ...currentNewestFirst].sort(newestFirst),
-  ).slice(0, Math.max(MAXIMUM_FEED_ENTRIES, currentNewestFirst.length));
+  const merged = mergeEntries(currentNewestFirst, liveOldestFirst);
+  const limit = Math.max(MAXIMUM_FEED_ENTRIES, currentNewestFirst.length);
+  return merged.length > limit ? merged.slice(0, limit) : merged;
 }
 
 /** The rows of the feed before a change that the feed after it does not have. */
@@ -76,17 +82,20 @@ export function pushedOutEntries(
   before: readonly Entry[],
   after: readonly Entry[],
 ): readonly Entry[] {
+  if (before === after || after.length < MAXIMUM_FEED_ENTRIES) return [];
   const kept = new Set(after.map((entry) => entry.entryId));
   return before.filter((entry) => !kept.has(entry.entryId));
 }
 
-export function appendOlderEntries(
+export function mergeEntries(
   currentNewestFirst: readonly Entry[],
-  olderOldestFirst: readonly Entry[],
+  incoming: readonly Entry[],
 ): readonly Entry[] {
+  if (incoming.length === 0) return currentNewestFirst;
   const known = new Set(currentNewestFirst.map((entry) => entry.entryId));
-  const older = olderOldestFirst
-    .filter((entry) => !known.has(entry.entryId))
-    .reverse();
-  return uniqueEntries([...currentNewestFirst, ...older].sort(newestFirst));
+  const added = incoming.filter((entry) => !known.has(entry.entryId));
+  if (added.length === 0) return currentNewestFirst;
+  // Only the new rows can contain duplicates. Keep the newest copy.
+  const rows = uniqueEntries(added.reverse().sort(newestFirst));
+  return [...rows, ...currentNewestFirst].sort(newestFirst);
 }

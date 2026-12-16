@@ -26,12 +26,6 @@
     | 'close';
   type Menu = 'model' | 'effort' | 'rename';
 
-  const BUSY = new Set([
-    'thinking',
-    'working',
-    'executing',
-    'awaiting_background',
-  ]);
   const CONFIRM_MS = 4000;
   const CAPABILITY_OFF = "not supported by this session's tool";
 
@@ -53,7 +47,7 @@
   const connected = $derived(appState.connection === 'connected');
   const actor = $derived(view.scopedActor);
   const actorScope = $derived(view.actorId !== undefined);
-  const busy = $derived(BUSY.has(actor?.status ?? ''));
+  const busy = $derived(view.busy);
   const waitingForAttention = $derived(actor?.status === 'awaiting_attention');
   const live = $derived(view.live === true);
   const canClose = $derived(

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HttpFailure } from '../../api/client';
 import * as settingsApi from '../../api/extension-settings';
@@ -89,6 +89,11 @@ function renderPage(): void {
 }
 
 describe('extension settings page', () => {
+  beforeAll(async () => {
+    // Compile the form before the time limit for a DOM query starts.
+    await import('./SettingsForm.svelte');
+  });
+
   beforeEach(() => {
     vi.mocked(settingsApi.readExtensionSecrets).mockResolvedValue({
       secrets: [],

@@ -6,8 +6,16 @@ function resizeTextArea(textarea: HTMLTextAreaElement): void {
 }
 
 export const autoGrow: Action<HTMLTextAreaElement, string> = (textarea) => {
+  // Let the browser size the field without a forced layout on each edit.
+  if (CSS.supports('field-sizing', 'content')) {
+    textarea.style.setProperty('field-sizing', 'content');
+    return;
+  }
+
+  let measuredValue: string;
   function resize(): void {
     resizeTextArea(textarea);
+    measuredValue = textarea.value;
   }
 
   let width = textarea.clientWidth;
@@ -26,7 +34,10 @@ export const autoGrow: Action<HTMLTextAreaElement, string> = (textarea) => {
   resize();
 
   return {
-    update: resize,
+    update(value): void {
+      // The input event already measured a local edit.
+      if (value !== measuredValue) resize();
+    },
     destroy(): void {
       textarea.removeEventListener('input', resize);
       observer?.disconnect();

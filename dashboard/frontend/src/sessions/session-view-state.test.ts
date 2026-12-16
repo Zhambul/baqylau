@@ -216,6 +216,30 @@ describe('session view state', () => {
     view.destroy();
   });
 
+  it('updates the header without rebuilding the feed until the actor name changes', async () => {
+    const [view, source] = await connectedView();
+    const updateActor = (name: string) =>
+      source.dispatchEvent(
+        new MessageEvent('sessionData', {
+          data: JSON.stringify({
+            session: null,
+            actors: [{ ...wireActor(), name, status: 'executing' }],
+            entries: [],
+          }),
+          lastEventId: '51',
+        }),
+      );
+    source.dispatchEvent(liveRows([wireEntry(50)]));
+    const items = view.feedItems;
+    updateActor('lead');
+    expect(view.cursor).toBe(51);
+    expect(view.scopedActor?.status).toBe('executing');
+    expect(view.feedItems).toBe(items);
+    updateActor('reviewer');
+    expect(view.feedItems[0]).toMatchObject({ label: 'reviewer' });
+    view.destroy();
+  });
+
   it('keeps older rows that the user asks for in a full feed', async () => {
     const view = sessionView();
     view.entries = entries(8000, FEED_BOUND);

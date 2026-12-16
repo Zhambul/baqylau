@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+  import { SvelteSet } from 'svelte/reactivity';
 
   import { applyRewind } from '../../api/controls';
   import type { ViewMode } from '../../application/session-model';
@@ -15,13 +15,6 @@
   import { newRequestId } from '../../shared/browser/identity';
   import type { SessionViewState } from '../session-view-state.svelte';
 
-  const BUSY = new Set([
-    'thinking',
-    'working',
-    'executing',
-    'awaiting_background',
-  ]);
-
   let {
     view,
     scope = null,
@@ -29,16 +22,13 @@
 
   const catalog = webViewCatalog();
 
-  const entryByKey = $derived.by(() => {
-    const entries = new SvelteMap<string, Entry>();
-    for (const entry of view.entries) entries.set(entry.entryId, entry);
-    return entries;
-  });
-  const items = $derived(view.feedItems);
   const mode = $derived(view.viewMode);
-  const busy = $derived(BUSY.has(view.scopedActor?.status ?? ''));
   const openRuns = new SvelteSet<string>();
-  const units = $derived(planDensity(items, mode, busy, openRuns));
+  const units = $derived(
+    openRuns.size === 0
+      ? view.collapsedFeed
+      : planDensity(view.feedItems, mode, view.busy, openRuns),
+  );
   let priorMode = $state<ViewMode | null>(null);
   let rewindEntry = $state<Entry | null>(null);
   let rewindFailure = $state<string | null>(null);
@@ -157,7 +147,8 @@
           }}
         />
       {:else if unit.kind === 'item'}
-        {@const entry = entryByKey.get(unit.item.key)}
+        {@const item = unit.item}
+        {@const entry = item.entry}
         {@const replacement =
           entry === undefined || scope === null || catalog === undefined
             ? null
@@ -171,7 +162,7 @@
           />
         {:else}
           <FeedItem
-            presentation={unit.item}
+            presentation={item}
             extraClass={unit.extraClass}
             defaultOpen={unit.defaultOpen}
             rewindModes={view.catalog?.rewindModes ?? []}

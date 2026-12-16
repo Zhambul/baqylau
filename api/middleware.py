@@ -85,7 +85,9 @@ class SelectiveGZip:
     def __init__(self, app: ASGIApp, minimum_size: int) -> None:
         """Initialize the object."""
         self.plain = app
-        self.compressing = GZipMiddleware(app, minimum_size=minimum_size)
+        # Compression runs on the event loop. Limit the time that large
+        # history pages and static files can delay controls and live updates.
+        self.compressing = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=4)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Call the object."""

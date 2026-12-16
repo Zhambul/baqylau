@@ -6,14 +6,28 @@ import { wireActor, wireEntry } from '../test/session-fixture';
 import { translateActor } from '../api/translators/session-data';
 import { translateEntry } from '../api/translators/entries';
 import {
-  appendOlderEntries,
   entriesForActor,
   initialEntriesNewestFirst,
   mergeActors,
+  mergeEntries,
   prependLiveEntries,
 } from './session-reducer';
 
 describe('session reducer', () => {
+  it('keeps the same feed when a page has no new entries', () => {
+    const row = translateEntry(wireEntry(7));
+    const feed = [row];
+    expect(prependLiveEntries(feed, [])).toBe(feed);
+    expect(prependLiveEntries(feed, [{ ...row }])).toBe(feed);
+    expect(mergeEntries(feed, [])).toBe(feed);
+  });
+
+  it('keeps the newest copy of a repeated entry on the same page', () => {
+    const row = translateEntry(wireEntry(7));
+    const newer = { ...row, cursor: 8 };
+    expect(mergeEntries([], [row, newer])).toEqual([newer]);
+  });
+
   it('puts a late row at the fact that it belongs to', () => {
     const at = (cursor: number, commitCursor: number): Entry => ({
       ...translateEntry(wireEntry(cursor)),
@@ -43,6 +57,16 @@ describe('session reducer', () => {
       'actor-child',
     ]);
     expect(actors[0]?.status).toBe('idle');
+    expect(actors[0]?.background.runningShellIds).toBe(
+      lead.background.runningShellIds,
+    );
+    const stopped = {
+      ...lead,
+      background: { ...lead.background, runningShellIds: [] },
+    };
+    expect(
+      mergeActors(actors, [stopped])[0]?.background.runningShellIds,
+    ).toEqual([]);
   });
 
   it('keeps a scoped, deduplicated, newest-first feed through live and backfill', () => {
@@ -58,7 +82,7 @@ describe('session reducer', () => {
     const older = [wireEntry(-1), wireEntry(0), wireEntry(1)].map(
       translateEntry,
     );
-    const complete = appendOlderEntries(updated, older);
+    const complete = mergeEntries(updated, older);
 
     expect(complete.map((entry) => entry.cursor)).toEqual([4, 3, 2, 1, 0, -1]);
   });

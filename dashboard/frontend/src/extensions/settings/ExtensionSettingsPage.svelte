@@ -1,4 +1,7 @@
 <script lang="ts">
+  // Keep one stylesheet for the dashboard when the form loads on demand.
+  import '@sjsf/basic-theme/css/basic.css';
+
   import { HttpFailure, messageFrom } from '../../api/client';
   import {
     readExtensionSettings,
@@ -14,7 +17,6 @@
   import ExtensionViewMount from '../views/ExtensionViewMount.svelte';
   import { webViewCatalog } from '../views/web-view-catalog.svelte';
   import SecretControls from './SecretControls.svelte';
-  import SettingsForm from './SettingsForm.svelte';
   import {
     effectiveValue,
     scopeLabel,
@@ -171,14 +173,22 @@
     {#if schema === null}
       <p class="failure">The package does not declare its settings schema.</p>
     {:else}
-      {#key `${String(snapshot.settings_revision)}:${JSON.stringify(scope)}`}
-        <SettingsForm
-          {schema}
-          value={effectiveValue(snapshot)}
-          {disabled}
-          onsave={(value) => void write(value)}
-        />
-      {/key}
+      {#await import('./SettingsForm.svelte')}
+        <p class="waiting">Loading the settings form…</p>
+      {:then { default: SettingsForm }}
+        {#key `${String(snapshot.settings_revision)}:${JSON.stringify(scope)}`}
+          <SettingsForm
+            {schema}
+            value={effectiveValue(snapshot)}
+            {disabled}
+            onsave={(value) => void write(value)}
+          />
+        {/key}
+      {:catch}
+        <p class="failure" role="alert">
+          The settings form could not load. Reload the page to try again.
+        </p>
+      {/await}
     {/if}
     {#if snapshot.override !== null}
       <button type="button" {disabled} onclick={() => void write(null)}
@@ -234,5 +244,9 @@
 
   .failure {
     color: var(--err, #e06c75);
+  }
+
+  .extension-settings :global(.settings-form button[type='submit']) {
+    margin-top: 8px;
   }
 </style>

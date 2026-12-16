@@ -14,7 +14,15 @@ import {
 const CLAUDE_SKILL_PREFIX = 'Base directory for this skill: ';
 const SKILL_ARGUMENTS_MARKER = '\nARGUMENTS:';
 
-export type FeedItem = VisibleEntryPresentation;
+// A shell or skill combines several entries. Only a single entry can have a
+// replacement view or a rewind action.
+export type FeedItem = VisibleEntryPresentation & { readonly entry?: Entry };
+
+// Entries are immutable. A weak key lets the browser release an old page.
+const singleRows = new WeakMap<
+  Entry,
+  { readonly name: string | undefined; readonly item: FeedItem }
+>();
 
 type SummaryFragment = {
   readonly verb: string;
@@ -42,6 +50,25 @@ export type DensityUnit =
       readonly extraClass: string;
       readonly defaultOpen: boolean;
     };
+
+// Keep the same object in the keyed list while its display options are equal.
+const displayedRows = new WeakMap<
+  FeedItem,
+  Extract<DensityUnit, { kind: 'item' }>
+>();
+
+function itemUnit(
+  item: FeedItem,
+  extraClass: string,
+  defaultOpen: boolean,
+): DensityUnit {
+  const row = displayedRows.get(item);
+  if (row?.extraClass === extraClass && row.defaultOpen === defaultOpen)
+    return row;
+  const next = { kind: 'item' as const, item, extraClass, defaultOpen };
+  displayedRows.set(item, next);
+  return next;
+}
 
 type Disposition = 'show' | 'hide' | 'dim' | 'fold';
 
@@ -296,13 +323,28 @@ export function buildFeedItems(
       );
       continue;
     }
+    // An older page can supply question text. The harness can change which
+    // compaction details are visible. Always check those two kinds again.
+    const name = actors.get(entry.actorId);
+    const saved = singleRows.get(entry);
+    if (saved !== undefined && saved.name === name) {
+      items.push(saved.item);
+      continue;
+    }
     const presentation = presentEntry(
       entry,
       actors,
       questions,
       supportsReadableCompactionContext,
     );
-    if (presentation.kind !== 'hidden') items.push(presentation);
+    if (presentation.kind === 'hidden') continue;
+    const item = { ...presentation, entry };
+    if (
+      entry.type !== 'question_answered' &&
+      entry.type !== 'compaction_finished'
+    )
+      singleRows.set(entry, { name, item });
+    items.push(item);
   }
   return items;
 }
@@ -348,7 +390,6 @@ function dispositions(
   mode: ViewMode,
   busy: boolean,
 ): readonly Disposition[] {
-  if (mode === 'verbose') return items.map(() => 'show');
   const folded = mode === 'focus' ? FOCUS_FOLD : STANDARD_FOLD;
   const replies = mode === 'focus' ? focusReplies(items) : null;
   let inNewestTurn = true;
@@ -412,14 +453,8 @@ export function planDensity(
   busy: boolean,
   openRuns: ReadonlySet<string>,
 ): readonly DensityUnit[] {
+  if (mode === 'verbose') return items.map((item) => itemUnit(item, '', true));
   const disposition = dispositions(items, mode, busy);
-  if (mode === 'verbose')
-    return items.map((item) => ({
-      kind: 'item',
-      item,
-      extraClass: '',
-      defaultOpen: true,
-    }));
 
   const summaryAt = new Map<number, RunSummary>();
   const openMember = new Set<number>();
@@ -503,12 +538,7 @@ export function planDensity(
       openMember.has(position) ? 'vrun' : '',
       lastOpenMember.has(position) ? 'vrun-last' : '',
     ].filter((value) => value.length > 0);
-    units.push({
-      kind: 'item',
-      item,
-      extraClass: classes.join(' '),
-      defaultOpen: false,
-    });
+    units.push(itemUnit(item, classes.join(' '), false));
   });
   return units;
 }

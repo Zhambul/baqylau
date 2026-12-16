@@ -119,7 +119,7 @@ export class AppState {
     NotificationPermission | 'unavailable'
   >(browserNotificationPermission());
   activeSession = $state<SessionViewState | null>(null);
-  private allSessions = $state<readonly SessionSnapshot[]>([]);
+  private allSessions = $state.raw<readonly SessionSnapshot[]>([]);
   readonly sessions = $derived(
     this.allSessions.filter(({ session }) =>
       this.harnessEnabled(session.harness),
@@ -131,8 +131,8 @@ export class AppState {
   sessionCursor = $state(0);
   listState = $state<LoadState>('idle');
   applicationState = $state<LoadState>('idle');
-  application = $state<GlobalApplication | null>(null);
-  allHarnesses = $state<readonly HarnessDescription[]>([]);
+  application = $state.raw<GlobalApplication | null>(null);
+  allHarnesses = $state.raw<readonly HarnessDescription[]>([]);
   private readonly hiddenHarnesses = $derived(
     this.application?.preferences.hiddenHarnesses ?? [],
   );

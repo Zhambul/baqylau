@@ -32,15 +32,15 @@
   );
 
   const catalog = webViewCatalog();
+  const harness = $derived(view.session?.harness);
+  const actorId = $derived(view.scopedActorId);
   const sessionScope = $derived.by(() => {
-    const session = view.session;
-    const actorId = view.scopedActorId;
-    if (session === null || actorId === null) return null;
+    if (harness === undefined || actorId === null) return null;
     return {
       kind: 'session',
-      session_id: session.sessionId,
+      session_id: view.sessionId,
       actor_id: actorId,
-      harness: session.harness,
+      harness,
     } as const;
   });
   const extensionMount = $derived.by(() => {
