@@ -17,6 +17,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
+from domain.preferences import HiddenHarnesses
 from harness.models.usage import (
     UsageRow,
 )
@@ -118,9 +119,10 @@ class HarnessUsageService(UsageSource):
         harness_registry: HarnessRegistry,
         running_harnesses: RunningHarnesses,
         clock: Callable[[], float] = time.time,
+        hidden_harnesses: HiddenHarnesses = tuple,
     ) -> None:
         """Initialize the object."""
-        self.reader = HarnessUsageReader(harness_registry, running_harnesses, clock)
+        self.reader = HarnessUsageReader(harness_registry, running_harnesses, clock, hidden_harnesses)
         shared_path = os.environ.get(USAGE_SHARED_CACHE_VARIABLE)
         self.shared_cache = (
             SharedUsageCache(

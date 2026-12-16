@@ -3,6 +3,7 @@
 
 import time
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 from harness.registry import HarnessRegistry
 from harness.services.usage import HarnessUsageService
@@ -10,6 +11,9 @@ from tests import canonical_foundation_components as foundation_components, foun
 from tests.foundation_test_reactions import example_plugin
 from tests.harness_names import CODEX_HARNESS
 from tests.usage_test_support import CountingUsage, FakeClock
+
+if TYPE_CHECKING:
+    from domain.ids import HarnessName
 
 ONE_MINUTE = 60.0
 ONE_HOUR = 3600.0
@@ -63,3 +67,20 @@ def test_window_reset_starts_one_read() -> None:
     service.read()
 
     assert reader.reads == 1 + 1
+
+
+def test_disabled_harness_never_runs_a_usage_probe() -> None:
+    """Apply selection changes even while the worker has a cached value."""
+    clock = FakeClock()
+    reader = CountingUsage(CODEX_HARNESS)
+    registry = HarnessRegistry()
+    registry.register(replace(example_plugin(IGNORED_TRANSLATION, name=reader.harness), usage=reader))
+    hidden: tuple[HarnessName, ...] = (CODEX_HARNESS,)
+    service = HarnessUsageService(registry, frozenset, clock, lambda: hidden)
+    assert service.read() == ()
+    assert reader.reads == 0
+    hidden = ()
+    assert service.read()
+    hidden = (CODEX_HARNESS,)
+    assert service.read() == ()
+    assert reader.reads == 1

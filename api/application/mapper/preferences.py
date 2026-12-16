@@ -177,6 +177,7 @@ def global_application(application_preferences: ApplicationPreferences) -> Globa
                 )
                 for draft in application_preferences.new_session_drafts
             ),
+            hidden_harnesses=application_preferences.hidden_harnesses,
             hidden_directories=application_preferences.hidden_directories,
             limits=DashboardLimitsResponse(
                 upload_bytes=application_preferences.limits.upload_bytes,

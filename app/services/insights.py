@@ -32,6 +32,7 @@ class ApplicationInsightsService:
         self.audit = application_insight_resources.audit_read_repository
         self.repositories = application_insight_resources.repository_queries
         self.aggregator = InsightAggregator(application_insight_resources.top_project_count)
+        self.hidden_harnesses = application_insight_resources.hidden_harnesses
         self.clock = clock
 
     def snapshot(self) -> models.ApplicationInsights:
@@ -50,7 +51,8 @@ class ApplicationInsightsService:
         self,
         error_counts: Mapping[SessionId, int],
     ) -> tuple[models.SessionInsight, ...]:
-        visible = self.read_model.visible()
+        hidden = self.hidden_harnesses()
+        visible = tuple(row for row in self.read_model.visible() if row.session.harness not in hidden)
         # One new terminal read tells which sessions are on screen. A terminal
         # read for each session made this page wait about one second.
         shown = self.terminal.sessions_on_screen_now(session_data.session.session_id for session_data in visible)

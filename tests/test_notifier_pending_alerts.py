@@ -48,6 +48,7 @@ class _Settings:
     """Store the alert switch and the muted sessions."""
 
     def __init__(self) -> None:
+        self.hidden: tuple[ids.HarnessName, ...] = ()
         self.enabled = True
         self.muted: frozenset[ids.SessionId] = frozenset()
 
@@ -102,6 +103,7 @@ def _notifier(read_model: _ReadModel, settings: _Settings) -> notifier.Notifier:
             push_subscription_repository=Mock(subscriptions=tuple),
             push_signing_key_repository=Mock(),
             presence=presence.Presence(),
+            hidden_harnesses=lambda: settings.hidden,
             audit_recorder=Mock(),
         ),
     )
@@ -124,7 +126,7 @@ def test_new_alert_sent_during_retraction(telegram_alerts: _SentAlerts) -> None:
     assert telegram_alerts.kinds == ["asking", "done"]
 
 
-@pytest.mark.parametrize("change", ["mute the session", "turn alerts off"])
+@pytest.mark.parametrize("change", ["mute the session", "turn alerts off", "disable the harness"])
 def test_scheduled_alert_dropped_on_mute(
     telegram_alerts: _SentAlerts,
     monkeypatch: pytest.MonkeyPatch,
@@ -140,6 +142,8 @@ def test_scheduled_alert_dropped_on_mute(
     session_notifier.scan()
     if change == "mute the session":
         settings.muted = frozenset((SESSION,))
+    elif change == "disable the harness":
+        settings.hidden = (ids.HarnessName("codex"),)
     else:
         settings.enabled = False
     for pending in tuple(session_notifier.pending.values()):

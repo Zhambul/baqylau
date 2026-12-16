@@ -55,6 +55,7 @@ class ApplicationPreferences:
 
     new_session: NewSessionPreferences
     new_session_drafts: tuple[NewSessionDraft, ...]
+    hidden_harnesses: tuple[HarnessName, ...]
     hidden_directories: Mapping[str, float]
     limits: DashboardLimits
     notifications: GlobalNotificationState

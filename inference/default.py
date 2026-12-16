@@ -50,6 +50,7 @@ class DefaultModelFactory:
         self.usage = usage_reader
         self.audit = audit_recorder
         self.runtime_configs = selected_options.resolved_runtime_configs()
+        self.hidden_harnesses = selected_options.hidden_harnesses
         self.timeout_seconds = selected_options.timeout_seconds
         self.executable_resolver = selected_options.resolved_executable_resolver(
             self.runtime_configs,
@@ -84,6 +85,7 @@ class DefaultModelFactory:
             self.usage,
             self.runtime_configs,
             self.executable_resolver,
+            self.hidden_harnesses,
         )
         runner = model_runner.ModelRunner(
             ModelRunnerResources(

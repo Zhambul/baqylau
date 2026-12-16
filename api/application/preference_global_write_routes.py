@@ -6,6 +6,7 @@ from http import HTTPStatus
 from fastapi import APIRouter, HTTPException
 
 from api.application.models.preferences.global_notifications_request import GlobalNotificationsRequest
+from api.application.models.preferences.harness_visibility_request import HarnessVisibilityRequest
 from api.application.models.preferences.hidden_directories_response import HiddenDirectoriesResponse
 from api.application.models.preferences.hide_directory_request import HideDirectoryRequest
 from api.application.models.preferences.presence_request import PresenceRequest
@@ -13,9 +14,26 @@ from api.application.models.preferences.push_subscription_request import PushSub
 from api.common.models.replies.saved_response import SavedResponse
 from app.provider_application_preferences import ApplicationPreferences
 from dashboard.services.preference_models import BrowserPresence, BrowserPushSubscription
-from domain.ids import DeviceId, SessionId
+from domain.ids import DeviceId, HarnessName, SessionId
 
 router = APIRouter()
+
+
+@router.post("/api/application/harness-visibility")
+def set_harness_visibility(
+    harness_visibility_request: HarnessVisibilityRequest,
+    application_preferences: ApplicationPreferences,
+) -> SavedResponse:
+    """Show or hide one harness on all devices.
+
+    Returns:
+        Confirmation that the setting was saved.
+
+    """
+    application_preferences.set_harness_enabled(
+        HarnessName(harness_visibility_request.harness), enabled=harness_visibility_request.enabled,
+    )
+    return SavedResponse()
 
 
 @router.post("/api/application/notifications")

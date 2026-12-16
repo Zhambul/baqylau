@@ -9,6 +9,7 @@ from app import (
     provider_fact_storage as fact_providers,
     provider_harness_registry as registry_providers,
     provider_harness_sessions as session_providers,
+    provider_preference_storage as preferences,
     provider_runtime as runtime_providers,
     provider_session_storage as session_data_providers,
     provider_terminal as terminal_providers,
@@ -67,6 +68,7 @@ ControlEffects = Annotated[
 @singleton
 def catalog(
     harnesses: registry_providers.Registry,
+    settings: preferences.NewSessions,
 ) -> catalog_contract.HarnessCatalogService:
     """Return the harness catalog service.
 
@@ -74,7 +76,7 @@ def catalog(
         Harness catalog service.
 
     """
-    return catalog_contract.HarnessCatalogService(harnesses)
+    return catalog_contract.HarnessCatalogService(harnesses, settings.hidden_harnesses)
 
 
 Catalog = Annotated[catalog_contract.HarnessCatalogService, Depends(catalog)]

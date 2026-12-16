@@ -1889,6 +1889,10 @@ CREATE TABLE IF NOT EXISTS hidden_directories(
     hidden_at REAL NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS hidden_harnesses(
+    harness TEXT PRIMARY KEY
+);
+
 CREATE TABLE IF NOT EXISTS new_session_preferences(
     id INTEGER PRIMARY KEY CHECK(id = 1),
     working_directory TEXT,

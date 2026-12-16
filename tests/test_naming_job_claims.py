@@ -44,7 +44,6 @@ def test_unfinished_claimed_job_runs_again(naming_jobs: SqliteNamingJobRepositor
         naming_jobs,
         typing.cast("typing.Any", Sessions(session())),
         namer(FixedModels((TITLE,)), naming_jobs, RawEvents(), audit=Audit()),
-        typing.cast("typing.Any", Audit()),
     )
 
     assert worker.tick()

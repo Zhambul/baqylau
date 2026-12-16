@@ -29,6 +29,13 @@ def _project_directory(
 class ApplicationPreferenceWriteOperations:
     """Provide application preference write operations."""
 
+    def set_harness_enabled(
+        self: ApplicationPreferenceContext, harness: HarnessName, *, enabled: bool,
+    ) -> None:
+        """Show or hide one harness on all devices."""
+        self.settings.new_session_repository.set_harness_enabled(harness, enabled=enabled)
+        self.signals.application_updates.publish()
+
     def set_notifications_enabled(self: ApplicationPreferenceContext, *, enabled: bool) -> None:
         """Set notification delivery."""
         repository = self.settings.notification_setting_repository

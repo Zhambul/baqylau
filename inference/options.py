@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
+from domain.preferences import HiddenHarnesses
 from harness.runtime import (
     HarnessRuntimeConfigs,
     default_harness_runtime_configs,
@@ -25,6 +26,7 @@ class DefaultModelOptions:
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     executable_available: Callable[[str], bool] | None = None
     executable_resolver: Callable[[str], str | None] | None = None
+    hidden_harnesses: HiddenHarnesses = tuple
 
     def resolved_runtime_configs(self) -> HarnessRuntimeConfigs:
         """Return explicit or default harness runtime configuration.

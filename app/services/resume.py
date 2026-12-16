@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from core.repository import RepositoryQueries
+    from domain.preferences import HiddenHarnesses
     from domain.session_state import SessionData, SessionFacts
     from repository.contract.session_data import SessionDataRepository
     from terminal.adapter import TerminalAdapter
@@ -44,12 +45,14 @@ class ResumableSessionService:
         terminal_adapter: TerminalAdapter,
         repository_queries: RepositoryQueries,
         result_limit: int,
+        hidden_harnesses: HiddenHarnesses = tuple,
     ) -> None:
         """Create a query service with session and terminal readers."""
         self.read_model = session_data_repository
         self.terminal = terminal_adapter
         self.repositories = repository_queries
         self.result_limit = result_limit
+        self.hidden_harnesses = hidden_harnesses
 
     def sessions_for(
         self,
@@ -80,8 +83,9 @@ class ResumableSessionService:
         requested_directory: str,
         search_text: str,
     ) -> Iterator[SessionData]:
+        hidden = self.hidden_harnesses()
         ordered_sessions = sorted(
-            self.read_model.visible(),
+            (row for row in self.read_model.visible() if row.session.harness not in hidden),
             key=_last_activity,
             reverse=True,
         )

@@ -42,7 +42,7 @@ class _NamingDrain:
 def test_naming_drains_jobs_and_waits(monkeypatch: pytest.MonkeyPatch) -> None:
     """Read every ready job, then stop reading until a change arrives."""
     changes = ChangeSignal()
-    worker = NamingJobWorker(Mock(), Mock(), Mock(), Mock(), changes=changes)
+    worker = NamingJobWorker(Mock(), Mock(), Mock(), changes=changes)
     drain = _NamingDrain()
     monkeypatch.setattr(worker, "tick", drain.tick)
     with running_worker(worker.run, worker.stop) as thread:
@@ -60,11 +60,11 @@ def _naming_worker(naming_jobs: SqliteNamingJobRepository, completed: Event) -> 
     naming_jobs.database.changes = changes
     audit = Mock()
     audit.state_file.side_effect = lambda *_args: completed.set()
-    namer = Mock()
+    namer = Mock(audit=audit)
     namer.initial_name.return_value = "Stored title"
     sessions = Mock()
     sessions.find.return_value = session()
-    return NamingJobWorker(naming_jobs, sessions, namer, audit, changes=changes)
+    return NamingJobWorker(naming_jobs, sessions, namer, changes=changes)
 
 
 def test_committed_naming_job_wakes_worker(naming_jobs: SqliteNamingJobRepository) -> None:

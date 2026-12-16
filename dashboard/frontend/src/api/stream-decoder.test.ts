@@ -94,6 +94,7 @@ describe('stream decoder', () => {
           effort: 'high',
         },
         new_session_drafts: [],
+        hidden_harnesses: [],
         hidden_directories: { '/old': 1_700_000_000 },
         limits: {
           upload_bytes: 1_000,

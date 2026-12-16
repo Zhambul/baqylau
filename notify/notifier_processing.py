@@ -75,6 +75,7 @@ class _NotifierState:
         self._terminal = dependencies.terminal_adapter
         self._repositories = dependencies.repository_queries
         self._notification_state = dependencies.dashboard_notification_state
+        self._hidden_harnesses = dependencies.hidden_harnesses
         self._notification_settings = dependencies.notification_setting_repository
         self._push_subscriptions = dependencies.push_subscription_repository
         self._push_signing_keys = dependencies.push_signing_key_repository
@@ -141,6 +142,7 @@ class _NotifierScan(_NotifierState):
     def _alertable_sessions(self) -> tuple[notifier_models.Alertable, ...]:
         # The terminal names the few sessions on screen first, so that a scan
         # does not read each stored session.
+        hidden = self._hidden_harnesses()
         attended = self._terminal.live_sessions()
         return tuple(
             notifier_models.Alertable(
@@ -153,6 +155,7 @@ class _NotifierScan(_NotifierState):
                 status=None if session_record.lead is None else session_record.lead.status,
             )
             for session_record in self._read_model.lead_sessions(attended)
+            if session_record.session.harness not in hidden
         )
 
     def _resolve_changes(

@@ -7,6 +7,7 @@ from fastapi import Depends
 
 from app import (
     provider_audit_storage as audit_providers,
+    provider_preference_storage as preferences,
     provider_runtime as runtime_providers,
     provider_usage as usage_providers,
 )
@@ -20,6 +21,7 @@ def model_factory(
     usage: usage_providers.UsageState,
     audit: audit_providers.Recorder,
     runtime_configs: runtime_providers.RuntimeConfigs,
+    settings: preferences.NewSessions,
 ) -> contract.ModelFactory:
     """Return the default model factory.
 
@@ -31,7 +33,7 @@ def model_factory(
         terminal,
         usage,
         audit,
-        options.DefaultModelOptions(runtime_configs=runtime_configs),
+        options.DefaultModelOptions(runtime_configs=runtime_configs, hidden_harnesses=settings.hidden_harnesses),
     )
 
 

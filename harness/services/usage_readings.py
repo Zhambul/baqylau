@@ -16,6 +16,7 @@ from collections.abc import Callable, Collection
 from typing import Protocol
 
 from domain.ids import HarnessName
+from domain.preferences import HiddenHarnesses
 from harness.contract import HarnessUsage
 from harness.models.usage import UsageRow
 from harness.registry import HarnessRegistry
@@ -98,12 +99,14 @@ class HarnessUsageReader(UsageSource):
         harness_registry: HarnessRegistry,
         running_harnesses: RunningHarnesses,
         clock: Callable[[], float],
+        hidden_harnesses: HiddenHarnesses = tuple,
     ) -> None:
         """Keep one reading for each harness that reports plan limits.
 
         ``clock`` gives the wall time in seconds.
         """
         self.running_harnesses = running_harnesses
+        self.hidden_harnesses = hidden_harnesses
         self.clock = clock
         self.readings = tuple(
             HarnessReading(plugin.harness_info.name, plugin.usage)
@@ -124,6 +127,7 @@ class HarnessUsageReader(UsageSource):
         return tuple(
             row
             for reading in self.readings
+            if reading.harness not in self.hidden_harnesses()
             for row in reading.current(self.clock(), running=reading.harness in running)
         )
 

@@ -299,6 +299,13 @@ function decodeGlobalApplication(
           sequence: numberValue(draft, 'sequence'),
         }),
       ),
+      hidden_harnesses: arrayValue(preferences, 'hidden_harnesses').map(
+        (name) => {
+          if (typeof name !== 'string')
+            throw new StreamValidationFailure('harness name must be a string');
+          return name;
+        },
+      ),
       hidden_directories: numberRecord(preferences, 'hidden_directories'),
       limits: {
         upload_bytes: numberValue(limits, 'upload_bytes'),

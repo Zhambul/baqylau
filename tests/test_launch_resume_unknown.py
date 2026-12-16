@@ -48,6 +48,7 @@ def test_resume_needs_a_known_session(resume_session_id: str, *, launched: bool)
         cast("HarnessRegistry", harnesses),
         cast("SessionRepository", stores.Sessions(control_sessions.codex_session())),
         response,
+        Mock(hidden_harnesses=Mock(return_value=())),
     )
 
     assert launcher.launch.called is launched

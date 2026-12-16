@@ -53,6 +53,7 @@ export type GlobalApplication = {
       readonly text: string;
       readonly sequence: number;
     }[];
+    readonly hiddenHarnesses: readonly string[];
     readonly hiddenDirectories: ReadonlyMap<string, number>;
     readonly limits: {
       readonly uploadBytes: number;

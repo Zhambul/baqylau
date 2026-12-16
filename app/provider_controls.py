@@ -11,6 +11,7 @@ from app import (
     provider_control_support as support_providers,
     provider_harness_sessions as session_providers,
     provider_naming as naming_providers,
+    provider_preference_storage as preferences,
     provider_runtime as runtime_providers,
     provider_session_storage as session_data_providers,
     provider_terminal as terminal_providers,
@@ -79,6 +80,7 @@ ControlFeatures = Annotated[
 
 @singleton
 def controls(
+    settings: preferences.NewSessions,
     runtime: ControlRuntime,
     features: ControlFeatures,
 ) -> control_service.HarnessControlService:
@@ -101,6 +103,7 @@ def controls(
             session_renaming=features.session_renamer,
         ),
         features.terminal_gate,
+        hidden_harnesses=settings.hidden_harnesses,
     )
 
 

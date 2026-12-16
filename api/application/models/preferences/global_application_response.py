@@ -62,6 +62,7 @@ class GlobalPreferencesResponse(BaseModel):
 
     new_session: NewSessionPreferencesResponse
     new_session_drafts: tuple[NewSessionDraftResponse, ...]
+    hidden_harnesses: tuple[str, ...]
     hidden_directories: Mapping[str, float]
     limits: DashboardLimitsResponse
 

@@ -9,10 +9,14 @@ Each of these was a JSON blob under a key in one `kv` table, validated by hand
 at every read. They are types now, and each has a table with a real primary key.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
 from domain.ids import DeviceId, HarnessName
+
+# Read the current selection at the time of use. The user can change it on any device.
+type HiddenHarnesses = Callable[[], tuple[HarnessName, ...]]
 
 
 class ViewMode(StrEnum):

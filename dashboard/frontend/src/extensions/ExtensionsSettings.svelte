@@ -60,17 +60,19 @@
   <section class="notice" aria-labelledby="harness-title">
     <h2 id="harness-title">Harnesses</h2>
     <p>
-      Select the harnesses to show in this browser. Hidden sessions keep their
-      history.
+      Select the harnesses that Baqylau can use on all devices. Disabled
+      harnesses cannot start sessions or generate titles. Existing sessions
+      keep their history.
     </p>
     <div class="actions">
       {#each appState.allHarnesses as harness (harness.name)}
         <label
           ><input
             type="checkbox"
+            disabled={appState.savingHarnesses.has(harness.name)}
             checked={appState.harnessEnabled(harness.name)}
             onchange={(event) => {
-              appState.setHarnessEnabled(
+              void appState.setHarnessEnabled(
                 harness.name,
                 event.currentTarget.checked,
               );

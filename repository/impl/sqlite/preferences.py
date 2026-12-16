@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import astuple
 from typing import TYPE_CHECKING
 
-from domain.ids import SessionId, TaskId
+from domain.ids import HarnessName, SessionId, TaskId
 from domain.preferences import (
     DraftWrite,
     HiddenDirectory,
@@ -176,6 +176,25 @@ class SqliteNewSessionRepository(NewSessionRepository):
     def __init__(self, sqlite_database: SqliteDatabase) -> None:
         """Initialize the new-session repository."""
         self.sqlite_database = sqlite_database
+
+    def hidden_harnesses(self) -> tuple[HarnessName, ...]:
+        """Read the harness selection.
+
+        Returns:
+            The names of the hidden harnesses.
+
+        """
+        with self.sqlite_database.read() as connection:
+            rows = connection.execute("SELECT harness FROM hidden_harnesses ORDER BY harness")
+            return tuple(HarnessName(row["harness"]) for row in rows)
+
+    def set_harness_enabled(self, harness: HarnessName, *, enabled: bool) -> None:
+        """Show or hide one harness on all devices."""
+        with self.sqlite_database.write() as connection:
+            if enabled:
+                connection.execute("DELETE FROM hidden_harnesses WHERE harness=?", (harness,))
+            else:
+                connection.execute("INSERT OR IGNORE INTO hidden_harnesses(harness) VALUES(?)", (harness,))
 
     def preferences(self) -> NewSessionPreferences | None:
         """Return the preferences.

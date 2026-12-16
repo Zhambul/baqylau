@@ -3,6 +3,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import {
   hideDirectory,
   readGlobalApplication,
+  setHarnessVisibility,
   setGlobalNotifications,
 } from '../api/application';
 import { GlobalStream } from '../api/global-stream';
@@ -41,7 +42,6 @@ export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
 export type LoadState = 'idle' | 'loading' | 'ready' | 'failed';
 
 const NO_HIDDEN_DIRECTORIES: ReadonlyMap<string, number> = new Map();
-const HIDDEN_HARNESSES = 'baqylau.hiddenHarnesses';
 const LAUNCH_TIMEOUT_MS = 120_000;
 const TOAST_LIFETIME_MS = 7_000;
 
@@ -130,9 +130,10 @@ export class AppState {
   applicationState = $state<LoadState>('idle');
   application = $state<GlobalApplication | null>(null);
   allHarnesses = $state<readonly HarnessDescription[]>([]);
-  private readonly hiddenHarnesses = new SvelteSet(
-    localStorage.getItem(HIDDEN_HARNESSES)?.split(',').filter(Boolean) ?? [],
+  private readonly hiddenHarnesses = $derived(
+    this.application?.preferences.hiddenHarnesses ?? [],
   );
+  readonly savingHarnesses = new SvelteMap<string, boolean>();
   readonly harnesses = $derived(
     this.allHarnesses.filter(({ name }) => this.harnessEnabled(name)),
   );
@@ -156,14 +157,20 @@ export class AppState {
   }
 
   harnessEnabled(name: string): boolean {
-    return !this.hiddenHarnesses.has(name);
+    return (
+      this.savingHarnesses.get(name) ?? !this.hiddenHarnesses.includes(name)
+    );
   }
 
-  setHarnessEnabled(name: string, enabled: boolean): void {
-    if (enabled) this.hiddenHarnesses.delete(name);
-    else this.hiddenHarnesses.add(name);
-    localStorage.setItem(HIDDEN_HARNESSES, [...this.hiddenHarnesses].join(','));
-    this.push.present(this.sessions);
+  async setHarnessEnabled(name: string, enabled: boolean): Promise<void> {
+    this.savingHarnesses.set(name, enabled);
+    try {
+      await setHarnessVisibility(name, enabled);
+    } catch (error) {
+      this.showToast('ask', 'Could not save harness settings', message(error));
+    } finally {
+      this.savingHarnesses.delete(name);
+    }
   }
 
   readHash(hash: string): void {
@@ -425,6 +432,7 @@ export class AppState {
     const hadApplication = this.application !== null;
     const previousNotice = this.application?.notifications.latest ?? null;
     this.application = application;
+    this.push.present(this.sessions);
     this.notificationsEnabled = application.notifications.enabled;
     this.presence.setLifetime(application.preferences.limits.presenceSeconds);
     const notice = application.notifications.latest;
@@ -716,7 +724,7 @@ export class AppState {
     notice: NonNullable<GlobalApplication['notifications']['latest']>,
   ): void {
     if (
-      this.hiddenHarnesses.size > 0 &&
+      this.hiddenHarnesses.length > 0 &&
       !this.sessions.some(
         ({ session }) => session.sessionId === notice.sessionId,
       )

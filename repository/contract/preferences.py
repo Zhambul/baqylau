@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from domain.ids import SessionId, TaskId
+    from domain.ids import HarnessName, SessionId, TaskId
     from domain.preferences import (
         DraftWrite,
         HiddenDirectory,
@@ -91,6 +91,14 @@ class HiddenDirectoryRepository(Protocol):
 
 class NewSessionRepository(Protocol):
     """Represent new session repository."""
+
+    def hidden_harnesses(self) -> tuple[HarnessName, ...]:
+        """Return the names of the hidden harnesses."""
+        ...
+
+    def set_harness_enabled(self, harness: HarnessName, *, enabled: bool) -> None:
+        """Show or hide one harness on all devices."""
+        ...
 
     def preferences(self) -> NewSessionPreferences | None:
         """Return the preferences."""

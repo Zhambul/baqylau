@@ -4,6 +4,7 @@
 from dataclasses import dataclass
 
 from core.repository import RepositoryQueries
+from domain.preferences import HiddenHarnesses
 from repository.contract.audit import AuditReadRepository
 from repository.contract.session_data import SessionDataRepository
 from terminal.adapter import TerminalAdapter
@@ -18,3 +19,4 @@ class ApplicationInsightResources:
     audit_read_repository: AuditReadRepository
     repository_queries: RepositoryQueries
     top_project_count: int
+    hidden_harnesses: HiddenHarnesses = tuple

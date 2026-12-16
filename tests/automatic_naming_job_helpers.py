@@ -13,7 +13,6 @@ from tests.automatic_naming_session_helper import session
 from tests.sqlite_schema_fixture import baseline_database
 
 if typing.TYPE_CHECKING:
-    from audit.recorder import AuditRecorder
     from repository.contract.sessions import SessionRepository
 
 
@@ -31,7 +30,6 @@ def unavailable_naming_worker(
         jobs,
         typing.cast("SessionRepository", Sessions(session())),
         namer(FixedModels(unavailable=True), jobs, RawEvents(), audit=audit),
-        typing.cast("AuditRecorder", audit),
     )
 
 

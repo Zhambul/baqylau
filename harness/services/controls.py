@@ -24,6 +24,7 @@ from harness.services import (
 
 if TYPE_CHECKING:
     from domain.ids import WindowId
+    from domain.preferences import HiddenHarnesses
     from harness.models import session as session_models
 
 ControlServiceDependencies = control_dependencies.ControlServiceDependencies
@@ -70,6 +71,8 @@ class _HarnessControlState:
         self,
         control_service_dependencies: ControlServiceDependencies,
         session_terminal_gate: terminal_gate.SessionTerminalGate | None = None,
+        *,
+        hidden_harnesses: HiddenHarnesses = tuple,
     ) -> None:
         """Initialize the object."""
         self.sessions = control_service_dependencies.session_repository
@@ -81,6 +84,7 @@ class _HarnessControlState:
         self.control_effects = control_service_dependencies.control_effect_recorder
         self._automatic_namer = control_service_dependencies.automatic_session_naming
         self._session_renamer = control_service_dependencies.session_renaming
+        self._hidden_harnesses = hidden_harnesses
         self._control_gate = session_terminal_gate or terminal_gate.SessionTerminalGate()
 
     def _window_is_closed(self, window_id: WindowId) -> bool:
@@ -170,6 +174,12 @@ class _HarnessControlExecution(_HarnessControlState):
                 request.request_id,
                 control_models.ControlAcknowledgement.REJECTED,
                 "unsupported control",
+            )
+        if plugin.harness_info.name in self._hidden_harnesses() and not isinstance(
+            request, (control_models.Interrupt, control_models.CloseSession),
+        ):
+            return control_models.ControlResult(
+                request.request_id, control_models.ControlAcknowledgement.REJECTED, "harness is disabled",
             )
         if isinstance(request, control_models.AutoNameSession):
             return self._auto_name(plugin, plugin.controller, request, session)

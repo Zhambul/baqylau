@@ -14,8 +14,8 @@ from naming.audit import NamingAudit, record_job_state
 if TYPE_CHECKING:
     import threading
 
-    from audit.recorder import AuditRecorder
     from domain.naming import NamingJob
+    from domain.preferences import HiddenHarnesses
     from harness.models.session import (
         Session,
     )
@@ -35,15 +35,16 @@ class NamingJobWorker:
         naming_job_repository: naming.NamingJobRepository,
         session_repository: sessions.SessionRepository,
         automatic_session_namer: AutomaticSessionNamer,
-        audit_recorder: AuditRecorder,
         *,
         changes: ChangeSignal | None = None,
+        hidden_harnesses: HiddenHarnesses = tuple,
     ) -> None:
         """Create a worker with naming and storage dependencies."""
+        self.hidden_harnesses = hidden_harnesses
         self.jobs = naming_job_repository
         self.sessions = session_repository
         self.namer = automatic_session_namer
-        self.audit = audit_recorder
+        self.audit = automatic_session_namer.audit
         self.changes = ChangeSignal() if changes is None else changes
         self._wake: threading.Event | None = None
 
@@ -77,6 +78,9 @@ class NamingJobWorker:
         session = self.sessions.find(job.session_id)
         if session is None:
             self.jobs.fail(job.key, "session is unavailable")
+            return True
+        if session.plugin is not None and session.plugin.harness_info.name in self.hidden_harnesses():
+            self.jobs.fail(job.key, "harness is disabled")
             return True
         try:
             self._complete_job(job, session)

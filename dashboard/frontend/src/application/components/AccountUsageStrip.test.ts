@@ -49,6 +49,7 @@ function limitedApplication(resetsAt: number) {
           effort: null,
         },
         new_session_drafts: [],
+        hidden_harnesses: [],
         hidden_directories: {},
         limits: {
           upload_bytes: 1_000,

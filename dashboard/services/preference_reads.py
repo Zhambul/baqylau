@@ -20,6 +20,7 @@ class ApplicationPreferenceReadOperations:
             The application preference snapshot.
 
         """
+        hidden = self.settings.new_session_repository.hidden_harnesses()
         new_session = self.settings.new_session_repository.preferences()
         hidden_directories = {
             entry.working_directory: entry.hidden_at for entry in self.settings.hidden_directory_repository.hidden()
@@ -39,6 +40,7 @@ class ApplicationPreferenceReadOperations:
                 )
                 for draft in self.settings.new_session_repository.drafts()
             ),
+            hidden_harnesses=hidden,
             hidden_directories=hidden_directories,
             limits=preference_models.DashboardLimits(
                 upload_bytes=daemon_contract.UPLOAD_MAX,
@@ -49,7 +51,7 @@ class ApplicationPreferenceReadOperations:
                 enabled=self.settings.notification_setting_repository.alerting_enabled(),
                 latest=self.settings.notification_state.notification(),
             ),
-            usage_rows=self.core.usage_state.usage_rows(),
+            usage_rows=tuple(row for row in self.core.usage_state.usage_rows() if row.harness not in hidden),
         )
 
     def watching(self: ApplicationPreferenceContext) -> AbstractContextManager[None]:

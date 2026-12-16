@@ -880,6 +880,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/application/harness-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Harness Visibility
+         * @description Show or hide one harness on all devices.
+         */
+        post: operations["set_harness_visibility_api_application_harness_visibility_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/application/notifications": {
         parameters: {
             query?: never;
@@ -3903,6 +3923,8 @@ export interface components {
             new_session: components["schemas"]["NewSessionPreferencesResponse"];
             /** New Session Drafts */
             new_session_drafts: components["schemas"]["NewSessionDraftResponse"][];
+            /** Hidden Harnesses */
+            hidden_harnesses: string[];
             /** Hidden Directories */
             hidden_directories: {
                 [key: string]: number;
@@ -3977,6 +3999,16 @@ export interface components {
             supports_readable_compaction_context: boolean;
             /** Requires Initial Message */
             requires_initial_message: boolean;
+        };
+        /**
+         * HarnessVisibilityRequest
+         * @description Select the harness to show or hide.
+         */
+        HarnessVisibilityRequest: {
+            /** Harness */
+            harness: string;
+            /** Enabled */
+            enabled: boolean;
         };
         /**
          * HealthResponse
@@ -8084,6 +8116,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionApplicationResponse"];
+                };
+            };
+            /** @description The request names something unknown, or cannot be acted on as posed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description An internal failure. Audited as an `errors` row; the body says nothing more. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_harness_visibility_api_application_harness_visibility_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarnessVisibilityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedResponse"];
                 };
             };
             /** @description The request names something unknown, or cannot be acted on as posed. */

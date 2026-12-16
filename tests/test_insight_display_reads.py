@@ -94,3 +94,27 @@ def test_window_of_other_session_is_not_active() -> None:
 def test_window_closed_now_is_not_active() -> None:
     """The last read of the engine still shows the window, but the window is closed now."""
     assert _reads(runtime.SESSION_ID_TEXT, open_now=False) == (1, 0, False, 2)
+
+
+def test_disabled_harness_cannot_start_work_or_appear_in_queries() -> None:
+    """Apply a change from another device and keep the stored session for later use."""
+    application = _application()
+    path = "/api/application/harness-visibility"
+    with http_test_assets.running_server(application, None) as server:
+        saved = http_test_controls.post(server, path, {"harness": CODEX_HARNESS, "enabled": False})
+        assert saved.status == http.HTTPStatus.OK
+        assert http_test_controls.get(server, PATHS[0]).body.json["all_time"]["session_count"] == 0
+        assert http_test_controls.get(server, PATHS[1]).body.json == []
+        refused = http_test_controls.post(
+            server, "/api/sessions", {"harness": CODEX_HARNESS, "working_directory": "/work"},
+        )
+        assert refused.status == http.HTTPStatus.CONFLICT
+        assert refused.body.json["reason"] == "harness is disabled"
+        rename = http_test_controls.post(
+            server, f"/api/sessions/{runtime.SESSION_ID}/controls/auto-name-session", {"request_id": "disabled"},
+        )
+        assert rename.status == http.HTTPStatus.CONFLICT
+        assert rename.body.json["reason"] == "harness is disabled"
+        assert http_test_controls.get(server, f"/api/harnesses/{CODEX_HARNESS}/catalog").status != http.HTTPStatus.OK
+        http_test_controls.post(server, path, {"harness": CODEX_HARNESS, "enabled": True})
+        assert http_test_controls.get(server, PATHS[1]).body.json[0]["session_id"] == runtime.SESSION_ID

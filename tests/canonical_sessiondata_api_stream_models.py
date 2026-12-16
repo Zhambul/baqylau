@@ -75,6 +75,7 @@ class ApplicationSnapshots:
         return preference_models.ApplicationPreferences(
             new_session=preference_models.NewSessionPreferences(None, None, None, None),
             new_session_drafts=(),
+            hidden_harnesses=(),
             hidden_directories={},
             limits=preference_models.DashboardLimits(
                 1_000,

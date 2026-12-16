@@ -7,6 +7,7 @@ from fastapi import Depends
 
 from app import (
     provider_audit_storage as audit_providers,
+    provider_preference_storage as preferences,
     provider_runtime as runtime_providers,
     provider_session_storage as session_providers,
     provider_terminal as terminal_providers,
@@ -18,6 +19,7 @@ from dashboard import config as dashboard_config
 
 @singleton
 def application_insights(
+    settings: preferences.NewSessions,
     read_model: session_providers.SessionDataStore,
     terminal: terminal_providers.Terminal,
     audit_reader: audit_providers.AuditReads,
@@ -36,6 +38,7 @@ def application_insights(
             audit_reader,
             checkouts,
             dashboard_config.INSIGHTS_PROJECT_LIMIT,
+            settings.hidden_harnesses,
         ),
     )
 
@@ -48,6 +51,7 @@ Insights = Annotated[
 
 @singleton
 def resumable_sessions(
+    settings: preferences.NewSessions,
     read_model: session_providers.SessionDataStore,
     terminal: terminal_providers.Terminal,
     checkouts: runtime_providers.Repositories,
@@ -63,6 +67,7 @@ def resumable_sessions(
         terminal,
         checkouts,
         result_limit=dashboard_config.RESUMABLE_SESSION_LIMIT,
+        hidden_harnesses=settings.hidden_harnesses,
     )
 
 

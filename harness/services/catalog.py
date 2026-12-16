@@ -9,6 +9,7 @@ from domain.errors import UnsupportedRequestError
 
 if TYPE_CHECKING:
     from domain.ids import HarnessName
+    from domain.preferences import HiddenHarnesses
     from harness.models.catalog import (
         HarnessCatalogSnapshot,
         QueryContext,
@@ -19,9 +20,10 @@ if TYPE_CHECKING:
 class HarnessCatalogService:
     """Represent harness catalog service."""
 
-    def __init__(self, harness_registry: HarnessRegistry) -> None:
+    def __init__(self, harness_registry: HarnessRegistry, hidden_harnesses: HiddenHarnesses = tuple) -> None:
         """Initialize the object."""
         self.registry = harness_registry
+        self.hidden_harnesses = hidden_harnesses
 
     def read(self, harness: HarnessName, query_context: QueryContext) -> HarnessCatalogSnapshot:
         """Return read.
@@ -33,6 +35,9 @@ class HarnessCatalogService:
             UnsupportedRequestError: If the control request is not supported.
 
         """
+        if harness in self.hidden_harnesses():
+            message = "harness is disabled"
+            raise UnsupportedRequestError(message)
         catalog = self.registry.plugin(harness).catalog
         if catalog is None:
             # Installed, but it offers no menu — the request is the caller's to

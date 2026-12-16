@@ -35,6 +35,17 @@ export async function setGlobalNotifications(enabled: boolean): Promise<void> {
   );
 }
 
+export async function setHarnessVisibility(
+  harness: string,
+  enabled: boolean,
+): Promise<void> {
+  await execute(() =>
+    apiClient.POST('/api/application/harness-visibility', {
+      body: { harness, enabled },
+    }),
+  );
+}
+
 export async function hideDirectory(
   workingDirectory: string,
 ): Promise<ReadonlyMap<string, number>> {

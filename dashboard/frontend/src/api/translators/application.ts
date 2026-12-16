@@ -67,6 +67,7 @@ export function translateGlobalApplication(
         text: draft.text,
         sequence: draft.sequence,
       })),
+      hiddenHarnesses: wire.preferences.hidden_harnesses,
       hiddenDirectories: new Map(
         Object.entries(wire.preferences.hidden_directories),
       ),

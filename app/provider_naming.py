@@ -12,6 +12,7 @@ from app import (
     provider_harness_sessions as session_providers,
     provider_inference as inference_providers,
     provider_notifications as notification_providers,
+    provider_preference_storage as preferences,
     provider_session_storage as session_data_providers,
 )
 from app.injection import singleton
@@ -54,8 +55,8 @@ def naming_worker(
     naming_jobs: storage_providers.NamingJobs,
     session_storage: session_providers.Sessions,
     namer: AutomaticNamer,
-    audit: audit_providers.Recorder,
     updates: notification_providers.ApplicationUpdates,
+    settings: preferences.NewSessions,
 ) -> jobs.NamingJobWorker:
     """Return the durable automatic naming worker.
 
@@ -67,6 +68,6 @@ def naming_worker(
         naming_jobs,
         session_storage,
         namer,
-        audit,
         changes=updates.changes,
+        hidden_harnesses=settings.hidden_harnesses,
     )

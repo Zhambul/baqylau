@@ -61,6 +61,9 @@ class SmallModel:
         deadline = self.runner.call_deadline()
         while attempts and deadline.remaining() > 0:
             candidate = attempts.take()
+            # A user can disable a provider while a previous attempt runs.
+            if candidate.harness in self.selector.hidden_harnesses():
+                continue
             try:
                 return self.runner.send(candidate, request, deadline)
             except ProviderUnavailableError as error:

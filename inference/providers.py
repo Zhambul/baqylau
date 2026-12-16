@@ -14,6 +14,7 @@ from inference.capacity import remaining_capacity
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from domain.preferences import HiddenHarnesses
     from harness.models.usage import (
         UsageRow,
     )
@@ -61,8 +62,10 @@ class ProviderSelector:
         usage_reader: UsageReader,
         runtime_configs: HarnessRuntimeConfigs,
         executable_resolver: Callable[[str], str | None],
+        hidden_harnesses: HiddenHarnesses,
     ) -> None:
         """Create a selector with usage and executable sources."""
+        self.hidden_harnesses = hidden_harnesses
         self.usage = usage_reader
         self.runtime_configs = runtime_configs
         self.executable_resolver = executable_resolver
@@ -74,9 +77,12 @@ class ProviderSelector:
             Available providers in preferred order.
 
         """
+        hidden = self.hidden_harnesses()
         rows = self.usage.usage_rows()
         assessments = tuple(
-            self._assess(candidate, order, rows) for order, candidate in enumerate(commands.PROVIDER_CANDIDATES)
+            self._assess(candidate, order, rows)
+            for order, candidate in enumerate(commands.PROVIDER_CANDIDATES)
+            if candidate.harness not in hidden
         )
         ranked = _ranked_candidates(assessments)
         ranked.sort(reverse=True, key=_ranking_key)

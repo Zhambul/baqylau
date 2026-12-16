@@ -9,6 +9,7 @@ from audit.recorder import AuditRecorder
 from core.change_signal import ChangeSignal
 from core.repository import RepositoryQueries
 from dashboard.services.notices import DashboardNotificationState
+from domain.preferences import HiddenHarnesses
 from notify.presence import Presence
 from repository.contract.preferences import (
     NotificationSettingRepository,
@@ -33,3 +34,4 @@ class NotifierDependencies:
     presence: Presence
     audit_recorder: AuditRecorder
     changes: ChangeSignal = field(default_factory=ChangeSignal)
+    hidden_harnesses: HiddenHarnesses = tuple

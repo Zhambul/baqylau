@@ -31,6 +31,7 @@ def notifier(instances: Instances) -> Notifier:
             push_signing_key_repository=resolve(instances, preference_providers.push_signing_keys),
             presence=resolve(instances, notification_providers.presence),
             audit_recorder=resolve(instances, audit_providers.recorder),
+            hidden_harnesses=resolve(instances, preference_providers.new_sessions).hidden_harnesses,
             changes=resolve(instances, notification_providers.application_update_state).changes,
         ),
     )

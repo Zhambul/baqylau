@@ -97,7 +97,7 @@ def test_first_answer_names_the_dashboard_and_tab(tmp_path: Path) -> None:
     namer.read_model = read_model
     sessions = Mock()
     sessions.find.return_value = replace(automatic_naming_session_helper.session(), lead_actor_id=values.LEAD)
-    worker = NamingJobWorker(jobs, sessions, namer, Mock())
+    worker = NamingJobWorker(jobs, sessions, namer)
     assert worker.tick()
     assert not worker.tick()
     (request,) = model.prompts
@@ -122,3 +122,17 @@ def test_conversation_title_has_priority_only_over_generated_names() -> None:
     assert folding.session_after(*fixtures.alive(), title, INITIAL).title == TITLE
     assert folding.session_after(*fixtures.alive(), MANUAL, title).title == MANUAL.title
     assert folding.session_after(*fixtures.alive(), title, MANUAL).title == MANUAL.title
+
+
+def test_disabled_session_does_not_send_its_messages_to_another_provider(
+    naming_jobs: SqliteNamingJobRepository,
+) -> None:
+    """Skip an answer that was already in the queue when the harness was disabled."""
+    facts = folding.session_after(*fixtures.alive(), REQUEST, INITIAL)
+    ConversationNamingListener(naming_jobs).applied(folding.committed(ANSWER), facts)
+    sessions = Mock()
+    sessions.find.return_value = automatic_naming_session_helper.session()
+    namer = Mock()
+    worker = NamingJobWorker(naming_jobs, sessions, namer, hidden_harnesses=lambda: (facts.harness,))
+    assert worker.tick()
+    namer.conversation_name.assert_not_called()
