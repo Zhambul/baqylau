@@ -1836,8 +1836,7 @@ body.modal-open { overflow: hidden; }
 .msg.prompt.sys { border-left-color: color-mix(in srgb, var(--sys) 50%, transparent); }
 .msg.prompt.sys .who { color: color-mix(in srgb, var(--sys) 78%, transparent); }
 
-/* markdown-rendered conversation text (opshtml.md_html — escaped server-side).
-   Shared by the interleaved .msg blocks and the timeline .ent .bd bodies. */
+/* Conversation text from the Markdown renderer. */
 .md { color: var(--text-soft); font-size: 13px; line-height: 1.5; word-break: break-word; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
@@ -1858,18 +1857,29 @@ body.modal-open { overflow: hidden; }
    stand out against that quiet register without inventing a second "bright". */
 .md strong, .anote strong { color: var(--text); font-weight: 650; }
 .md em { font-style: italic; }
-.md code {
+.md code:not(pre > code) {
   font-family: var(--mono); font-size: .9em; padding: 1px 5px;
   border-radius: 4px; background: var(--panel2);
   box-shadow: inset 0 0 0 1px var(--hair);
 }
 .md pre.md-code {
-  margin: 7px 0; padding: 9px 12px; overflow-x: auto; border-radius: var(--r);
-  background: color-mix(in srgb, var(--bg) 88%, black);
-  box-shadow: inset 0 0 0 1px var(--hair);
-  font: 12px/1.45 var(--mono); white-space: pre;
+  margin: 9px 0; padding: 10px 0; overflow-x: auto;
+  background: var(--bg); box-shadow: var(--card); border-radius: var(--r);
+  font: 13px/1.6 var(--mono); tab-size: 4; white-space: pre; word-break: normal;
+  color: color-mix(in srgb, var(--mid) 60%, white);
 }
-.md pre.md-code, .md pre.md-code * { color: var(--text-soft); }  /* SGR spans win */
+.md-code > code {
+  display: block; width: max-content; min-width: 100%;
+  padding-inline: 14px; font: inherit;
+}
+/* Each diff prefix colors one line. Keep the text inline to preserve line breaks. */
+.md-code > .language-diff { position: relative; isolation: isolate; }
+.md-code .token.prefix { font-weight: 700; }
+.md-code .token.prefix:is(.inserted, .deleted)::before {
+  content: ""; position: absolute; inset-inline: 0; height: 1lh; z-index: -1;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  box-shadow: inset 3px 0 currentColor;
+}
 .md blockquote {
   margin: 6px 0; padding: 2px 0 2px 12px; color: var(--dim);
   border-left: 3px solid var(--dim2);
@@ -2054,21 +2064,22 @@ body.attn-on .rail { top: calc(101px + var(--sat)); max-height: calc(100vh - 114
   gap: 10px; padding: 0 8px; white-space: pre; }
 .tdiff .dl .ln { flex: none; width: 3.5em; text-align: right; color: var(--dim2);
   user-select: none; }
-.tdiff .dl .tx { min-width: 0; color: var(--text-soft); }
-.tdiff .token.comment, .tdiff .token.prolog, .tdiff .token.doctype,
-.tdiff .token.cdata { color: var(--dim); }
-.tdiff .token.punctuation, .tdiff .token.operator { color: var(--dim); }
-.tdiff .token.property, .tdiff .token.tag, .tdiff .token.constant,
-.tdiff .token.symbol, .tdiff .token.deleted { color: var(--red); }
-.tdiff .token.boolean, .tdiff .token.number { color: var(--amber); }
-.tdiff .token.selector, .tdiff .token.attr-name, .tdiff .token.string,
-.tdiff .token.char, .tdiff .token.builtin, .tdiff .token.inserted {
-  color: var(--green); }
-.tdiff .token.atrule, .tdiff .token.attr-value, .tdiff .token.keyword {
-  color: rgb(198, 120, 221); }
-.tdiff .token.function, .tdiff .token.class-name { color: var(--blue); }
-.tdiff .token.regex, .tdiff .token.important, .tdiff .token.variable {
+.tdiff .dl .tx { min-width: 0; color: var(--text); }
+/* Use the same syntax colors in messages, source files and patches. */
+:is(.md-code, .tdiff) .token:is(.comment, .prolog, .doctype, .cdata, .coord) {
+  color: color-mix(in srgb, var(--mid) 74%, var(--bg)); font-style: italic; }
+:is(.md-code, .tdiff) .token.punctuation { color: var(--sys); }
+:is(.md-code, .tdiff) .token:is(.operator, .builtin, .annotation) { color: #70ced5; }
+:is(.md-code, .tdiff) .token:is(.property, .tag, .symbol, .deleted) {
+  color: color-mix(in srgb, var(--red) 76%, white); }
+:is(.md-code, .tdiff) .token:is(.boolean, .number, .constant, .regex, .important, .variable) {
   color: var(--orange); }
+:is(.md-code, .tdiff) .token:is(.selector, .string, .char, .attr-value, .inserted) {
+  color: color-mix(in srgb, var(--green) 85%, white); }
+:is(.md-code, .tdiff) .token:is(.atrule, .keyword) {
+  color: color-mix(in srgb, var(--violet) 80%, white); }
+:is(.md-code, .tdiff) .token:is(.class-name, .attr-name) { color: var(--gold); }
+:is(.md-code, .tdiff) .token.function { color: var(--blue); }
 .tdiff .removed, .tdiff .added { border-left: 2px solid transparent; }
 .tdiff .removed {
   border-left-color: var(--red);

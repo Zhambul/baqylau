@@ -33,6 +33,62 @@ describe('trusted entry markup', () => {
     );
   });
 
+  it('highlights a complete Java block and keeps inline code separate', () => {
+    const rendered = markdownHtml(
+      'Use `getId()`.\n\n```Java\n/* first\n   second */\npublic String getId() { return "<id>"; }\n```',
+    ).value;
+
+    expect(rendered).toContain('<code>getId()</code>');
+    expect(rendered).toContain(
+      '<pre class="md-code"><code class="language-java">',
+    );
+    expect(rendered).toContain(
+      '<span class="token comment">/* first\n   second */</span>',
+    );
+    expect(rendered).toContain('<span class="token keyword">public</span>');
+    expect(rendered).toContain('<span class="token function">getId</span>');
+    expect(rendered).not.toContain('<id>');
+  });
+
+  it('marks removed and added lines in a diff without a hunk header', () => {
+    const diff = '- old()\n+ new()';
+    const rendered = markdownHtml(`~~~diff\n${diff}\n~~~`).value;
+    const code = new DOMParser()
+      .parseFromString(rendered, 'text/html')
+      .querySelector('pre code');
+
+    expect(code?.textContent).toBe(diff);
+    expect(code?.querySelector('.deleted')?.textContent).toBe('- old()\n');
+    expect(code?.querySelector('.inserted')?.textContent).toBe('+ new()');
+  });
+
+  it('keeps unknown and unlabelled blocks as escaped text', () => {
+    for (const language of ['', 'unknown', 'constructor']) {
+      const rendered = markdownHtml(
+        '```' +
+          language +
+          '\n  <script>**raw** & safe</script>\n```\n\n**After**',
+      ).value;
+
+      expect(rendered).toBe(
+        '<pre class="md-code"><code>  &lt;script&gt;**raw** &amp; safe&lt;/script&gt;</code></pre><p><strong>After</strong></p>',
+      );
+    }
+  });
+
+  it('uses the language before fence metadata and ignores shorter fences', () => {
+    const rendered = markdownHtml(
+      '````ts title="sample.ts"\nconst value = true;\n```\n````',
+    ).value;
+
+    expect(rendered).toContain('<span class="token keyword">const</span>');
+    expect(rendered).not.toContain('sample.ts');
+    const page = new DOMParser().parseFromString(rendered, 'text/html');
+    expect(page.querySelector('code')?.textContent).toBe(
+      'const value = true;\n```',
+    );
+  });
+
   it('keeps inline code in a link label', () => {
     const rendered = markdownHtml(
       'See [`markup.ts:42`](https://example.com/markup.ts#L42) and [the `foo()` docs](https://example.com).',

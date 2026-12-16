@@ -6,6 +6,7 @@ import { refractor } from 'refractor';
 import tsx from 'refractor/tsx';
 
 refractor.register(tsx);
+const CODE_LANGUAGES = new Set(refractor.listLanguages());
 
 const HEADING = /^(#{1,4})\s+(.*?)\s*#*\s*$/;
 const HORIZONTAL_RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
@@ -13,7 +14,7 @@ const UNORDERED_ITEM = /^ {0,3}[-*+]\s+(.*)$/;
 const ORDERED_ITEM = /^ {0,3}(\d+)[.)]\s+(.*)$/;
 const LIST_BODY_LINE = /^(?: {2,}|\t)/;
 const QUOTE = /^ {0,3}>\s?(.*)$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w.+-]*)\s*$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
 const TABLE_SEPARATOR = /^ {0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 const CODE = /`([^`\n]+?)`/g;
 const LINK = /\[([^\]\n]*)\]\(([^)\s]+)\)/g;
@@ -32,6 +33,8 @@ const DIFF_HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
   bash: 'bash',
   c: 'c',
+  'c#': 'csharp',
+  'c++': 'cpp',
   cc: 'cpp',
   cpp: 'cpp',
   cs: 'csharp',
@@ -51,6 +54,7 @@ const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
   less: 'less',
   lua: 'lua',
   md: 'markdown',
+  patch: 'diff',
   php: 'php',
   py: 'python',
   rb: 'ruby',
@@ -277,6 +281,15 @@ function listBlock(
   };
 }
 
+function fencedCode(value: string, info: string): string {
+  const name = info.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? '';
+  const language = languageFor(name, value) ?? name;
+  const code = CODE_LANGUAGES.has(language)
+    ? `<code class="language-${language}">${toHtml(codeTree(value, language))}</code>`
+    : `<code>${escapeText(value)}</code>`;
+  return `<pre class="md-code">${code}</pre>`;
+}
+
 function markdownBlocks(source: string): string {
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   const output: string[] = [];
@@ -285,19 +298,22 @@ function markdownBlocks(source: string): string {
     const line = lines[index] ?? '';
     const fence = FENCE.exec(line);
     if (fence !== null) {
-      const delimiter = fence[1]?.at(0) ?? '`';
+      const delimiter = fence[1] ?? '```';
       const body: string[] = [];
       index += 1;
       while (index < lines.length) {
         const candidate = FENCE.exec(lines[index] ?? '');
-        if (candidate?.[1]?.at(0) === delimiter) {
+        if (
+          candidate?.[1]?.startsWith(delimiter) &&
+          candidate[2]?.trim() === ''
+        ) {
           index += 1;
           break;
         }
         body.push(lines[index] ?? '');
         index += 1;
       }
-      output.push(`<pre><code>${escapeText(body.join('\n'))}</code></pre>`);
+      output.push(fencedCode(body.join('\n'), fence[2] ?? ''));
       continue;
     }
     if (line.trim().length === 0) {
@@ -564,16 +580,23 @@ function markRootRange(
   return marked;
 }
 
+function codeTree(value: string, language: string | null): Root {
+  if (language !== null) {
+    try {
+      return refractor.highlight(value, language);
+    } catch {
+      // Keep the code readable if the grammar cannot process this input.
+    }
+  }
+  return { type: 'root', children: [text(value)] };
+}
+
 function highlightedCode(
   value: string,
   path: string,
   changed: readonly [number, number] | null = null,
 ): string {
-  const language = languageFor(path, value);
-  const tree: Root =
-    language === null
-      ? { type: 'root', children: [text(value)] }
-      : refractor.highlight(value, language);
+  const tree = codeTree(value, languageFor(path, value));
   if (changed !== null) tree.children = markRootRange(tree.children, changed);
   return toHtml(tree);
 }
