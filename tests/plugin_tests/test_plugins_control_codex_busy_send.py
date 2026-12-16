@@ -35,7 +35,9 @@ def test_busy_path_message_is_queued(tmp_path: Path) -> None:
     outcome = _busy_send(tmp_path, terminal, PATH_MESSAGE)
 
     assert outcome.status == control_models.MessageDeliveryStatus.QUEUED
-    assert [submission[1] for submission in terminal.submitted] == [PATH_MESSAGE]
+    assert not terminal.submitted
+    assert terminal.keys[-1][1] == "tab"
+    assert [insertion[1] for insertion in terminal.inserted] == [PATH_MESSAGE]
 
 
 def test_busy_user_prompt_command_is_refused(tmp_path: Path) -> None:

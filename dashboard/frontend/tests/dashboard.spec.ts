@@ -857,7 +857,10 @@ test('keeps the new-session and resume-preview modal boundaries', async ({
   await expect(directory).toHaveAttribute('autocomplete', 'off');
   await directory.fill(workingDirectory);
   await expect(
-    dialog.getByRole('option', { name: workingDirectory }),
+    dialog.getByRole('option', {
+      name: workingDirectory.replace(/^\/Users\/[^/]+\//, '~/'),
+      exact: true,
+    }),
   ).toBeVisible();
   await dialog.getByText('fresh conversation').click();
   await expect(dialog.getByText('resume a conversation')).toBeVisible();
@@ -990,10 +993,7 @@ test('keeps the new session form within a phone screen', async ({ page }) => {
   expect((await prompt.boundingBox())?.width).toBeGreaterThan(300);
 });
 
-test('keeps the active resume row visible during keyboard navigation', async ({
-  page,
-}) => {
-  const failures = watchBrowserFailures(page);
+async function openResumeList(page: Page) {
   await page.addInitScript(() => {
     const nativeFetch = window.fetch.bind(window);
     window.fetch = async (...arguments_) => {
@@ -1030,6 +1030,51 @@ test('keeps the active resume row visible during keyboard navigation', async ({
   const list = dialog.getByRole('listbox', { name: 'sessions to resume' });
   await expect(list.getByRole('option')).toHaveCount(20);
 
+  return { search, list };
+}
+
+test('scrolling the resume list keeps the form and row colors stable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { list } = await openResumeList(page);
+  await list.hover();
+  const top = () => list.evaluate((node) => node.getBoundingClientRect().top);
+  const initialTop = await top();
+  await page.mouse.wheel(0, 120);
+  await expect
+    .poll(() => list.evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  const highlighted = list.locator('.nsresrow:not(.sel):hover');
+  await expect(highlighted).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(list).toHaveCSS('overscroll-behavior-y', 'none');
+  await page.mouse.wheel(0, 2000);
+  await expect
+    .poll(() =>
+      list.evaluate(
+        (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+      ),
+    )
+    .toBeLessThan(1);
+  await page.mouse.wheel(0, 240);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            resolve();
+          }),
+        ),
+      ),
+  );
+  expect(await top()).toBe(initialTop);
+});
+
+test('keeps the active resume row visible during keyboard navigation', async ({
+  page,
+}) => {
+  const failures = watchBrowserFailures(page);
+  const { search, list } = await openResumeList(page);
   for (let index = 0; index < 12; index += 1) await search.press('ArrowDown');
 
   const active = list.locator('.nsresrow.sel');

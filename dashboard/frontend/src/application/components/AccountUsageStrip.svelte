@@ -124,7 +124,9 @@
               label={column.label}
               percent={percent(row, column.slot, column.index)}
               resetsAt={current?.resetsAt ?? null}
-              showReset={column.scope === 'account'}
+              showReset={column.scope === 'account' ||
+                (current === row.windows[0] &&
+                  !row.windows.some((item) => item.scope === 'account'))}
               separator={index > 0}
               column={tracks.firstBar + index}
             />

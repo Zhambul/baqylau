@@ -41,6 +41,9 @@ class SessionMetaPayload(BaseModel):
     """
 
     model_config = FOREIGN
+    account_scoped: bool | None = None
+    creator_user_id: str | None = None
+    creator_account_id: str | None = None
     id: str | None = None
     session_id: CodexSessionId | None = None
     cwd: str | None = None
@@ -97,5 +100,7 @@ class CodexHookPayload(BaseModel):
     uuid: str | None = None
     transcript_path: str | None = None
     cwd: str | None = None
+    tool_name: str | None = None
+    tool_use_id: str | None = None
     before_tokens: int | None = None
     after_tokens: int | None = None

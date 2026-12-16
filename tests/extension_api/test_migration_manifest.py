@@ -38,9 +38,9 @@ def test_invalid_path_schema_is_rejected(change: str) -> None:
         "owner": source.model_copy(update={"owner": "peer"}),
         "target": source, "same": target, "missing": source.model_copy(update={"version": 99}),
     }
-    path = SettingsMigrationPath(source_schema=changes[change], target_schema=target)
+    path = SettingsMigrationPath(kind="settings", source_schema=changes[change], target_schema=target)
     if change == "target":
-        path = SettingsMigrationPath(source_schema=target, target_schema=source)
+        path = SettingsMigrationPath(kind="settings", source_schema=target, target_schema=source)
     with pytest.raises(ExtensionContractError):
         validate_manifest(manifest.model_copy(update={"migration_paths": (path,)}))
 

@@ -242,6 +242,9 @@ export interface paths {
          * Global Stream
          * @description Return the global stream response.
          *
+         *     A client that knows its view revision sends it, so a switch during a
+         *     disconnect also resets it.
+         *
          *     Returns:
          *         The global stream response.
          */
@@ -984,6 +987,9 @@ export interface paths {
          *
          *     Returns:
          *         The hidden directory response.
+         *
+         *     Raises:
+         *         HTTPException: If the directory has an active session.
          */
         post: operations["hide_directory_api_application_hidden_directories_post"];
         delete?: never;
@@ -1122,6 +1128,9 @@ export interface paths {
          *
          *     Returns:
          *         The saved response.
+         *
+         *     Raises:
+         *         HTTPException: If the question is no longer pending or its answers changed.
          */
         post: operations["save_dialog_draft_api_sessions__session_id__application_dialog_draft_post"];
         delete?: never;
@@ -2115,10 +2124,10 @@ export interface paths {
         };
         /**
          * Extension Web Views
-         * @description List the web views of the enabled packages in the published runtime.
+         * @description List the web views and the feed counts of the enabled packages in the published runtime.
          *
          *     Returns:
-         *         The views in slot, order, owner, and view order.
+         *         The views in slot, order, owner, and view order, and the feed counts in owner and entry type order.
          */
         get: operations["extension_web_views_api_extension_web_views_get"];
         put?: never;
@@ -2314,8 +2323,9 @@ export interface paths {
          * Run Terminal Action
          * @description Present the view again at the same focus and size, then accept the command of the chosen action.
          *
-         *     The client sends only the action ID; the command, its arguments, and its
-         *     expected state revision come from the view that the host presents.
+         *     The client sends the action ID and the state revision that it showed. The
+         *     command and its arguments come from the view that the host presents, and
+         *     a view whose state changed refuses the action.
          *
          *     Returns:
          *         The accepted job before its final state.
@@ -3464,6 +3474,8 @@ export interface components {
             item_id?: string | null;
             /** Request Key */
             request_key: string;
+            /** Expected State Revision */
+            expected_state_revision?: string | null;
         };
         /**
          * ExtensionBodyResponse
@@ -3832,6 +3844,24 @@ export interface components {
             open_jobs: number;
             /** Empty */
             empty: boolean;
+        };
+        /**
+         * FeedCountResponse
+         * @description Name the rows of one entry type in the summary of a folded feed run, as in "ran 2 adapters commands".
+         */
+        FeedCountResponse: {
+            /** Extension Id */
+            extension_id: string;
+            /** Entry Type */
+            entry_type: string;
+            /** Active */
+            active: string;
+            /** Done */
+            done: string;
+            /** Singular */
+            singular: string;
+            /** Plural */
+            plural: string;
         };
         /**
          * FileAction
@@ -6209,7 +6239,7 @@ export interface components {
          *
          *     What the strip lays a window out by: an `ACCOUNT` window gets its own
          *         reset column, a `MODEL` one is a cap under the account window of the same
-         *         duration and rides in the block beside it.
+         *         duration and comes after all account windows.
          * @enum {string}
          */
         UsageWindowScope: "account" | "model";
@@ -6284,13 +6314,15 @@ export interface components {
         };
         /**
          * WebViewsResponse
-         * @description List the active views of one published runtime.
+         * @description List the active views of one published runtime, and the feed counts of its entry types.
          */
         WebViewsResponse: {
             /** Runtime Revision */
             runtime_revision: string;
             /** Views */
             views: components["schemas"]["WebViewResponse"][];
+            /** Feed Counts */
+            feed_counts: components["schemas"]["FeedCountResponse"][];
         };
         /**
          * WorkspaceScope
@@ -6762,6 +6794,7 @@ export interface operations {
         parameters: {
             query?: {
                 after_cursor?: number;
+                view_revision?: number | null;
             };
             header?: {
                 "Last-Event-ID"?: string | null;

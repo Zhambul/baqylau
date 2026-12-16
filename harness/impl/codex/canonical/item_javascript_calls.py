@@ -119,7 +119,10 @@ def _javascript_tool_call(
     argument_end = len(source_text) if closing_position is None else closing_position
     arguments = source_text[match.end() : argument_end].strip()
     next_position = argument_end if closing_position is None else argument_end + 1
-    return JavaScriptToolCall(match.group(1), arguments), next_position
+    name = match.group(1)
+    if name in {"goals__create_goal", "goals__get_goal", "goals__update_goal"}:
+        name = name.removeprefix("goals__")
+    return JavaScriptToolCall(name, arguments), next_position
 
 
 def _collect_javascript_tool_calls(

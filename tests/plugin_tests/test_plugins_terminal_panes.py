@@ -143,3 +143,23 @@ def test_terminal_adapter_close_removes_session() -> None:
     assert terminal.tagged == [(fixture.WINDOW_ONE_ID, {SESSION_WINDOW_TAG: ""})]
     assert terminal.cleared == [fixture.WINDOW_ONE_ID]
     assert not any(found.tags.get(ACTIVITY_PANE_TAG) for found in terminal.windows())
+
+
+@pytest.mark.parametrize("scoreboard_tab", ["old", "new"])
+def test_moved_session_rebuilds_both_panes_in_its_tab(scoreboard_tab: str) -> None:
+    """Replace a misplaced pair and leave the other session in the focused tab."""
+    host = window(PRIMARY_WINDOW, tab_id="new", tags={SESSION_WINDOW_TAG: PRIMARY_SESSION})
+    other = window("other", tab_id="old", tags={SESSION_WINDOW_TAG: "other-session"})
+    mirror = window("mirror", tab_id="old", tags={ACTIVITY_PANE_TAG: PRIMARY_SESSION})
+    board = window("board", tab_id=scoreboard_tab, tags={SCOREBOARD_PANE_TAG: PRIMARY_SESSION})
+    unrelated = window("keep", tab_id="old", tags={ACTIVITY_PANE_TAG: "other-session"})
+    terminal = FakeTerminal([host, other, mirror, board, unrelated], current_window=other.window_id)
+    adapter = TerminalAdapter(terminal.plugin(), FakeSessions({PRIMARY_SESSION: PRIMARY_WINDOW}))
+
+    assert not adapter.session_panes_are_open(PRIMARY_SESSION)
+    assert adapter.toggle_session_panes(PRIMARY_SESSION, fixture.PANE_WIDTH_PERCENT).succeeded
+    assert terminal.closed_panes == ["board", "mirror"]
+    assert adapter.session_panes_are_open(PRIMARY_SESSION)
+    assert all(request.same_tab_as == PRIMARY_WINDOW for request in terminal.opened_panes)
+    assert other in terminal.windows()
+    assert unrelated in terminal.windows()

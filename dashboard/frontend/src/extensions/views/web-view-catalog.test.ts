@@ -28,6 +28,7 @@ async function catalogWith(
 ): Promise<WebViewCatalog> {
   vi.mocked(api.readWebViews).mockResolvedValue({
     runtime_revision: 'runtime-one',
+    feed_counts: [],
     views: [...views],
   });
   const catalog = new WebViewCatalog();
@@ -95,9 +96,17 @@ describe('web view catalog', () => {
     const newer = catalog.refresh(signal);
     const [resolveOlder, resolveNewer] = replies;
 
-    resolveNewer?.({ runtime_revision: 'runtime-two', views: [] });
+    resolveNewer?.({
+      runtime_revision: 'runtime-two',
+      views: [],
+      feed_counts: [],
+    });
     await newer;
-    resolveOlder?.({ runtime_revision: 'runtime-one', views: [webView({})] });
+    resolveOlder?.({
+      runtime_revision: 'runtime-one',
+      views: [webView({})],
+      feed_counts: [],
+    });
     await older;
 
     expect(catalog.runtimeRevision).toBe('runtime-two');
@@ -108,6 +117,7 @@ describe('web view catalog', () => {
     vi.mocked(api.readWebViews).mockClear();
     vi.mocked(api.readWebViews).mockResolvedValue({
       runtime_revision: 'runtime-one',
+      feed_counts: [],
       views: [],
     });
     const catalog = new WebViewCatalog();
@@ -119,6 +129,7 @@ describe('web view catalog', () => {
     vi.mocked(api.readWebViews).mockClear();
     vi.mocked(api.readWebViews).mockResolvedValue({
       runtime_revision: 'runtime-two',
+      feed_counts: [],
       views: [webView({})],
     });
     catalog.refreshNow();

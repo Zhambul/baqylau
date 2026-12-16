@@ -11,11 +11,12 @@ from __future__ import annotations
 import hashlib
 import time
 from dataclasses import dataclass
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from domain.ids import ActorId, HarnessName, RawEventId, SessionId
 from harness.contract import HarnessHookGateway
 from harness.impl.codex.canonical.records import CodexHookPayload
+from harness.impl.codex.hooks.owners import client_request
 from harness.impl.codex.ids_session import actor_id_from_codex, lead_actor_id_from_codex, session_id_from_codex
 from harness.impl.codex.ids_session_types import CodexActorId, CodexSessionId
 from harness.models.hooks import (
@@ -25,6 +26,9 @@ from harness.models.hooks import (
 from harness.models.raw_events import (
     RawEvent,
 )
+
+if TYPE_CHECKING:
+    from terminal.contract import TerminalMetadata
 
 HARNESS = HarnessName("codex")
 CLI_PROCESS_NAME = "codex"
@@ -42,6 +46,10 @@ class _HookContext:
 class CodexHookGateway(HarnessHookGateway):
     """Represent codex hook gateway."""
 
+    def __init__(self, metadata: TerminalMetadata | None = None) -> None:
+        """Use terminal metadata to identify shared server clients."""
+        self._metadata = metadata
+
     @override
     def receive_hook(self, harness_hook_request: HarnessHookRequest) -> HarnessHookResponse:
         """Receive one hook delivery.
@@ -55,7 +63,7 @@ class CodexHookGateway(HarnessHookGateway):
         payload = harness_hook_request.payload
         document = _hook_document(payload)
         context = _hook_context(document, payload, harness_hook_request.client_process_id)
-        raw_event = _raw_event(harness_hook_request, payload, context)
+        raw_event = _raw_event(client_request(harness_hook_request, document, self._metadata), payload, context)
         return HarnessHookResponse((raw_event,), b"")
 
 

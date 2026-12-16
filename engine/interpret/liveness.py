@@ -233,7 +233,11 @@ class SessionLivenessSource(HarnessRawEventSource):
         order = [str(session.session_id) for session in self._running_sessions]
         if owner not in order:
             return True
-        owner_process_id = self._running_sessions[order.index(owner)].harness_process_id
+        tagged_session = self._running_sessions[order.index(owner)]
+        # A session can move to another window before the old tag is cleared.
+        if tagged_session.terminal_window_id and tagged_session.terminal_window_id != self.session.terminal_window_id:
+            return True
+        owner_process_id = tagged_session.harness_process_id
         if owner_process_id is None:
             return False
         if owner_process_id != self.harness_process_id:

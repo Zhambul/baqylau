@@ -11,7 +11,35 @@ from harness.impl.codex.canonical import translator_dependencies as dependencies
 from harness.impl.codex.canonical.translator_answers import _question_answers
 from harness.impl.codex.canonical.translator_core_values import QUESTION_SUBJECT
 from harness.impl.codex.canonical.translator_identity import CodexToolKind
+from harness.impl.codex.canonical.translator_selection_events import attention_prompts
 from harness.impl.codex.canonical.translator_tool_parsing import codex_tool
+
+
+def question_asked(
+    raw_event: dependencies.translator_service_dependencies.raw_events.RawEvent,
+    record: dependencies.record_canonical_namespaces.record_interaction_records.AskRecord,
+    call_id: dependencies.translator_id_dependencies.ids_session_types.CodexCallId,
+    occurred_at: float | None,
+) -> dependencies.translator_type_dependencies.event_base.CanonicalEvent[
+    dependencies.translator_type_dependencies.event_base.EventPayload
+]:
+    """Build the same question for a native call and a JavaScript tool hook.
+
+    Returns:
+        The question with its choices in the original order.
+
+    """
+    attention_id = dependencies.translator_id_dependencies.ids_conversation.attention_id_from_codex_call(call_id)
+    return dependencies.translator_codex_dependencies.support.event(
+        raw_event,
+        dependencies.translator_service_dependencies.CanonicalEventDraft(
+            QUESTION_SUBJECT,
+            str(attention_id),
+            "asked",
+            dependencies.translator_domain_values.event_work.QuestionAsked(attention_id, attention_prompts(record)),
+            occurred_at=occurred_at,
+        ),
+    )
 
 
 def question_result(

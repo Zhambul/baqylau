@@ -24,7 +24,7 @@ def install_cards(directory: Path, wheels: Path, cards_per_turn: int = 1) -> Non
         "capabilities": ("lifecycle", "projector"),
         "schemas": (schema,),
         "contributions": contributions.Contributions(
-            entry_types=(data.DocumentDefinition(name=f"{OWNER}.card", schema_ref=reference, scopes=("session",)),),
+            entry_types=(data.EntryTypeDefinition(name=f"{OWNER}.card", schema_ref=reference, scopes=("session",)),),
             processing=(data.ProcessingSelection(
                 capability="projector", scopes=("session",), input_types=("turn.finished",),
             ),),

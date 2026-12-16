@@ -46,6 +46,7 @@ def test_launchers_build_native_commands(
     )
     assert terminal.opened_tabs[1].command == (
         fixture.CODEX_HARNESS,
+        "--no-daemon",
         "-C",
         fixture.WORK_PATH,
         "-m",
@@ -54,6 +55,8 @@ def test_launchers_build_native_commands(
         "model_reasoning_effort=high",
         "-c",
         'model_reasoning_summary="concise"',
+        "--disable",
+        "concurrent_reasoning_summaries",
         "/work/context.md\nhello",
     )
     assert terminal.opened_tabs[0].environment == (

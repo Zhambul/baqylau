@@ -52,6 +52,7 @@ async function catalogWith(
 ): Promise<WebViewCatalog> {
   vi.mocked(api.readWebViews).mockResolvedValue({
     runtime_revision: 'runtime-one',
+    feed_counts: [],
     views: [...views],
   });
   const catalog = new WebViewCatalog();

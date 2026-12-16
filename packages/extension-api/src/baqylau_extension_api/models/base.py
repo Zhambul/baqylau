@@ -29,3 +29,16 @@ class WireModel(BaseModel):
         revalidate_instances="always",
         allow_inf_nan=False,
     )
+
+
+def unused(field_value: object) -> bool:
+    """Tell whether an added optional field has no value, so that its wire form can leave it out.
+
+    A worker of an earlier SDK refuses unknown fields. A field that a later SDK adds is left out of the wire form
+    while it has no value, so that such a worker still reads a document that does not use the field.
+
+    Returns:
+        True for None and for an empty tuple.
+
+    """
+    return field_value is None or (isinstance(field_value, tuple) and not field_value)

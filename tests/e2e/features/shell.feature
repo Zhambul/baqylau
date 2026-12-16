@@ -18,6 +18,7 @@ Feature: shell work reaches the session feed
 
     Examples:
       | harness     | model                           | effort | worker   |
+      | grok | muse-ember-1.1 | low | lead |
       | codex       | gpt-5.6-luna                    | low    | lead     |
       | codex       | gpt-5.6-luna                    | low    | subagent |
       | claude_code | haiku                           | low    | lead     |

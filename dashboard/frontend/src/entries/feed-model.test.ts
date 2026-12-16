@@ -32,6 +32,26 @@ function message(
   };
 }
 
+function extensionRow(id: string): Entry {
+  return {
+    type: 'extension',
+    entryId: entryId(id),
+    cursor: Number(id),
+    commitCursor: Number(id),
+    actorId: actorId('lead'),
+    parentActorId: null,
+    turnId: 'turn',
+    occurredAt: Number(id),
+    summary: 'adapters logs',
+    body: {
+      owner: 'baqylau.adapters',
+      entryType: 'baqylau.adapters.invocation',
+      sourceEventId: `event-${id}`,
+      document: '{}',
+    },
+  };
+}
+
 function compaction(
   id: string,
   type: 'compaction_started' | 'compaction_finished',
@@ -308,6 +328,36 @@ describe('feed density', () => {
       { item: { key: '4' } },
       { item: { key: '1' } },
     ]);
+  });
+
+  it('folds and counts only the extension rows that a package names', () => {
+    const items = buildFeedItems(
+      [extensionRow('3'), extensionRow('2'), message('1', 'user', 'prompt')],
+      new Map(),
+      [],
+    );
+    const count = {
+      extension_id: 'baqylau.adapters',
+      entry_type: 'baqylau.adapters.invocation',
+      active: 'running',
+      done: 'ran',
+      singular: 'adapters command',
+      plural: 'adapters commands',
+    };
+
+    const counted = planDensity(items, 'standard', false, new Set(), [count]);
+    const silent = planDensity(items, 'standard', false, new Set());
+
+    expect(counted).toMatchObject([
+      {
+        kind: 'summary',
+        summary: {
+          fragments: [{ verb: 'Ran', count: 2, plural: 'adapters commands' }],
+        },
+      },
+      { kind: 'item' },
+    ]);
+    expect(silent.map((unit) => unit.kind)).toEqual(['item', 'item', 'item']);
   });
 
   it('hides synthetic prompts outside verbose mode', () => {

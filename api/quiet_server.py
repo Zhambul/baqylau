@@ -123,6 +123,9 @@ def build_server(web_application: FastAPI, graceful_shutdown_seconds: int = 3) -
             web_application,
             ws=_DashboardWebSocket,
             ws_max_size=131_072,
+            # Let cloudflared remove idle connections from its pool after 90 s.
+            # If we close first, a POST can fail while the tunnel writes its body.
+            timeout_keep_alive=120,
             # The graceful path waits for open connections, and the SSE
             # streams never close on their own — force-close after the grace.
             timeout_graceful_shutdown=graceful_shutdown_seconds,

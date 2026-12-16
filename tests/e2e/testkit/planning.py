@@ -143,7 +143,7 @@ class PlanWorkDriver:
 
         """
         native_prompt = prompt
-        if spec.harness == "codex":
+        if spec.harness in {"grok", "codex"}:
             # A canonical turn finish can precede the native composer by a few
             # frames. Verify that the TUI is ready before entering plan mode,
             # then verify it again before submitting the actual plan prompt.
@@ -169,6 +169,8 @@ class PlanWorkDriver:
             message = f"harness {spec.harness!r} has no plan work adapter"
             raise AssertionError(message)
 
+        if spec.harness == "grok":
+            native_prompt = f"Use CreatePlan to present this plan for approval. {prompt}"
         before = self._client.sessions.snapshot(session)
         lead = before.lead()
         receipt = self._client.sessions.send(

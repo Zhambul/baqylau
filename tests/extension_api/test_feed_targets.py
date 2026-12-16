@@ -37,7 +37,7 @@ def test_own_entry_type_is_a_target() -> None:
     """A package draws the rows of its own entry type, but an undeclared type is refused."""
     manifest = replacing(OWN_ENTRY)
     schema = samples.schema_definition()
-    entry = data.DocumentDefinition(name=OWN_ENTRY, schema_ref=schema.reference, scopes=("session",))
+    entry = data.EntryTypeDefinition(name=OWN_ENTRY, schema_ref=schema.reference, scopes=("session",))
     contributions = manifest.contributions.model_copy(update={"entry_types": (entry,)})
     owned = manifest.model_copy(update={"contributions": contributions, "schemas": (schema,)})
 

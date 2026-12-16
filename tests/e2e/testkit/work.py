@@ -68,7 +68,7 @@ def _parallel_delegation_prompt(
 
 def _work_request_block(harness: str, request: WorkRequest) -> str:
     name_line = f"WORK NAME: {request.name}\n"
-    if harness == CODEX_HARNESS:
+    if harness in {CODEX_HARNESS, "grok"}:
         name_line = f"WORKER NAME: {work_names.worker_name(request.name)}\n"
     return f"{name_line}WORK START\n{request.prompt}\nWORK END"
 

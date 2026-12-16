@@ -10,6 +10,7 @@ from notify.audit import NotificationSessionAudit
 from notify.channel_audit import WebPushAudit
 from notify.channels.webpush_delivery import deliver
 from notify.channels.webpush_delivery_values import AUDIT_ENDPOINT_CHARACTER_LIMIT
+from notify.channels.webpush_payloads import WebPushAlertPayload
 
 if TYPE_CHECKING:
     from notify.channels.webpush_payloads import (
@@ -38,7 +39,10 @@ def _webpush_fanout(
     """
     for sub in subs:
         try:
-            res = deliver(sub, payload, push_signing_key_repository)
+            message = payload
+            if isinstance(payload, WebPushAlertPayload):
+                message = payload.model_copy(update={"device_id": sub["device"]})
+            res = deliver(sub, message, push_signing_key_repository)
         except Exception:  # noqa: BLE001 -- Audit one failed delivery and continue with other subscriptions.
             audit_record.error(
                 "",

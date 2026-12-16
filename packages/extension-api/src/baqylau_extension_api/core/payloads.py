@@ -5,7 +5,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from baqylau_extension_api.core import actors, conversation, resources, sessions, shell, telemetry, work
+from baqylau_extension_api.core import actors, conversation, resources, sessions, shell, shell_calls, telemetry, work
 
 type ActorPayload = (
     actors.ActorStarted | actors.ActorNameChanged | actors.ActorDescriptionChanged | actors.ActorFinished
@@ -26,7 +26,7 @@ type SessionPayload = (
 type ShellPayload = (
     shell.ShellStarted | shell.ShellProgressed | shell.ShellInputProvided | shell.ShellFinished
     | shell.ShellWaitChanged
-    | shell.ShellOutputLocated | shell.ShellBackgrounded | shell.ShellOutputFinished
+    | shell.ShellOutputLocated | shell.ShellBackgrounded | shell.ShellOutputFinished | shell_calls.ShellCallProgressed
 )
 type TelemetryPayload = (
     telemetry.UsageReported | telemetry.ContextReported | telemetry.CompactionStarted | telemetry.CompactionFinished

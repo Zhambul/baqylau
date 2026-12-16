@@ -23,6 +23,7 @@ class ControlContext:
     current_effort: str | None
     lead_active: bool
     pending_attention: QuestionAsked | PlanProposed | None
+    queued_prompt: str | None = None
 
 
 @dataclass(frozen=True)

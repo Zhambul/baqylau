@@ -1,4 +1,5 @@
 import { liveSource, type LiveSource } from './live-source';
+import { eventCursor, messageText } from './stream-message';
 import type { SessionId } from '../app/domain-ids';
 import type { SessionApplication } from '../application/session-model';
 import {
@@ -17,30 +18,6 @@ export type SessionStreamCallbacks = {
   readonly reset: (viewRevision: number) => void;
   readonly invalid: (error: Error) => void;
 };
-
-function eventValue(event: Event, name: string): unknown {
-  return Reflect.get(event, name);
-}
-
-function messageText(event: Event): string {
-  const data = eventValue(event, 'data');
-  if (event instanceof MessageEvent && typeof data === 'string') {
-    return data;
-  }
-  throw new Error('event stream message has no text data');
-}
-
-function eventCursor(event: Event): number {
-  const value = eventValue(event, 'lastEventId');
-  if (typeof value !== 'string' || !/^\d+$/.test(value)) {
-    throw new Error('event stream message has no valid cursor');
-  }
-  const cursor = Number(value);
-  if (!Number.isSafeInteger(cursor)) {
-    throw new Error('event stream cursor is outside the safe integer range');
-  }
-  return cursor;
-}
 
 export class SessionStream {
   readonly source: LiveSource;

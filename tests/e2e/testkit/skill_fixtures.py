@@ -19,6 +19,7 @@ SKILL_FIXTURE_ROOT = Path(__file__).parents[1] / "fixtures" / "skills"
 SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 HARNESS_SKILL_ROOTS = MappingProxyType({
     "codex": Path(".agents/skills"),
+    "grok": Path(".grok/skills"),
     "claude_code": Path(".claude/skills"),
     "opencode2": Path(".agents/skills"),
 })
@@ -181,27 +182,31 @@ class SkillWorkDriver:
 
         """
         skill = self._skill_fixtures.make_available(spec.harness, skill_name)
-        if spec.harness == "codex":
-            if worker_kind == WorkerKind.LEAD:
-                prompt = f"${skill.name}"
-            else:
-                skill_file = shlex.quote(str(skill.installed / "SKILL.md"))
-                prompt = (
-                    f"Use test skill {skill.name}. To load it, run exactly this shell command: "
-                    f"cat {skill_file}. Then follow the loaded instructions."
-                )
-        elif spec.harness == "claude_code":
-            prompt = (
+        prompts = {
+            "claude_code": (
                 f"Use the Skill tool exactly once with skill {skill.name} and argument "
-                "baqylau-e2e-argument. "
-                "Then follow the loaded skill instructions."
-            )
-        elif spec.harness == "opencode2":
-            prompt = (
+                "baqylau-e2e-argument. Then follow the loaded skill instructions."
+            ),
+            "grok": f"Read .grok/skills/{skill.name}/SKILL.md using ReadFile. Follow this skill exactly.",
+            "opencode2": (
                 f"Use the skill tool exactly once to load {skill.name}. "
                 "Then follow the loaded skill instructions."
-            )
-        else:
+            ),
+        }
+        prompt = prompts.get(spec.harness)
+        if spec.harness == "codex":
+            prompt = _codex_prompt(skill, worker_kind)
+        if prompt is None:
             message = f"harness {spec.harness!r} has no skill work adapter"
             raise AssertionError(message)
         return self._work_driver.launch(spec, WorkRequest(work_name, prompt, worker_kind=worker_kind))
+
+
+def _codex_prompt(skill: AvailableSkill, worker_kind: WorkerKind) -> str:
+    if worker_kind == WorkerKind.LEAD:
+        return f"${skill.name}"
+    skill_file = shlex.quote(str(skill.installed / "SKILL.md"))
+    return (
+        f"Use test skill {skill.name}. To load it, run exactly this shell command: "
+        f"cat {skill_file}. Then follow the loaded instructions."
+    )

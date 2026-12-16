@@ -13,7 +13,7 @@ from app.provider_extension_artifacts import Artifacts
 from app.provider_extension_registry import Registry
 from app.provider_scope_relations import Relations
 from extensions.web_assets import AssetNotFoundError, WebAssets
-from extensions.web_contributions import ActiveWebView, active_web_views
+from extensions.web_contributions import ActiveWebView, active_feed_counts, active_web_views
 
 router = APIRouter()
 ASSET_ROUTE = "/extensions"
@@ -33,17 +33,20 @@ def web_assets(artifacts: Artifacts) -> WebAssets:
 
 @router.get("/api/extension-web/views")
 def extension_web_views(registry: Registry, response: Response) -> web_models.WebViewsResponse:
-    """List the web views of the enabled packages in the published runtime.
+    """List the web views and the feed counts of the enabled packages in the published runtime.
 
     Returns:
-        The views in slot, order, owner, and view order.
+        The views in slot, order, owner, and view order, and the feed counts in owner and entry type order.
 
     """
     response.headers[CACHE_CONTROL] = "no-store"
     with registry.read_snapshot() as read:
         snapshot = read.snapshot
     views = tuple(_view(active) for active in active_web_views(snapshot))
-    return web_models.WebViewsResponse(runtime_revision=snapshot.directory.runtime_revision, views=views)
+    counts = tuple(map(web_models.FeedCountResponse.from_active, active_feed_counts(snapshot)))
+    return web_models.WebViewsResponse(
+        runtime_revision=snapshot.directory.runtime_revision, views=views, feed_counts=counts,
+    )
 
 
 @router.get("/api/extension-web/views/{extension_id}/settings")

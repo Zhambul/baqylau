@@ -12,6 +12,7 @@ Feature: extension packages see a real harness session
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -31,9 +32,27 @@ Feature: extension packages see a real harness session
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
+
+  Scenario Outline: a piped adapters call keeps its own output before the pipe
+    # Harness limit: claude_code only. The host copies a call's own output only where it may change the command.
+    Given session configuration "primary" uses <harness> with model <model> and low effort
+    And extension package "adapters" is enabled
+    When I launch session "primary" as turn "piped logs" with prompt
+      """
+      Run the exact shell command `adapters logs -e preprod -s 5m -n 3 | head -1` once. Do
+      not change the command and do not run another command. Then reply only with LOGS_READ.
+      """
+    Then turn "piped logs" completes
+    And the adapters "logs" call in session "primary" finishes
+    And the adapters "logs" call in session "primary" keeps its own output
+
+    Examples:
+      | harness     | model |
+      | claude_code | haiku |
 
   Scenario Outline: a burst of adapters reads never fails as an internal error
     # Harness limit: claude_code only. The burst tests the host, so one harness that makes a real call is enough.
@@ -68,6 +87,7 @@ Feature: extension packages see a real harness session
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |

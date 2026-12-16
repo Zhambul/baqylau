@@ -29,6 +29,11 @@ ATTACHMENT_INSTRUCTION = (
 # than inside the builder: a new harness adds a row, not a branch. Parallel work
 # is always background work: the point of it is that the siblings run together.
 PARALLEL_INSTRUCTIONS: Mapping[str, str] = MappingProxyType({
+    "grok": (
+        "Use the native Subagent tool once per item in one parallel response. "
+        "Set description to the stated work name and prompt to the exact text between WORK START and WORK END. "
+        "Set run_in_background to true. Inherit the model. Do not use any other tools. Reply only with launched."
+    ),
     CODEX_HARNESS: (
         "Use spawn_agent once for every work item below. "
         "Make all spawn calls in one response so the subagents run in parallel. "
@@ -77,6 +82,16 @@ def delegation_prompt(harness: str, request: WorkRequest) -> str:
     prompt = request.prompt
     name = work_names.worker_name(request.name)
     background = request.background
+    if harness == "grok":
+        mode = str(background).lower()
+        return (
+            f"Use the native Subagent tool once. Use description {name!r} and inherit the model. "
+            "Do not use other tools. "
+            f"Set run_in_background to {mode}. {ATTACHMENT_INSTRUCTION}"
+            "Set prompt to the exact text between WORK START and WORK END. "
+            "After the tool returns reply only with delegated.\n\n"
+            f"WORK START\n{prompt}\nWORK END"
+        )
     if harness == CODEX_HARNESS:
         return codex_prompt(name, prompt, background=background)
     if harness == CLAUDE_CODE_HARNESS:

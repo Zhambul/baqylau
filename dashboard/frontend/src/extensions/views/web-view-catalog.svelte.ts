@@ -1,14 +1,19 @@
 import { getContext, setContext } from 'svelte';
 
-import { readWebViews, type WebView } from '../../api/extension-views';
+import {
+  readWebViews,
+  type FeedCount,
+  type WebView,
+} from '../../api/extension-views';
 import type { ExtensionViewRef } from '../../app/route';
 
 const CATALOG = Symbol('web-view-catalog');
 const REFRESH_MS = 15_000;
 
-/** Keep the active web views of the published runtime; a new runtime replaces them. */
+/** Keep the active web views and feed counts of the published runtime; a new runtime replaces them. */
 export class WebViewCatalog {
   views = $state<readonly WebView[]>([]);
+  feedCounts = $state<readonly FeedCount[]>([]);
   runtimeRevision = $state<string | null>(null);
 
   private requests = 0;
@@ -22,6 +27,7 @@ export class WebViewCatalog {
     if (request !== this.requests) return;
     if (reply.runtime_revision !== this.runtimeRevision) {
       this.views = reply.views;
+      this.feedCounts = reply.feed_counts;
       this.runtimeRevision = reply.runtime_revision;
     }
   }

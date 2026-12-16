@@ -60,7 +60,12 @@ class ShellFinished(EventPayload):
 
 @dataclass(frozen=True)
 class ShellOutputLocated(EventPayload):
-    """Record the output file that belongs to a shell command."""
+    """Record the output file that belongs to a shell command.
+
+    `call_offset` is set for a file that keeps the own output of one captured call: the index of the first character
+    of the call's simple command in the shell's command. Its chunks are `ShellCallProgressed` facts
+    (event_shell_calls.py).
+    """
 
     shell_id: ShellId
     source_path: str
@@ -70,6 +75,7 @@ class ShellOutputLocated(EventPayload):
     initial_modified_at: int
     wait_for_source_change: bool
     until: ShellFollowUntil
+    call_offset: int | None = None
 
 
 @dataclass(frozen=True)

@@ -11,7 +11,7 @@ from domain import (
 )
 from harness.impl.codex.canonical.translator import CodexCanonicalTranslator
 from tests.harness_names import CODEX_HARNESS
-from tests.plugin_tests import vocabulary as fixture
+from tests.plugin_tests import codex_rollout_support as lines, vocabulary as fixture
 from tests.plugin_tests.conversation_support import (
     translate_codex_rollout,
 )
@@ -295,3 +295,35 @@ def _assert_dynamic_shell(completed: TranslationResult) -> None:
     assert text_of(started[0].payload.command) == "printf history-01"
     assert finished_event.payload.result is not None
     assert text_of(finished_event.payload.result) == "history-01"
+
+
+def test_template_command_finishes_the_background_job() -> None:
+    """Match the native command after JavaScript decodes the template."""
+    translator = CodexCanonicalTranslator()
+    call = {
+        fixture.TYPE_FIELD: fixture.RESPONSE_ITEM,
+        fixture.PAYLOAD_FIELD: {
+            fixture.TYPE_FIELD: fixture.CUSTOM_TOOL_CALL_ID,
+            fixture.NAME_FIELD: fixture.EXEC,
+            fixture.CALL_ID_FIELD: fixture.SLEEP_ONE,
+            fixture.INPUT_FIELD: r"""await tools.exec_command({cmd: `printf '%s\\n' '\`note\`'
+echo done`, yield_time_ms: 100})""",
+        },
+    }
+    output = {
+        fixture.TYPE_FIELD: fixture.RESPONSE_ITEM,
+        fixture.PAYLOAD_FIELD: {
+            fixture.TYPE_FIELD: fixture.CUSTOM_TOOL_CALL_OUTPUT_ID,
+            fixture.CALL_ID_FIELD: fixture.SLEEP_ONE,
+            fixture.OUTPUT_FIELD: "Script running with cell ID 341\nWall time 0.1 seconds\nOutput:\n",
+        },
+    }
+    command = "printf '%s\\n' '`note`'\necho done"
+    completion = lines.command_completed("26128", fixture.TURN_ONE_ID, command)
+    translate_codex_rollout(translator, call, "start", fixture.FIRST_CONVERSATION_CURSOR)
+    background = translate_codex_rollout(translator, output, "yield", fixture.SECOND_CONVERSATION_CURSOR)
+    result = translate_codex_rollout(translator, completion, "end", fixture.THIRD_CONVERSATION_CURSOR)
+
+    assert payloads(background, shell_events.ShellBackgrounded)[0].payload.shell_id == fixture.SLEEP_ONE
+    assert payloads(result, shell_events.ShellStarted) == []
+    assert payloads(result, shell_events.ShellFinished)[0].payload.shell_id == fixture.SLEEP_ONE

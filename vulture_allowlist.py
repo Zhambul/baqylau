@@ -397,6 +397,8 @@ own_note  # UserRecord Claude 2.1.339 field
 tool_limits  # User, Assistant, System and Attachment records Claude 2.1.337 field
 disallowed_tools  # ToolLimits Claude 2.1.337 field
 stays_if_reply_is_cut  # AssistantRecord Claude 2.1.336 field
+tool_result_remedy  # UserRecord Claude 2.1.333 or earlier field
+tool_result_typed_command  # UserRecord Claude 2.1.333 or earlier field
 refused_message_id  # UserRecord Claude 2.1.309 field
 queue_transcript_only  # UserRecord Claude 2.1.299 field
 is_aborted_mid_stream  # AssistantRecord
@@ -636,6 +638,8 @@ OPERATION  # domain/values.py UsageScope
 VERBOSE  # domain/preferences.py ViewMode
 FOCUS  # domain/preferences.py ViewMode
 ANSWER  # AnswerDecision, OptimisticActionKind (harness/models/controls.py, api/telemetry)
+ENV  # harness/impl/claude_code/call_nodes.py ProgramWrapper, read by a membership test
+NOHUP  # harness/impl/claude_code/call_nodes.py ProgramWrapper, read by a membership test
 TRANSPORT  # api/telemetry/models/client_failure_request.py ClientFailureKind
 HTTP  # api/telemetry/models/client_failure_request.py ClientFailureKind
 COMPOSER  # api/telemetry/models/optimistic_action_request.py OptimisticActionKind
@@ -691,6 +695,7 @@ _.live_facts
 _.candidate_facts
 WebViewResponse.module_url
 WebViewResponse.style_urls
+WebViewsResponse.feed_counts
 # The health store writes these from SQL rows, and the health route returns them.
 HealthState.HEALTHY
 HealthState.FAILING

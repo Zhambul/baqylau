@@ -174,7 +174,7 @@ def test_claude_hook_returns_native_pretool(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(
         claude_foreground,
         "prepare",
-        lambda _hook_input, _delivery: SimpleNamespace(reply=expected, locations=(located,)),
+        lambda _hook_input, _delivery, _captures: SimpleNamespace(reply=expected, locations=(located,)),
     )
 
     response = receive_claude_hook(document)

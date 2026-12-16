@@ -27,7 +27,7 @@ def validate_settings_request(
     checked = SettingsMigrationRequest.model_validate(request)
     common.require_encoded_limit(checked, common.MAX_MIGRATION_REQUEST_BYTES)
     common.require_declared_path(manifest, checked.binding, SettingsMigrationPath(
-        source_schema=checked.source_schema, target_schema=checked.target_schema,
+        kind="settings", source_schema=checked.source_schema, target_schema=checked.target_schema,
     ))
     definition = manifest.settings
     if (
@@ -53,7 +53,8 @@ def validate_records_request(
     checked = RecordMigrationRequest.model_validate(request)
     common.require_encoded_limit(checked, common.MAX_MIGRATION_REQUEST_BYTES)
     common.require_declared_path(manifest, checked.binding, RecordMigrationPath(
-        source_schema=checked.source_schema, target_schema=checked.target_schema, collection=checked.collection,
+        kind="records", source_schema=checked.source_schema, target_schema=checked.target_schema,
+        collection=checked.collection,
     ))
     _require_record_target(manifest, schemas, checked)
     rules.require_unique((record.key for record in checked.records), "migration record keys")

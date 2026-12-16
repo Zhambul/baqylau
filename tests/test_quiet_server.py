@@ -13,6 +13,9 @@ from email.utils import parsedate_to_datetime
 from http.client import HTTPConnection
 from typing import TYPE_CHECKING
 
+from fastapi import FastAPI
+
+from api.quiet_server import build_server
 from tests import quiet_server_support as support
 
 if TYPE_CHECKING:
@@ -23,6 +26,12 @@ IDLE_SECONDS = 0.5
 MOST_IDLE_WAITS = 1
 # A date header has a resolution of one second.
 MOST_DATE_ERROR_SECONDS = 2
+TUNNEL_IDLE_SECONDS = 90
+
+
+def test_the_tunnel_retires_idle_connections_first() -> None:
+    """Keep the connection open while the tunnel can use it for a session close."""
+    assert build_server(FastAPI()).config.timeout_keep_alive > TUNNEL_IDLE_SECONDS
 
 
 def test_an_idle_server_does_not_wake() -> None:

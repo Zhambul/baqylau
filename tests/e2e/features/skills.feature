@@ -13,6 +13,7 @@ Feature: skill execution reaches the session feed
 
     Examples:
       | harness     | model                           | worker   | argument_check                       |
+      | grok | muse-ember-1.1 | lead | has no arguments |
       | codex       | gpt-5.6-luna                    | lead     | has no arguments                     |
       | codex       | gpt-5.6-luna                    | subagent | has no arguments                     |
       | claude_code | haiku                           | lead     | has arguments 'baqylau-e2e-argument' |

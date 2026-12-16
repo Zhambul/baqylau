@@ -13,7 +13,7 @@ LUNA_EFFORTS = tuple(effort for effort in modeldialog.EFFORT_CHOICES if effort !
 
 
 def _efforts(codex_model: CodexModel) -> tuple[EffortOption, ...]:
-    supported_efforts = LUNA_EFFORTS if codex_model == "gpt-5.6-luna" else modeldialog.EFFORT_CHOICES
+    supported_efforts = LUNA_EFFORTS if codex_model.endswith("-luna") else modeldialog.EFFORT_CHOICES
     return tuple(EffortOption(effort, effort, effort == "low") for effort in supported_efforts)
 
 

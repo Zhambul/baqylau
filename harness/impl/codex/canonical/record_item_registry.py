@@ -86,6 +86,7 @@ class ItemCompletedPayload(BaseModel):
     """Represent item completed payload."""
 
     model_config = FOREIGN
+    content_token_count: int | None = None
     type: Literal["item_completed"] = "item_completed"
     turn_id: CodexTurnId | None = None
     started_at_ms: int | None = None

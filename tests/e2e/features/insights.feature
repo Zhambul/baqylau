@@ -21,6 +21,7 @@ Feature: completed session activity reaches insights and resume state
 
     Examples:
       | harness     | model                           | worker   |
+      | grok | muse-ember-1.1 | lead |
       | codex       | gpt-5.6-luna                    | lead     |
       | codex       | gpt-5.6-luna                    | subagent |
       | claude_code | haiku                           | lead     |
@@ -64,6 +65,7 @@ Feature: completed session activity reaches insights and resume state
 
     Examples:
       | harness     | model                           | older_title                       | newer_title                       |
+      | grok | muse-ember-1.1 | Grok old | Grok new |
       | codex       | gpt-5.6-luna                    | Codex resume older title 9021     | Codex resume newer title 9021     |
       | claude_code | haiku                           | Claude resume older title 9021    | Claude resume newer title 9021    |
       | opencode2   | opencode-go/deepseek-v4.1-flash | OpenCode2 resume older title 9021 | OpenCode2 resume newer title 9021 |

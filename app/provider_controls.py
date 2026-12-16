@@ -83,6 +83,7 @@ def controls(
     settings: preferences.NewSessions,
     runtime: ControlRuntime,
     features: ControlFeatures,
+    workspaces: session_data_providers.Workspaces,
 ) -> control_service.HarnessControlService:
     """Return the complete harness control service.
 
@@ -93,6 +94,7 @@ def controls(
     return control_service.HarnessControlService(
         control_service.ControlServiceDependencies(
             session_repository=runtime.session_storage,
+            workspaces=workspaces,
             terminal_adapter=runtime.terminal_adapter,
             terminal_plugin=runtime.terminal_plugin,
             session_data_repository=runtime.session_data_repository,

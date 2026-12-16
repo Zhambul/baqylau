@@ -19,6 +19,7 @@ Feature: background state survives a Baqylau restart
 
     Examples:
       | harness     | model                           | execution_instruction                                                      |
+      | grok | muse-ember-1.1 | Run this as a foreground shell command. |
       | codex       | gpt-5.6-luna                    | Use the shell execution tool with a 30000 ms yield time.                   |
       | claude_code | haiku                           | Use the Bash tool in the foreground. Do not set run_in_background to true. |
       | opencode2   | opencode-go/deepseek-v4.1-flash | Use the Bash tool in the foreground. Do not set run_in_background to true. |

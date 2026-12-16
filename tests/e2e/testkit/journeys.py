@@ -21,9 +21,11 @@ from tests.e2e.testkit import (
     resume,
     selector_turns,
 )
-from tests.harness_names import CLAUDE_CODE_HARNESS, OPENCODE_HARNESS
+from tests.harness_names import CLAUDE_CODE_HARNESS, GROK_HARNESS, OPENCODE_HARNESS
 
-TERMINAL_TITLES = MappingProxyType({CLAUDE_CODE_HARNESS: "Claude Code", OPENCODE_HARNESS: "OpenCode2"})
+TERMINAL_TITLES = MappingProxyType({
+    CLAUDE_CODE_HARNESS: "Claude Code", GROK_HARNESS: "Grok", OPENCODE_HARNESS: "OpenCode2",
+})
 
 
 class _JourneyDriverState:
@@ -311,6 +313,8 @@ class _JourneyUnattended(_JourneyTerminalLaunch):
                 spec.effort,
                 prompt,
             )
+        elif spec.harness == "grok":
+            command = ("grok", "--output-format", "json", "--model", spec.model, "-p", prompt)
         elif spec.harness == "codex":
             command = (
                 "codex",

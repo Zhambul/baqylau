@@ -34,7 +34,7 @@ def _codex_prompt(launch_request: dependencies.launch.LaunchRequest) -> str:
 
 
 def _codex_arguments(launch_request: dependencies.launch.LaunchRequest) -> list[str]:
-    arguments: list[str] = []
+    arguments: list[str] = ["--no-daemon"]
     if launch_request.resume_session_id is not None:
         arguments.extend(("resume", str(launch_request.resume_session_id)))
     if launch_request.working_directory:
@@ -44,6 +44,8 @@ def _codex_arguments(launch_request: dependencies.launch.LaunchRequest) -> list[
     if launch_request.effort:
         arguments.extend(("-c", f"model_reasoning_effort={launch_request.effort}"))
     arguments.extend(("-c", 'model_reasoning_summary="concise"'))
+    # Codex 0.177 leaves the rollout summary empty in concurrent mode.
+    arguments.extend(("--disable", "concurrent_reasoning_summaries"))
     prompt = _codex_prompt(launch_request)
     if prompt.strip():
         if prompt.startswith("-"):

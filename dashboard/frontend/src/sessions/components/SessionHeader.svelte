@@ -192,7 +192,7 @@
       </div>
     {/if}
   {/if}
-  {#if view.actorId === undefined && liveSlots.length > 0}
+  {#if view.actorId === undefined && (view.live === true || liveSlots.length > 0)}
     <div class="runrow">
       {#each liveSlots as slot (slot.key)}
         <span class={`rchip rk-${slot.kind}`}

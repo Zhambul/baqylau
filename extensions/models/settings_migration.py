@@ -58,7 +58,7 @@ def validate_migration_source(manifest: ExtensionManifest, source: SettingsOverr
 
 
 def _require_path(manifest: ExtensionManifest, source: SchemaRef, target: SchemaRef) -> None:
-    path = SettingsMigrationPath(source_schema=source, target_schema=target)
+    path = SettingsMigrationPath(kind="settings", source_schema=source, target_schema=target)
     if "migrations" not in manifest.capabilities or path not in manifest.migration_paths:
         message = "the exact settings migration path is not declared"
         raise ExtensionContractError(message)

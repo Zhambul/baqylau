@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
@@ -12,8 +13,6 @@ from harness.impl.codex.canonical import item_patterns, record_actor_records, re
 from harness.impl.codex.canonical.item_tool_arguments import _goal_tool, _next_plan_item_start, _plan_task_values
 
 if TYPE_CHECKING:
-    import re
-
     from harness.impl.codex.ids_session_types import CodexCallId
 
 
@@ -78,7 +77,23 @@ def _state_tool_action(
     return None
 
 
+def _template_escape(match: re.Match[str]) -> str:
+    """Decode one escape in a JavaScript template.
+
+    Returns:
+        The character that the shell receives.
+
+    """
+    escape = match.group()
+    if escape[2:] or escape[1] in "btnvfr0\\'\"":
+        return str(ast.literal_eval(f'"{escape}"'))
+    return escape[1]
+
+
 def _decoded_javascript_command(raw_command: str) -> str:
+    if raw_command.startswith("`"):
+        # Match the command that Codex sends to the shell.
+        return re.sub(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)", _template_escape, raw_command[1:-1])
     try:
         decoded_command = ast.literal_eval(raw_command)
     except (SyntaxError, ValueError):

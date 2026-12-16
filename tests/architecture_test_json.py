@@ -57,6 +57,9 @@ FILE_ACCESS_ALLOWLIST = project_dependencies.MappingProxyType({
     "harness/impl/claude_code/agent_sidecar.py": "the agent meta.json sidecar beside a transcript",
     "harness/impl/claude_code/slashcmds.py": "your .claude/commands and skills",
     "harness/impl/claude_code/hooks/foreground.py": "creates the tee file a command writes its output into",
+    "harness/impl/claude_code/hooks/call_copies.py": (
+        "creates the tee files that captured calls write their own output into"
+    ),
     "harness/impl/claude_code/settings_models.py": "the Claude Code settings that the hook installer writes",
     "harness/impl/claude_code/shell.py": "the tee file's directory",
     "harness/file_tail.py": "the common append-only harness source reader",
@@ -67,6 +70,10 @@ FILE_ACCESS_ALLOWLIST = project_dependencies.MappingProxyType({
     "harness/impl/codex/canonical/title.py": "globs codex's own state index",
     "harness/impl/codex/commands.py": "your $CODEX_HOME/prompts",
     "harness/impl/codex/controls/controller.py": "reads the rollout tail to confirm an interrupt landed",
+    "harness/impl/grok/commands.py": "reads terminal text to check the native rewind dialog",
+    "harness/impl/grok/answers.py": "reads terminal text to identify the native question",
+    "harness/impl/grok/install.py": "writes the Grok hook file for baqylau",
+    "harness/impl/grok/planning.py": "reads terminal text to check the native plan dialog",
     "harness/impl/opencode2/launch_variant.py": (
         "opencode2's own model state, where it reads the effort a new session starts with"
     ),

@@ -13,6 +13,7 @@ from repository.mapper.documents import encode_document
 if TYPE_CHECKING:
     from domain.event_shell import ShellOutputLocated
     from harness.impl.claude_code.canonical.records import HookPayload
+    from harness.models.hooks import ShellCapture
     from harness.models.raw_events import RawEvent, RawEventSourceContext
 
 
@@ -21,10 +22,12 @@ def shell_output_events(
     delivery: bytes,
     raw_event_source_context: RawEventSourceContext,
     reply: bytes,
+    captures: tuple[ShellCapture, ...] = (),
 ) -> tuple[list[RawEvent], bytes]:
     """Build output-location events and return the current hook reply.
 
-    `delivery` is the hook body as Claude Code sent it.
+    `delivery` is the hook body as Claude Code sent it. `captures` are the
+    programs whose calls get a copy of their own output.
 
     Returns:
         The new raw events and the hook reply.
@@ -32,7 +35,7 @@ def shell_output_events(
     """
     locations: tuple[ShellOutputLocated, ...] = ()
     if hook_payload.hook_event_name == "PreToolUse" and hook_payload.tool_name in {"Bash", "Monitor"}:
-        locations, reply = _pretool_output(hook_payload, delivery, reply)
+        locations, reply = _pretool_output(hook_payload, delivery, reply, captures)
     elif hook_payload.hook_event_name in {"PostToolUse", "PostToolUseFailure"} and hook_payload.tool_name == "Bash":
         locations = _background_output(hook_payload)
     return (
@@ -53,10 +56,11 @@ def _pretool_output(
     hook_payload: HookPayload,
     delivery: bytes,
     reply: bytes,
+    captures: tuple[ShellCapture, ...],
 ) -> tuple[tuple[ShellOutputLocated, ...], bytes]:
     shell_arguments = hook_payload.shell_input()
     if hook_payload.tool_name == "Bash" and not shell_arguments.run_in_background:
-        prepared = foreground.prepare(hook_payload, delivery)
+        prepared = foreground.prepare(hook_payload, delivery, captures)
         if prepared is not None:
             return prepared.locations, prepared.reply
         return (), reply

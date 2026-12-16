@@ -60,13 +60,14 @@ def turn_final_answer_is_after_command_finishes(
     assert answers[0].cursor > completions[0].cursor
 
 
-@then(parsers.parse('command "{command_name}" finishes before message from "{turn_name}" enters the chat'))
-def command_finishes_before_message_enters(
+@then(parsers.parse('command "{command_name}" finishes {order} message from "{turn_name}" enters the chat'))
+def command_completion_order(
     shell_observation_context: ShellObservationContext,
     turn_name: str,
+    order: str,
     command_name: str,
 ) -> None:
-    """Check that a command completes before the following prompt.
+    """Check the order of the command completion and the steering prompt.
 
     Raises:
         AssertionError: If the turn has no prompt cursor.
@@ -87,7 +88,11 @@ def command_finishes_before_message_enters(
     if turn.prompt_cursor is None:
         message = f"turn {turn_name!r} has no prompt cursor"
         raise AssertionError(message)
-    assert completion < turn.prompt_cursor
+    if order == "after":
+        assert completion > turn.prompt_cursor
+    else:
+        assert order == "before"
+        assert completion < turn.prompt_cursor
 
 
 @then(parsers.parse("command \"{name}\" has output containing '{text}'"))

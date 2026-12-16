@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from harness.impl.codex.controls import composer_state
 from harness.impl.codex.controls.controller_rollout import rollout_abort_state
 from harness.impl.codex.controls.controller_timeouts import INTERRUPT_CONFIRMATION_TIMEOUT_SECONDS
 from harness.services.terminal_driver import TerminalDriver
@@ -37,12 +38,27 @@ def _deliver_interrupt(
     native_window_id = NativeWindowId(str(window_id))
     if not _interrupt_key_delivered(control_context, native_window_id):
         return _InterruptDelivery(delivered=False, corroborated=False)
-    if _interrupt_corroborated(positions):
-        return _InterruptDelivery(delivered=True, corroborated=True)
-    if not _still_working(control_context, window_id):
-        return _InterruptDelivery(delivered=True, corroborated=False)
-    _interrupt_key_delivered(control_context, native_window_id)
-    return _InterruptDelivery(delivered=True, corroborated=_interrupt_corroborated(positions))
+    confirmed = _interrupt_corroborated(positions)
+    if not confirmed and _still_working(control_context, window_id):
+        _interrupt_key_delivered(control_context, native_window_id)
+        confirmed = _interrupt_corroborated(positions)
+    if confirmed and control_context.queued_prompt:
+        _resume_queue(TerminalDriver(control_context.terminal), window_id, control_context.queued_prompt)
+    return _InterruptDelivery(delivered=True, corroborated=confirmed)
+
+
+def _resume_queue(driver: TerminalDriver, window_id: WindowId, prompt: str) -> None:
+    # Escape can put the queued prompt back in the editor. Submit only that
+    # exact prompt. Leave an unrelated draft or a new turn alone.
+    deadline = time.monotonic() + INTERRUPT_CONFIRMATION_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        screen = driver.read_text(window_id)
+        draft = composer_state.typed(screen)
+        if draft and WORKING_MARK not in (screen or ""):
+            if draft == prompt.strip():
+                driver.send_key(window_id, "enter")
+            return
+        time.sleep(0.1)
 
 
 def _still_working(control_context: control_models.ControlContext, window_id: WindowId) -> bool:

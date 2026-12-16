@@ -39,6 +39,7 @@ Feature: session compaction has a complete lifecycle
 
     Examples:
       | harness     | model                           | worker   | compacted context               |
+      | grok | muse-ember-1.1 | lead | no expandable compacted context |
       | codex       | gpt-5.6-luna                    | lead     | no expandable compacted context |
       | codex       | gpt-5.6-luna                    | subagent | no expandable compacted context |
       | claude_code | haiku                           | lead     | expandable compacted context    |

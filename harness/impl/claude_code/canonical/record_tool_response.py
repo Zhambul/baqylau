@@ -143,6 +143,7 @@ class HookPayload(BaseModel):
     uuid: str | None = None
     session_id: ClaudeCodeSessionId | None = None
     session_title: str | None = None
+    context_window: ForeignMetadata | None = None
     transcript_path: str | None = None
     agent_transcript_path: str | None = None
     cwd: str | None = None

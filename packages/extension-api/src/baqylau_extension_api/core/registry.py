@@ -4,7 +4,7 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from baqylau_extension_api.core import actors, conversation, resources, sessions, shell, telemetry, work
+from baqylau_extension_api.core import actors, conversation, resources, sessions, shell, shell_calls, telemetry, work
 from baqylau_extension_api.core.base import CorePayloadModel
 
 CORE_MODELS: Mapping[str, type[CorePayloadModel]] = MappingProxyType({
@@ -35,6 +35,7 @@ CORE_MODELS: Mapping[str, type[CorePayloadModel]] = MappingProxyType({
     "shell.output_located": shell.ShellOutputLocated,
     "shell.backgrounded": shell.ShellBackgrounded,
     "shell.output_finished": shell.ShellOutputFinished,
+    "shell.call_progressed": shell_calls.ShellCallProgressed,
     "file.accessed": resources.FileAccessed,
     "search.performed": resources.SearchPerformed,
     "skill.started": resources.SkillStarted,

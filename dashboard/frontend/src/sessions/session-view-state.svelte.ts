@@ -129,6 +129,7 @@ function highestRow(
 
 export class SessionViewState {
   private stream: SessionStream | null = null;
+  private resumedAt: number | null = null;
   private streamSignal: AbortSignal | null = null;
   private applicationRequest = 0;
   private backgroundReads = new AbortController();
@@ -323,6 +324,7 @@ export class SessionViewState {
       return;
     }
     if (cancelled(signal)) return;
+    this.snapshotRecovery.opened();
     this.applySnapshot(snapshot);
     this.cursor = snapshot.cursor;
     const background = this.backgroundReads.signal;
@@ -508,10 +510,8 @@ export class SessionViewState {
 
   resume(): void {
     if (this.stream === null && this.streamState !== 'paused') return;
-    const signal = this.streamSignal;
-    if (signal === null || signal.aborted) return;
-    this.streamRecovery.opened();
-    this.connect(this.cursor, signal);
+    this.resumedAt = performance.now();
+    this.streamRecovery.resume();
     if (!socketAvailable())
       void this.loadApplication(this.backgroundReads.signal);
   }
@@ -747,7 +747,6 @@ export class SessionViewState {
 
   private connect(cursor: number, signal: AbortSignal): void {
     if (!socketAvailable() && typeof EventSource === 'undefined') return;
-    this.streamSignal = signal;
     this.stream?.close();
     if (document.visibilityState === 'hidden') {
       this.stream = null;
@@ -865,6 +864,25 @@ export class SessionViewState {
     this.reconcilePendingActions(entries);
     const current = this.entries;
     this.entries = prependLiveEntries(current, entries);
+    if (this.resumedAt !== null && entries.length > 0) {
+      const start = this.resumedAt;
+      this.resumedAt = null;
+      // Allow a paint between the two frames. This is an estimate.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (
+            this.lifetime.signal.aborted ||
+            this.resumedAt !== null ||
+            document.hidden
+          )
+            return;
+          this.recordBrowserEvent('session.first_paint', {
+            elapsed_ms: Math.round(performance.now() - start),
+            cursor,
+          });
+        }),
+      );
+    }
     const pushedOut = pushedOutEntries(current, this.entries);
     if (pushedOut.length === 0) return;
     // Live rows pushed the oldest rows out, so the next older page reads them again.

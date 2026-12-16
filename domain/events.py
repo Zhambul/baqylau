@@ -10,6 +10,7 @@ from domain import (
     event_resource,
     event_session,
     event_shell,
+    event_shell_calls,
     event_telemetry,
     event_work,
 )
@@ -44,6 +45,7 @@ EVENT_TYPES: Mapping[type[EventPayload], str] = MappingProxyType(
         event_shell.ShellOutputLocated: "shell.output_located",
         event_shell.ShellBackgrounded: "shell.backgrounded",
         event_shell.ShellOutputFinished: "shell.output_finished",
+        event_shell_calls.ShellCallProgressed: "shell.call_progressed",
         event_resource.FileAccessed: "file.accessed",
         event_resource.SearchPerformed: "search.performed",
         event_resource.SkillStarted: "skill.started",

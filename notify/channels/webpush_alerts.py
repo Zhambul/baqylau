@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import threading
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 from dashboard import config
 from notify.channels.alert import NOTHING, OK, Alert, alert_text, push_tag
@@ -77,6 +78,11 @@ def _webpush_payload(alert: Alert, badge: int) -> WebPushAlertPayload:
     return WebPushAlertPayload.model_validate(fields, from_attributes=True)
 
 
+def _apple_push(endpoint: str) -> bool:
+    host = urlsplit(endpoint).hostname or ""
+    return host == "push.apple.com" or host.endswith(".push.apple.com")
+
+
 def retract_alert(
     web_push_handle: WebPushHandle,
     badge: int = 0,
@@ -84,29 +90,18 @@ def retract_alert(
     push_signing_key_repository: PushSigningKeyRepository | None = None,
     push_subscription_repository: PushSubscriptionRepository | None = None,
 ) -> str:
-    """Retract alert.
+    """Close alerts on services that permit silent pushes.
 
-    Close the delivered banner by pushing a RESOLVE message to the same
-        subscriptions; sw.js closes everything under the tag and shows nothing.
-
-        That "shows nothing" is the load-bearing risk of this whole path: an iOS
-        subscription is `userVisibleOnly`, and WebKit may answer a push that raises
-        no notification with a generic placeholder banner — or, if it keeps
-        happening, revoke the subscription. What keeps that survivable is the
-        BUDGET: exactly one resolve per delivered alert (the notifier forgets the
-        record either way), so the silent:visible ratio is bounded at 1:1 rather
-        than being a background chatter channel. BAQYLAU_DASHBOARD_RESOLVE_PUSH=0 turns it
-        off, and the page's own foreground sweep (push-notifications.ts) still clears
-        stale banners on open — so a refused or dropped resolve degrades to "cleared
-        a bit later", never to a wrong badge.
+    Apple requires a visible notification for each push. The app removes
+    obsolete notifications locally when it returns to the foreground.
 
     Returns:
-        Text result.
+        The dispatch status.
 
     """
     if not config.RESOLVE_PUSH:
         return NOTHING
-    subs = web_push_handle.subs
+    subs = [sub for sub in web_push_handle.subs if not _apple_push(sub["endpoint"])]
     if not subs:
         return NOTHING
     payload = WebPushResolvePayload(

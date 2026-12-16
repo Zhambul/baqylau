@@ -21,6 +21,7 @@ Feature: live harness sessions survive a Baqylau restart
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -52,6 +53,7 @@ Feature: live harness sessions survive a Baqylau restart
 
     Examples:
       | harness     | model                           | worker   |
+      | grok | muse-ember-1.1 | lead |
       | codex       | gpt-5.6-luna                    | lead     |
       | codex       | gpt-5.6-luna                    | subagent |
       | claude_code | haiku                           | lead     |
@@ -126,6 +128,7 @@ Feature: live harness sessions survive a Baqylau restart
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |

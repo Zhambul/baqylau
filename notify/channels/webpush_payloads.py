@@ -30,6 +30,7 @@ class WebPushAlertPayload(BaseModel):
     kind: str | None
     url: str
     badge: int
+    device_id: str = ""
 
 
 @dataclasses.dataclass(frozen=True)

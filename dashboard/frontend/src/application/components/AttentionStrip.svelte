@@ -48,7 +48,6 @@
   );
 
   $effect(() => {
-    document.body.classList.toggle('attn-on', live.length > 0);
     document.title =
       asking > 0 ? `(${String(asking)}) ${BASE_TITLE}` : BASE_TITLE;
     const favicon = document.querySelector<HTMLLinkElement>('#favicon');
@@ -59,7 +58,12 @@
   });
 </script>
 
-<div id="attn" hidden={live.length === 0}>
+<div
+  id="attn"
+  hidden={live.length === 0 &&
+    appState.listState !== 'idle' &&
+    appState.listState !== 'loading'}
+>
   {#if asking > 0}
     <span class="alead ask">{asking} asking</span>
   {/if}

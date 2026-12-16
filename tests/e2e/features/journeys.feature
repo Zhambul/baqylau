@@ -36,6 +36,7 @@ Feature: sessions cross dashboard and terminal boundaries
 
     Examples:
       | harness     | model                           | worker   |
+      | grok | muse-ember-1.1 | lead |
       | codex       | gpt-5.6-luna                    | lead     |
       | codex       | gpt-5.6-luna                    | subagent |
       | claude_code | haiku                           | lead     |
@@ -60,6 +61,9 @@ Feature: sessions cross dashboard and terminal boundaries
 
     Examples:
       | harness     | model                           | start_origin | continue_origin |
+      | grok | muse-ember-1.1 | dashboard | terminal |
+      | grok | muse-ember-1.1 | terminal | dashboard |
+      | grok | muse-ember-1.1 | dashboard | dashboard |
       | codex       | gpt-5.6-luna                    | dashboard    | dashboard       |
       | codex       | gpt-5.6-luna                    | terminal     | dashboard       |
       | codex       | gpt-5.6-luna                    | dashboard    | terminal        |
@@ -99,6 +103,9 @@ Feature: sessions cross dashboard and terminal boundaries
 
     Examples:
       | harness     | model                           | account_mode | start_origin | resume_origin |
+      | grok | muse-ember-1.1 | no | dashboard | terminal |
+      | grok | muse-ember-1.1 | no | terminal | dashboard |
+      | grok | muse-ember-1.1 | no | terminal | terminal |
       | codex       | gpt-5.6-luna                    | no           | dashboard    | terminal      |
       | codex       | gpt-5.6-luna                    | no           | terminal     | dashboard     |
       | codex       | gpt-5.6-luna                    | no           | terminal     | terminal      |
@@ -126,6 +133,7 @@ Feature: sessions cross dashboard and terminal boundaries
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -151,6 +159,7 @@ Feature: sessions cross dashboard and terminal boundaries
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -175,6 +184,7 @@ Feature: sessions cross dashboard and terminal boundaries
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -203,6 +213,7 @@ Feature: sessions cross dashboard and terminal boundaries
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |

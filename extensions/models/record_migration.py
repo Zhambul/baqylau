@@ -62,7 +62,7 @@ def validate_record_sources(manifest: ExtensionManifest, sources: tuple[RecordSo
     for source in sources:
         target = _target(manifest, source.collection)
         if target is None or RecordMigrationPath(
-            source_schema=source.source_schema, target_schema=target, collection=source.collection,
+            kind="records", source_schema=source.source_schema, target_schema=target, collection=source.collection,
         ) not in manifest.migration_paths:
             message = "the exact record migration path is not declared"
             raise ExtensionContractError(message)

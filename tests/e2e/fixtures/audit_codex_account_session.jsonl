@@ -1,0 +1,16 @@
+{"type":"session_meta","payload":{"session_id":"session-one","id":"session-one","account_scoped":true,"creator_user_id":"user-one","creator_account_id":"account-one","cwd":"/work"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn-one","turn_attribution":{"root_turn_id":"turn-one"}}}
+{"type":"response_item","payload":{"type":"additional_tools","role":"developer","id":"tools-one","tools":[{"name":"functions"}]}}
+{"type":"turn_context","payload":{"turn_id":"turn-one","cyber_access_program":"none"}}
+{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model":"gpt-5.6-luna","requested_approvals_reviewer":"user","guardian_retention":{"assistant_record_bytes":0}}}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Check the session"}],"internal_chat_message_metadata_passthrough":{"content_item_metadata":[{"provenance":{"type":"user"}}]}}}
+{"type":"response_item","payload":{"type":"function_call","status":"completed","name":"exec_command","call_id":"call-one","arguments":"{\"cmd\":\"pwd\"}"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"call-one","output":"/work"}}
+{"type":"event_msg","payload":{"type":"item_completed","content_token_count":4,"item":{"type":"AgentMessage","id":"message-one"}}}
+{"type":"response_item","payload":{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Session is ready","annotations":[],"logprobs":[]}]}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"last_usage_includes_reasoning":true,"total_token_usage":{"input_tokens":16,"output_tokens":4,"total_tokens":20}}}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-one","root_turn_id":"turn-one"}}
+{"type":"retained_context","payload":{"type":"verified_answer","turn_id":"turn-one","call_id":"exec-one","questions":[{"question":"Which colour?","answer":"Blue"}],"acceptance_order":5}}
+{"type":"response_item","payload":{"type":"function_call_output","id":"goal-one","name":"goal_objective","namespace":"agent","output":"Check the session"}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-failed","command":["/bin/zsh","-lc","pwd"],"source":"unified_exec_startup","status":"failed","aggregated_output":"Failed to create unified exec process","exit_code":-1}}}
+{"type":"response_item","payload":{"type":"configuration_update","reasoning":{"effort":"low"}}}

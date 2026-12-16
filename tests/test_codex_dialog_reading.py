@@ -37,12 +37,12 @@ def test_picker_cursor_is_not_a_past_prompt() -> None:
     modeldialog.set_model_effort(
         cast("ComposerDriver", picker),
         WindowId("win"),
-        model="gpt-5.6-sol",
+        model="gpt-6.2-sol",
         effort=None,
         sleep=lambda _seconds: None,
     )
 
-    assert picker.chosen[0] == "gpt-5.6-sol (default)"
+    assert picker.chosen[0] == "gpt-6.2-sol (default)"
 
 
 def test_composer_holds_text_across_paragraphs() -> None:
@@ -64,3 +64,10 @@ def test_rewind_selection_is_the_highlight() -> None:
 
     assert backtrack.selected_prompt(screen, "Write the tests")
     assert not backtrack.selected_prompt(screen, "Add the parser")
+
+
+def test_rewind_without_transcript_header() -> None:
+    """Read the navigation footer in Codex 0.177."""
+    screen = "\u203a First prompt\n  Browsing transcript · ←→/hl prompts · ↵ rewind · esc back"
+    assert backtrack.transcript_open(screen)
+    assert not backtrack.transcript_open("\u203a Browsing transcript · ↵ rewind")

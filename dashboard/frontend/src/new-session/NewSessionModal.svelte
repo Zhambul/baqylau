@@ -28,6 +28,12 @@
     NewSessionSeed,
     ResumableSession,
   } from './model';
+  import {
+    commonHome,
+    directoryLabel,
+    directoryPath,
+    isSuggestedDirectory,
+  } from './directories';
   import CustomSelect from './CustomSelect.svelte';
   import ResumePicker from './ResumePicker.svelte';
 
@@ -80,6 +86,7 @@
     appState.harnesses.filter((harness) => harness.launchable),
   );
   let directoryChoices = $state<readonly string[]>([]);
+  const home = $derived(commonHome([initial.directory, ...directoryChoices]));
   let directoryQuery = $state('');
   const matchingDirectories = $derived(
     directoryChoices.filter(
@@ -216,7 +223,7 @@
     const controller = new AbortController();
     void readSessionDirectories(controller.signal)
       .then((directories) => {
-        directoryChoices = directories;
+        directoryChoices = directories.filter(isSuggestedDirectory);
       })
       .catch(() => undefined);
     return () => {
@@ -310,6 +317,10 @@
   }
 
   function selectResume(row: ResumableSession): void {
+    appState.audit.record(row.sessionId, 'resume.selected', {
+      harness: row.harness,
+      active: row.active,
+    });
     if (launchableHarnesses.some((item) => item.name === row.harness))
       harness = row.harness;
     modelId = row.model?.id ?? modelId;
@@ -446,6 +457,8 @@
       prompt.trim().length === 0 &&
       attachments.length === 0
     ) {
+      if (!fresh)
+        appState.audit.record(resumeSessionId, 'resume.missingMessage');
       failure = `${currentHarness.displayName} needs a first message`;
       return;
     }
@@ -530,7 +543,7 @@
         <label class="nslabel" for="new-session-directory">directory</label>
         <input
           id="new-session-directory"
-          bind:value={workingDirectory}
+          value={directoryLabel(workingDirectory, home)}
           class="nsinput"
           type="text"
           autocomplete="off"
@@ -541,7 +554,8 @@
             directoryQuery = '';
             directoryMenu = true;
           }}
-          oninput={() => {
+          oninput={(event) => {
+            workingDirectory = directoryPath(event.currentTarget.value, home);
             directoryQuery = workingDirectory;
             directoryMenu = true;
           }}
@@ -561,7 +575,7 @@
                 onclick={() => {
                   workingDirectory = directory;
                   settleDirectory();
-                }}>{directory}</button
+                }}>{directoryLabel(directory, home)}</button
               >
             {/each}
           </div>

@@ -9,6 +9,7 @@ from audit.recorder import AuditRecorder
 from harness.services.control_contract import ControlEffects, InterruptMarker
 from harness.services.control_types import AutomaticSessionNaming, SessionFinder, SessionRenaming
 from repository.contract.session_data import SessionDataRepository
+from repository.contract.workspace import SessionWorkspaceRepository
 from terminal.adapter import TerminalAdapter
 from terminal.contract import TerminalPlugin
 
@@ -26,3 +27,4 @@ class ControlServiceDependencies:
     control_effect_recorder: ControlEffects
     automatic_session_naming: AutomaticSessionNaming
     session_renaming: SessionRenaming
+    workspaces: SessionWorkspaceRepository | None = None

@@ -5,6 +5,7 @@ type Schemas = components['schemas'];
 
 export type WebView = Schemas['WebViewResponse'];
 export type WebViews = Schemas['WebViewsResponse'];
+export type FeedCount = Schemas['FeedCountResponse'];
 type EncodedDocument = Schemas['EncodedDocument'];
 type ExtensionScope = Schemas['RelatedScopesResponse']['scopes'][number];
 

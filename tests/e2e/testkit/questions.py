@@ -25,6 +25,12 @@ def native_question_prompt(spec: SessionSpec, prompt: str) -> str:
         AssertionError: If the harness has no question adapter.
 
     """
+    if spec.harness == "grok":
+        return (
+            "Use ask_user_question. Use exact labels without descriptions in the label. "
+            "Use a specific title and IDs for the project settings. If Grok rejects a placeholder, "
+            f"retry with a more specific title and IDs. {prompt}"
+        )
     if spec.harness == "codex":
         instruction = (
             "Use request_user_input exactly once. If its result contains a "

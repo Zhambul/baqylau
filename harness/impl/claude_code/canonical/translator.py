@@ -25,6 +25,7 @@ from harness.impl.claude_code.canonical import (
 
 from harness.impl.claude_code import shell
 from harness.impl.claude_code.canonical import (
+    output_chunks,
     toolcalls,
     transcript,
     transcript_start,
@@ -193,7 +194,8 @@ class _ClaudeSourceTranslation(_ClaudeTranslatorState):
 
     def _translate(self, raw_event: raw_events.RawEvent) -> raw_events.TranslationResult:
         if raw_event.source_type == "foreground_output":
-            return self._translate_output_chunk(raw_event)
+            # A copy of a captured call's own output gives call facts; another copy gives shell output.
+            return output_chunks.call_output(raw_event) or self._translate_output_chunk(raw_event)
         try:
             translated = self._translate_json(raw_event)
         except UnicodeDecodeError as error:

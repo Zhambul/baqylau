@@ -23,6 +23,7 @@ from __future__ import annotations
 import os
 from dataclasses import replace
 
+from domain.ids import WindowId
 from terminal.models import values
 from terminal.processes import with_descendants
 from tests.fake_terminal import window
@@ -84,3 +85,12 @@ def test_one_read_confirms_no_new_owner() -> None:
 
     assert not scans.displaced_in_one_read((_tagged(OWNER, cli),))
     assert scans.displaced((_tagged(OWNER, cli),)) == [NEW]
+
+
+def test_tag_of_session_in_another_window_is_stale() -> None:
+    """Keep the live process when the tagged session has a different window."""
+    cli = os.getpid()
+    moved = replace(cli_session(NEW, os.getppid()), terminal_window_id=WindowId("2"))
+    scans = Scans((moved, cli_session(OLD, cli)))
+
+    assert not scans.displaced((_tagged(NEW, cli),))

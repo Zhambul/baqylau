@@ -167,6 +167,15 @@ class UserRecord(BaseModel):
     # content of the result already holds the error text, so nothing here
     # reads it.
     tool_result_file_refusal: Annotated[ForeignMetadata | None, Field(alias="toolResultFileRefusal")] = None
+    # Claude Code 2.1.333 or earlier tells how to repair a refused tool call
+    # (binary: {"kind": "allow_rule", "tool": ...}, {"kind": "advice_to_claude"},
+    # "memory_paused", "sandbox_violation", "auth_expired", "mcp_needs_auth"
+    # with "servers", and more). It also names the slash command of a Skill
+    # call that runs only when the person types it (binary: the command name).
+    # No live record and no e2e record has them yet. The content of the result
+    # already holds the error text, so nothing here reads them.
+    tool_result_remedy: Annotated[ForeignMetadata | None, Field(alias="toolResultRemedy")] = None
+    tool_result_typed_command: Annotated[str | None, Field(alias="toolResultTypedCommand")] = None
     # Claude Code 2.1.307 tells whether the sandbox ran the tool call that a
     # tool result answers (corpus: false). Nothing here reads it.
     sandboxed: bool | None = None
@@ -225,6 +234,8 @@ class AssistantRecord(BaseModel):
     tool_limits: Annotated[ToolLimits | None, Field(alias="toolLimits")] = None
     is_aborted_mid_stream: Annotated[bool | None, Field(alias="isAbortedMidStream")] = None
     is_api_error_message: Annotated[bool | None, Field(alias="isApiErrorMessage")] = None
+    api_error_code: Annotated[str | None, Field(alias="apiErrorCode")] = None
+    api_error_type: Annotated[str | None, Field(alias="apiErrorType")] = None
     api_error_status: Annotated[str | int | None, Field(alias="apiErrorStatus")] = None
     # Claude Code 2.1.296 names the API error of a synthetic reply (corpus:
     # "usage_limit_reached") and its rate limit data. `isApiErrorMessage`

@@ -25,6 +25,7 @@ class TurnAbortedPayload(BaseModel):
     """Represent turn aborted payload."""
 
     model_config = FOREIGN
+    root_turn_id: CodexTurnId | None = None
     type: Literal["turn_aborted"] = "turn_aborted"
     turn_id: CodexTurnId | None = None
     reason: str | None = None

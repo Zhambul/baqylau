@@ -10,6 +10,7 @@ import {
 } from '../api/application';
 import { GlobalStream } from '../api/global-stream';
 import { readHarnesses } from '../api/harnesses';
+import { HttpFailure } from '../api/client';
 import { launchSession } from '../api/new-session';
 import { closeSession } from '../api/controls';
 import { readSession, readSessionList } from '../api/session-data';
@@ -70,7 +71,6 @@ export class AppState {
   private globalStream: GlobalStream | null = null;
   // The history view that the loaded list belongs to; null until a reset names one.
   private viewRevision: number | null = null;
-  private globalRecovery: Promise<void> | null = null;
   private readonly streamRecovery = new StreamRecovery(() => {
     const signal = this.lifecycleSignal;
     if (signal === null || signal.aborted) return;
@@ -88,6 +88,7 @@ export class AppState {
   >();
   private harnessRequest: Promise<void> | null = null;
   private applicationStreamSequence = 0;
+  private resumeTimer: ReturnType<typeof setTimeout> | null = null;
   private launchTimer: ReturnType<typeof setTimeout> | null = null;
   private launchGeneration = 0;
   private toastSequence = 0;
@@ -114,6 +115,7 @@ export class AppState {
   route = $state<Route>({ kind: 'list' });
   connection = $state<ConnectionState>('connecting');
   notificationsEnabled = $state(true);
+  updateAvailable = $state(false);
   notificationsBusy = $state(false);
   browserNotificationPermission = $state<
     NotificationPermission | 'unavailable'
@@ -186,13 +188,35 @@ export class AppState {
 
   async initialize(signal: AbortSignal): Promise<void> {
     this.lifecycleSignal = signal;
+    signal.addEventListener(
+      'abort',
+      () => {
+        this.globalStream?.close();
+        this.globalStream = null;
+      },
+      { once: true },
+    );
     this.presence.start();
     void this.push.start().then(() => {
       this.browserNotificationPermission = browserNotificationPermission();
       this.push.present(this.sessions);
     });
     document.addEventListener('visibilitychange', this.refreshWhenVisible);
+    const navigation =
+      typeof PerformanceNavigationTiming === 'undefined'
+        ? undefined
+        : performance.getEntriesByType('navigation')[0];
     this.audit.record(null, 'boot', {
+      navigation:
+        navigation && 'type' in navigation ? String(navigation.type) : null,
+      script:
+        document
+          .querySelector('script[type="module"][src]')
+          ?.getAttribute('src') ?? null,
+      style:
+        document
+          .querySelector('link[rel="stylesheet"]')
+          ?.getAttribute('href') ?? null,
       online: navigator.onLine,
       visibility: document.visibilityState,
     });
@@ -212,7 +236,7 @@ export class AppState {
   }
 
   async loadSessions(signal?: AbortSignal): Promise<void> {
-    this.listState = 'loading';
+    if (this.listState !== 'ready') this.listState = 'loading';
     try {
       const list = await readSessionList(signal);
       this.allSessions = list.sessions;
@@ -379,6 +403,7 @@ export class AppState {
               next_boot: bootId,
             });
             void this.audit.flush();
+            void this.checkForUpdate(signal);
             this.bootId = bootId;
             this.globalStream?.close();
             this.globalStream = null;
@@ -402,14 +427,30 @@ export class AppState {
         },
       },
     );
-    signal.addEventListener(
-      'abort',
-      () => {
-        this.globalStream?.close();
-        this.globalStream = null;
-      },
-      { once: true },
-    );
+  }
+
+  private async checkForUpdate(signal: AbortSignal): Promise<void> {
+    try {
+      const response = await fetch('/', { cache: 'no-store', signal });
+      if (!response.ok) return;
+      const next = new DOMParser().parseFromString(
+        await response.text(),
+        'text/html',
+      );
+      const assets = (page: Document) =>
+        Array.from(
+          page.querySelectorAll(
+            'script[type="module"][src], link[rel="stylesheet"]',
+          ),
+          (element) =>
+            element.getAttribute('src') ?? element.getAttribute('href'),
+        ).join(' ');
+      const build = assets(next);
+      if (build && !signal.aborted)
+        this.updateAvailable = build !== assets(document);
+    } catch {
+      // A server restart can interrupt this optional check.
+    }
   }
 
   /** Read a new list and application, then reopen the stream from them. */
@@ -498,6 +539,13 @@ export class AppState {
     this.adoptingSessions.add(id);
     try {
       const snapshot = await readSession(id);
+      if (this.pendingLaunch?.input.resumeSessionId === id) {
+        this.audit.record(id, 'resume.snapshot', {
+          state: snapshot.session.state,
+          live: snapshot.live,
+          cursor: snapshot.cursor,
+        });
+      }
       if (!snapshot.live) return;
       if (
         !this.allSessions.some(
@@ -539,13 +587,13 @@ export class AppState {
     this.navigate({ kind: 'launching' });
     this.launchTimer = setTimeout(() => {
       if (this.pendingLaunch?.generation !== watch.generation) return;
+      this.auditResume(watch, 'timeout');
+      this.clearLaunchTimer();
       this.pendingLaunch = null;
       this.launchFailure = 'the session never appeared';
     }, LAUNCH_TIMEOUT_MS);
     try {
-      const result = await launchSession(input);
-      if (result.status !== 'started')
-        throw new Error(result.reason ?? 'the launch was rejected');
+      const result = await this.requestLaunch(watch);
       if (this.ownsLaunch(watch.generation)) {
         this.pendingLaunch = {
           ...watch,
@@ -557,10 +605,14 @@ export class AppState {
           },
         };
         this.resolvePendingLaunch();
+        if (input.resumeSessionId !== null)
+          void this.checkResume(watch.generation, input.resumeSessionId);
       }
     } catch (error) {
-      if (this.ownsLaunch(watch.generation)) this.pendingLaunch = null;
-      this.clearLaunchTimer();
+      if (this.ownsLaunch(watch.generation)) {
+        this.pendingLaunch = null;
+        this.clearLaunchTimer();
+      }
       this.launchFailure =
         error instanceof Error ? error.message : String(error);
       if (this.route.kind === 'launching') this.navigate({ kind: 'list' });
@@ -579,21 +631,24 @@ export class AppState {
     this.pendingLaunch = watch;
     this.launchTimer = setTimeout(() => {
       if (!this.ownsLaunch(watch.generation)) return;
+      this.auditResume(watch, 'timeout');
       this.pendingLaunch = null;
       this.clearLaunchTimer();
       timedOut();
     }, LAUNCH_TIMEOUT_MS);
     try {
-      const result = await launchSession(input);
-      if (result.status !== 'started')
-        throw new Error(result.reason ?? 'the launch was rejected');
+      const result = await this.requestLaunch(watch);
       if (this.ownsLaunch(watch.generation)) {
         this.pendingLaunch = { ...watch, windowId: result.windowId };
         this.resolvePendingLaunch();
+        if (input.resumeSessionId !== null)
+          void this.checkResume(watch.generation, input.resumeSessionId);
       }
     } catch (error) {
-      if (this.ownsLaunch(watch.generation)) this.pendingLaunch = null;
-      this.clearLaunchTimer();
+      if (this.ownsLaunch(watch.generation)) {
+        this.pendingLaunch = null;
+        this.clearLaunchTimer();
+      }
       throw error;
     }
   }
@@ -606,25 +661,70 @@ export class AppState {
     this.newSessionRequest = { sequence: Date.now(), workingDirectory };
   }
 
+  private auditResume(
+    watch: PendingLaunch,
+    phase: string,
+    details: TelemetryFields = {},
+  ): void {
+    const id = watch.input.resumeSessionId;
+    if (id === null) return;
+    this.audit.record(id, `resume.${phase}`, {
+      generation: watch.generation,
+      harness: watch.input.harness,
+      elapsed_ms: Date.now() - watch.startedAt,
+      ...details,
+    });
+  }
+
+  private async requestLaunch(watch: PendingLaunch) {
+    this.auditResume(watch, 'request', {
+      characters: watch.input.initialText?.length ?? 0,
+      attachments: watch.input.attachments.length,
+    });
+    try {
+      const result = await launchSession(watch.input);
+      if (result.status !== 'started')
+        throw new Error(result.reason ?? 'the launch was rejected');
+      this.auditResume(watch, 'started', { window_id: result.windowId });
+      return result;
+    } catch (error) {
+      this.auditResume(watch, 'failed', {
+        status: error instanceof HttpFailure ? error.status : null,
+        error: message(error),
+      });
+      throw error;
+    }
+  }
+
+  // The running event can arrive before the terminal has the session tag.
+  // Later actor updates do not repeat that event.
+  private async checkResume(
+    generation: number,
+    id: SessionSnapshot['session']['sessionId'],
+  ): Promise<void> {
+    if (!this.ownsLaunch(generation)) return;
+    await this.adoptSession(id);
+    if (!this.ownsLaunch(generation)) return;
+    this.resumeTimer = setTimeout(() => {
+      void this.checkResume(generation, id);
+    }, 1000);
+  }
+
   private resolvePendingLaunch(): void {
     const watch = this.pendingLaunch;
     if (watch === null) return;
-    const matched =
-      (watch.input.resumeSessionId === null
-        ? undefined
-        : this.sessions.find(
-            (snapshot) =>
-              snapshot.session.sessionId === watch.input.resumeSessionId,
-          )) ??
-      this.sessions.find((snapshot) => {
-        const id = snapshot.session.sessionId;
-        return (
-          snapshot.session.workingDirectory === watch.input.workingDirectory &&
-          (!watch.knownSessionIds.has(id) ||
-            (snapshot.live && !watch.liveSessionIds.has(id)))
-        );
-      });
+    const matched = this.sessions.find((snapshot) => {
+      const id = snapshot.session.sessionId;
+      if (watch.input.resumeSessionId !== null)
+        return snapshot.live && id === watch.input.resumeSessionId;
+      return (
+        snapshot.session.workingDirectory === watch.input.workingDirectory &&
+        (!watch.knownSessionIds.has(id) ||
+          (snapshot.live && !watch.liveSessionIds.has(id)))
+      );
+    });
     if (matched === undefined) return;
+    this.auditResume(watch, 'matched', { quiet: watch.quiet });
     this.pendingLaunch = null;
     this.clearLaunchTimer();
     if (watch.quiet) return;
@@ -661,6 +761,8 @@ export class AppState {
   }
 
   private clearLaunchTimer(): void {
+    if (this.resumeTimer !== null) clearTimeout(this.resumeTimer);
+    this.resumeTimer = null;
     if (this.launchTimer === null) return;
     clearTimeout(this.launchTimer);
     this.launchTimer = null;
@@ -771,29 +873,11 @@ export class AppState {
       this.activeSession?.pause();
       return;
     }
+    this.audit.record(this.activeSession?.sessionId ?? null, 'page.visible');
     this.activeSession?.resume();
-    if (this.connection !== 'connected') this.recoverGlobalStream();
+    // Initialization and history resets open their own stream after the list loads.
+    if (this.globalStream !== null) this.streamRecovery.resume();
   };
-
-  private recoverGlobalStream(): void {
-    const signal = this.lifecycleSignal;
-    if (signal === null || signal.aborted || this.globalRecovery !== null)
-      return;
-    this.globalStream?.close();
-    this.globalStream = null;
-    this.connection = 'connecting';
-    const recovery = this.loadSessions(signal).then(() => {
-      if (signal.aborted) return;
-      this.openGlobalStream(
-        this.listState === 'ready' ? this.sessionCursor : 0,
-        signal,
-      );
-    });
-    this.globalRecovery = recovery;
-    void recovery.finally(() => {
-      if (this.globalRecovery === recovery) this.globalRecovery = null;
-    });
-  }
 
   private connectionFacts(): TelemetryFields {
     return {

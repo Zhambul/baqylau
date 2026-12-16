@@ -17,30 +17,48 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 // leaves the banner up forever.
 const tagFor = (sessionId) => "baqylau-" + (sessionId || "");
 
-// Close every notification this session's alert is showing. This is the
-// RETRACTION: the server sends a
-// `type:"resolve"` push once the session stops needing you, and the banner goes
-// away without you having touched it.
-//
-// It deliberately shows NOTHING afterwards, which is the one place this worker
-// knowingly bends the userVisibleOnly contract an iOS subscription is made
-// under. WebKit may answer a push that raises no notification with a generic
-// placeholder, and can revoke the subscription if it becomes a habit. Two
-// things keep that survivable: the server sends at most ONE resolve per
-// delivered alert (bounded 1:1 against visible pushes, not background chatter),
-// and BAQYLAU_DASHBOARD_RESOLVE_PUSH=0 turns it off. If a resolve is ever refused or
-// dropped, app.js's foreground sweep still clears the stale banner on next open.
+// Apple subscriptions use local cleanup when the app returns.
 function resolveAlert(d) {
   return self.registration.getNotifications({ tag: d.tag || tagFor(d.session_id) })
     .then((ns) => ns.forEach((n) => n.close()))
     .catch(() => {});
 }
 
-// A push arrives as the JSON the server encrypted (notify/channels.py):
-// an ALERT {title, body, sessionId, url, badge} or a RETRACTION {type:"resolve", sessionId,
-// tag, badge}. userVisibleOnly subscriptions MUST show a notification for every
-// push, so a missing/blank payload still surfaces one — the resolve is the sole
-// deliberate exception (see resolveAlert).
+// The system can accept a notification without displaying a banner.
+async function reportPush(d, received, result, error) {
+  try {
+    const event = (name, timestamp, details) => ({
+      name, timestamp, session_id: d.session_id || null, details,
+    });
+    await fetch("/api/application/browser-events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({
+        client_id: "service-worker",
+        device_id: d.device_id || "unknown",
+        events: [
+          event("push.received", received, { kind: d.kind || "" }),
+          event(result, Date.now(), { error: error?.name || "" }),
+        ],
+      }),
+    });
+  } catch {
+    // A telemetry failure must not change notification delivery.
+  }
+}
+
+async function showAlert(d, title, options) {
+  const received = Date.now();
+  try {
+    await self.registration.showNotification(title, options);
+  } catch (error) {
+    await reportPush(d, received, "push.failed", error);
+    throw error;
+  }
+  await reportPush(d, received, "push.accepted");
+}
+
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = {}; }
@@ -56,7 +74,7 @@ self.addEventListener("push", (e) => {
       .catch(() => {});
   }
   if (d.type === "resolve") { e.waitUntil(resolveAlert(d)); return; }
-  e.waitUntil(self.registration.showNotification(title, {
+  e.waitUntil(showAlert(d, title, {
     body,
     // tag collapses repeat alerts for the same session into one banner (a
     // re-fired asking/done replaces rather than stacks), and is what a resolve

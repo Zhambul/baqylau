@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""The record fields that Codex 0.156 added are accepted."""
+"""Read fields from different versions of Codex."""
 
 import json
 from pathlib import Path
@@ -23,7 +23,14 @@ def test_header_with_workspace_roots_is_a_lead(tmp_path: Path) -> None:
         "timestamp": "2026-09-25T15:10:15.527Z",
         "ordinal": 0,
         fixture.TYPE_FIELD: "session_meta",
-        fixture.PAYLOAD_FIELD: {"id": SESSION_ID, "session_id": SESSION_ID, "runtime_workspace_roots": [str(tmp_path)]},
+        fixture.PAYLOAD_FIELD: {
+            "id": SESSION_ID,
+            "session_id": SESSION_ID,
+            "runtime_workspace_roots": [str(tmp_path)],
+            "account_scoped": True,
+            "creator_user_id": "user-one",
+            "creator_account_id": "account-one",
+        },
     }
     rollout.write_text(f"{json.dumps(header)}\n", encoding=fixture.TEXT_ENCODING)
     assert source_catalog.lead_rollout(str(rollout))
@@ -48,7 +55,11 @@ def test_header_with_workspace_roots_is_a_lead(tmp_path: Path) -> None:
     },
     {
         fixture.TYPE_FIELD: "compacted",
-        fixture.PAYLOAD_FIELD: {"message": "", "replacement_history_metadata": [{"client_authored": False}]},
+        fixture.PAYLOAD_FIELD: {
+            "message": "",
+            "replacement_history_metadata": [{"client_authored": False}],
+            "resume_metadata": {},
+        },
     },
     {
         fixture.TYPE_FIELD: "turn_context",

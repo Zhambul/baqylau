@@ -12,11 +12,14 @@ from starlette.requests import ClientDisconnect
 from api.common.models.fields import HarnessNamePath
 from api.responses import errors
 from app import provider_audit_storage, provider_harness_sessions
+from app.provider_extension_registry import Registry
 from audit.harness_documents import HarnessErrorAudit
 from domain.ids import AccountId, HarnessName, WindowId
+from extensions.shell_captures import registry_captures
 from harness.hooks import gateway as hook_gateway, headers
 from harness.models.hooks import (
     HarnessHookRequest,
+    ShellCapture,
 )
 
 router = APIRouter()
@@ -29,7 +32,12 @@ HOOK_RESPONSES = errors(
 )
 
 
-def _hook_request(request: Request, payload: bytes) -> HarnessHookRequest:
+def _shell_captures(registry: Registry) -> tuple[ShellCapture, ...]:
+    # A registry that closes for shutdown gives no captures, and the hook is still recorded.
+    return tuple(ShellCapture(capture.program, capture.skipped) for capture in registry_captures(registry))
+
+
+def _hook_request(request: Request, payload: bytes, captures: tuple[ShellCapture, ...]) -> HarnessHookRequest:
     process_header = (request.headers.get(headers.CLIENT_PROCESS_HEADER) or "").strip()
     return HarnessHookRequest(
         payload=payload,
@@ -48,6 +56,7 @@ def _hook_request(request: Request, payload: bytes) -> HarnessHookRequest:
         account_display_name=request.headers.get(headers.ACCOUNT_NAME_HEADER) or None,
         launch_model=request.headers.get(headers.LAUNCH_MODEL_HEADER) or None,
         launch_effort=request.headers.get(headers.LAUNCH_EFFORT_HEADER) or None,
+        shell_captures=captures,
     )
 
 
@@ -60,6 +69,7 @@ async def record_hook_delivery(
     request: Request,
     gateway: provider_harness_sessions.HookGateway,
     audit: provider_audit_storage.Recorder,
+    registry: Registry,
 ) -> Response:
     """One pushed hook delivery: exact stdin bytes in, the reply bytes out.
 
@@ -72,7 +82,8 @@ async def record_hook_delivery(
 
     The headers are read verbatim — every value is what the client OBSERVED, and
     the interpretation of it (the CLI pid behind a client pid, a valid account
-    slug) happens below this, where the vocabulary lives.
+    slug) happens below this, where the vocabulary lives. The programs that the
+    enabled packages capture come from the published runtime.
 
     Returns:
         The response.
@@ -92,7 +103,7 @@ async def record_hook_delivery(
         output = await concurrency.run_in_threadpool(
             gateway.record,
             harness_name,
-            _hook_request(request, payload),
+            _hook_request(request, payload, _shell_captures(registry)),
         )
     except hook_gateway.UnknownHookHarnessError as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error

@@ -47,7 +47,8 @@ export class BrowserAudit {
     sessionId: SessionId | null = null,
     details: TelemetryFields = {},
   ): void {
-    if (this.streamStates.get(label) === connected) return;
+    // A return to the page can open a new stream without a prior error.
+    if (!connected && this.streamStates.get(label) === false) return;
     this.streamStates.set(label, connected);
     this.record(sessionId, connected ? 'sse.open' : 'sse.drop', {
       stream: label,

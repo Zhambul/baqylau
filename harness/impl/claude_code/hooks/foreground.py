@@ -12,14 +12,13 @@ from typing import TYPE_CHECKING
 from domain import event_shell, work_state
 from harness.impl.claude_code import ids as claude_ids, shell
 from harness.impl.claude_code.canonical import records
-from harness.impl.claude_code.hooks.command_reply import HookReply
+from harness.impl.claude_code.hooks import call_copies, command_reply
 
 if TYPE_CHECKING:
     from domain.ids import SessionId, ShellId
+    from harness.models.hooks import ShellCapture
 
-CHUNK_SOURCE_TYPE = "foreground_output"
-PRIVATE_DIRECTORY_MODE = 0o700
-PRIVATE_FILE_MODE = 0o600
+CHUNK_SOURCE_TYPE = call_copies.CHUNK_SOURCE_TYPE
 # The only permission mode in which Claude Code allows each call itself.
 BYPASS_PERMISSIONS_MODE = "bypassPermissions"
 # Claude Code 2.1.299 puts its temporary files in CLAUDE_CODE_TMPDIR, or in
@@ -66,18 +65,8 @@ class PreparedForegroundCommand:
             The hook reply and the directive to follow the output until the shell finishes.
 
         """
-        source_path = cls._source_path(session_id, shell_id)
-        Path(source_path).parent.mkdir(
-            mode=PRIVATE_DIRECTORY_MODE,
-            exist_ok=True,
-            parents=True,
-        )
-        descriptor = os.open(
-            source_path,
-            os.O_WRONLY | os.O_CREAT | os.O_APPEND,
-            PRIVATE_FILE_MODE,
-        )
-        os.close(descriptor)
+        source_path = cls.source_path(session_id, shell_id)
+        call_copies.create_copy(source_path)
         location = event_shell.ShellOutputLocated(
             shell_id=claude_ids.shell_id_from_claude_code(
                 claude_ids.ClaudeCodeShellId(shell_id),
@@ -91,7 +80,7 @@ class PreparedForegroundCommand:
             until=work_state.ShellFollowUntil.SHELL_FINISHED,
         )
         return cls(
-            HookReply.encode_command(
+            command_reply.HookReply.encode_command(
                 delivery,
                 shell.copy_output_to(command, source_path),
             ),
@@ -99,7 +88,13 @@ class PreparedForegroundCommand:
         )
 
     @classmethod
-    def _source_path(cls, session_id: SessionId, shell_id: ShellId) -> str:
+    def source_path(cls, session_id: SessionId, shell_id: ShellId) -> str:
+        """Return the path of the copy of one foreground command's output.
+
+        Returns:
+            The path, under the Claude config folder.
+
+        """
         configured_directory = os.environ.get("CLAUDE_CONFIG_DIR")
         configuration_directory = Path(configured_directory) if configured_directory else Path("~/.claude").expanduser()
         session_identity = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
@@ -153,7 +148,7 @@ class _ForegroundCommand:
         locations = (self._redirected_location(target, shell_id, shell_follow_until) for target in targets)
         return tuple(location for location in locations if location is not None)
 
-    def prepare(self, delivery: bytes) -> PreparedForegroundCommand | None:
+    def prepare(self, delivery: bytes, captures: tuple[ShellCapture, ...]) -> PreparedForegroundCommand | None:
         if not self.command.strip() or self.shell_arguments.run_in_background:
             return None
         native_session_id, call_id = self._native_ids(
@@ -161,22 +156,32 @@ class _ForegroundCommand:
         )
         shell_id = claude_ids.shell_id_from_claude_code_call(call_id)
         locations = self.redirected_locations(work_state.ShellFollowUntil.SHELL_FINISHED)
-        if locations:
-            # The command writes these files itself, so it stays as it is.
-            return PreparedForegroundCommand(b"", locations)
         # An observer must not change the permission decision of the harness.
         # Claude Code 2.1.299 checks a changed input with no decision against
         # its own rules, and it asks about the process substitution of the
         # copy in each mode that can ask. So the command is changed only in
         # the mode in which Claude Code allows each call itself.
         if self.hook_payload.permission_mode != BYPASS_PERMISSIONS_MODE:
-            return None
-        return PreparedForegroundCommand.fallback(
-            delivery,
-            self.command,
-            claude_ids.session_id_from_claude_code(native_session_id),
-            shell_id,
-        )
+            return PreparedForegroundCommand(b"", locations) if locations else None
+        session_id = claude_ids.session_id_from_claude_code(native_session_id)
+        return self._rewritten(delivery, captures, session_id, shell_id, locations)
+
+    def _rewritten(
+        self,
+        delivery: bytes,
+        captures: tuple[ShellCapture, ...],
+        session_id: SessionId,
+        shell_id: ShellId,
+        locations: tuple[event_shell.ShellOutputLocated, ...],
+    ) -> PreparedForegroundCommand:
+        shell_copy = PreparedForegroundCommand.source_path(session_id, shell_id)
+        copied = call_copies.copied_calls(self.command, captures, shell_copy, shell_id)
+        if locations:
+            # The command writes these files itself, so only its captured calls change.
+            reply = command_reply.HookReply.encode_command(delivery, copied.command) if copied.locations else b""
+            return PreparedForegroundCommand(reply, (*locations, *copied.locations))
+        prepared = PreparedForegroundCommand.fallback(delivery, copied.command, session_id, shell_id)
+        return PreparedForegroundCommand(prepared.reply, (*prepared.locations, *copied.locations))
 
     def _native_ids(
         self,
@@ -259,6 +264,7 @@ def redirected_locations(
 def prepare(
     hook_payload: records.HookPayload,
     delivery: bytes,
+    captures: tuple[ShellCapture, ...] = (),
 ) -> PreparedForegroundCommand | None:
     """Rewrite one Bash command so its output lands in a readable file.
 
@@ -268,10 +274,12 @@ def prepare(
     command itself requires. `delivery` is the hook body as Claude Code sent
     it, so that the changed input keeps every native key.
 
+    `captures` are the programs whose calls get a copy of their own output (call_copies.py).
+
     Command validation raises ValueError if the session or command ID is absent.
 
     Returns:
         The prepared foreground command.
 
     """
-    return _ForegroundCommand(hook_payload).prepare(delivery)
+    return _ForegroundCommand(hook_payload).prepare(delivery, captures)

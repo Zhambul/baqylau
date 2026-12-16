@@ -76,6 +76,7 @@ class _HarnessControlState:
     ) -> None:
         """Initialize the object."""
         self.sessions = control_service_dependencies.session_repository
+        self._workspaces = control_service_dependencies.workspaces
         self._terminal = control_service_dependencies.terminal_adapter
         self._plugin = control_service_dependencies.terminal_plugin
         self._read_model = control_service_dependencies.session_data_repository
@@ -214,7 +215,16 @@ class _HarnessControlExecution(_HarnessControlState):
                 bool(lead and lead.statistics.active_since_internal is not None) if lead_active is None else lead_active
             ),
             pending_attention=self._pending_attention(request),
+            queued_prompt=self._queued_prompt(request),
         )
+
+    def _queued_prompt(self, request: control_models.ControlRequest) -> str | None:
+        if self._workspaces is None or not isinstance(request, control_models.Interrupt):
+            return None
+        workspace = self._workspaces.find(request.session_id)
+        if workspace is None or workspace.queue is None or len(workspace.queue.messages) != 1:
+            return None
+        return workspace.queue.messages[0].text
 
     def _harness_outcome(
         self,

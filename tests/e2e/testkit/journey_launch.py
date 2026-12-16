@@ -11,7 +11,7 @@ from domain.ids import HarnessName
 from harness.impl.claude_code.launcher import PERMISSION_ARGUMENT
 from terminal.models.tabs import EnvironmentVariable
 from tests.e2e.testkit import journey_opencode, journey_session_ids
-from tests.harness_names import CLAUDE_CODE_HARNESS, OPENCODE_HARNESS
+from tests.harness_names import CLAUDE_CODE_HARNESS, GROK_HARNESS, OPENCODE_HARNESS
 
 if TYPE_CHECKING:
     from harness.runtime import HarnessRuntimeConfig
@@ -53,6 +53,12 @@ def launch_arguments(
         The command arguments for a harness launch.
 
     """
+    if harness == GROK_HARNESS:
+        selection = ("--model", spec.model) if spec.model else ()
+        effort = ("--reasoning-effort", spec.effort) if spec.effort else ()
+        session = ("--resume", resume.session_id) if resume else ()
+        options = (*session, *selection, *effort)
+        return (*options, "--", prompt) if prompt else options
     if harness == OPENCODE_HARNESS:
         return journey_opencode.launch_arguments(resume, prompt)
     arguments = (
@@ -121,6 +127,8 @@ def launch_environment(
         environment["CLAUDE_CONFIG_DIR"] = str(runtime.configuration_directory)
         if runtime.settings_file is not None:
             environment["CLAUDE_CODE_MANAGED_SETTINGS_PATH"] = str(runtime.settings_file)
+    elif harness == GROK_HARNESS:
+        environment["GROK_HOME"] = str(runtime.configuration_directory)
     elif harness == OPENCODE_HARNESS:
         environment.update(journey_opencode.launch_environment(spec, runtime, dashboard_port))
     else:

@@ -302,21 +302,31 @@ class _TerminalPaneDiscovery(_TerminalSessionWindows):
         return self._sessions_on_screen(session_ids, self._reads.new())
 
     def session_panes_are_open(self, session_id: SessionId) -> bool:
-        """Return the session panes are open.
+        """Check the panes in the tab of the recorded session window.
 
         Returns:
-            Session panes are open.
+            True if the tab contains both panes.
 
         """
-        return self._tagged(terminal_values.ACTIVITY_PANE_TAG, session_id) is not None
+        session = self._sessions.find(session_id)
+        if session is None or session.terminal_window_id is None:
+            return False
+        return self._confirm_panes_alive(session_id, session.terminal_window_id).succeeded
 
-    def _confirm_panes_alive(self, session_id: SessionId) -> SessionTerminalResult:
+    def _confirm_panes_alive(self, session_id: SessionId, anchor_window_id: WindowId) -> SessionTerminalResult:
+        windows = self._reads.new()
+        host = next((window for window in windows if window.window_id == str(anchor_window_id)), None)
+        if host is None:
+            return SessionTerminalResult(succeeded=False, reason="session window is missing")
         for tag, pane_name in (
             (terminal_values.ACTIVITY_PANE_TAG, "mirror"),
             (terminal_values.SCOREBOARD_PANE_TAG, "scoreboard"),
         ):
-            if self._tagged(tag, session_id) is None:
+            panes = [window for window in windows if window.tags.get(tag) == str(session_id)]
+            if not panes:
                 return SessionTerminalResult(succeeded=False, reason=f"{pane_name} pane process exited on startup")
+            if len(panes) != 1 or panes[0].tab_id != host.tab_id:
+                return SessionTerminalResult(succeeded=False, reason=f"{pane_name} pane has a duplicate or wrong tab")
         return SessionTerminalResult(succeeded=True)
 
     def _close_session_panes(
@@ -339,14 +349,13 @@ class _TerminalPaneDiscovery(_TerminalSessionWindows):
         return combined_outcomes(outcomes, "terminal pane close failed")
 
     def _close_owned_panes(self, session_id: SessionId) -> list[TerminalOutcome]:
-        outcomes: list[TerminalOutcome] = []
-        for tag in (terminal_values.SCOREBOARD_PANE_TAG, terminal_values.ACTIVITY_PANE_TAG):
-            pane = self._tagged(tag, session_id)
-            if pane is not None:
-                outcomes.append(
-                    self._plugin.panes.close_pane(pane_models.PaneCloseRequest(pane.window_id)),
-                )
-        return outcomes
+        windows = self._reads.new()
+        return [
+            self._plugin.panes.close_pane(pane_models.PaneCloseRequest(window.window_id))
+            for tag in (terminal_values.SCOREBOARD_PANE_TAG, terminal_values.ACTIVITY_PANE_TAG)
+            for window in windows
+            if window.tags.get(tag) == str(session_id)
+        ]
 
     def _settle_scoreboard_height(self, session_id: SessionId) -> SessionTerminalResult:
         for _ in range(SCOREBOARD_RESIZE_ATTEMPTS):
@@ -376,8 +385,7 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
 
         The mirror and scoreboard panes, as one gesture.
 
-                Idempotent by rediscovery: a pane pair that is already open is found by its
-                tags and left alone, so a toggle survives a daemon restart.
+        Keep a complete pair in the host tab across daemon restarts.
 
         Returns:
             The session terminal result.
@@ -397,7 +405,7 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
         # Named before the fold, not inside it: a pane process that died on
         # startup is the most useful thing we can say, and `_combined` reports
         # one reason for the whole composite.
-        alive = self._confirm_panes_alive(session_pane_request.session_id)
+        alive = self._confirm_panes_alive(session_pane_request.session_id, session_pane_request.anchor_window_id)
         if not alive.succeeded:
             return alive
         return combined_outcomes(outcomes, "terminal pane setup failed")
@@ -413,18 +421,19 @@ class _TerminalPaneOpening(_TerminalPaneDiscovery):
         session, and only a mirror process of the current code listens for it.
         Thus when only one of the two panes is open, for example an old mirror
         whose scoreboard closed, that pane closes first, and both panes open
-        again. When both panes are open, nothing changes.
+        again. Replace the pair if the session moved to a different tab.
 
         Returns:
             The outcome of each close, open and resize.
 
         """
         session_id = session_pane_request.session_id
-        tags = (terminal_values.ACTIVITY_PANE_TAG, terminal_values.SCOREBOARD_PANE_TAG)
-        if all(self._tagged(tag, session_id) is not None for tag in tags):
+        if self._confirm_panes_alive(session_id, session_pane_request.anchor_window_id).succeeded:
             return []
+        closed = self._close_owned_panes(session_id)
+        if any(not outcome.succeeded for outcome in closed):
+            return closed
         return [
-            *self._close_owned_panes(session_id),
             self._open_activity_pane(session_pane_request, anchor_window_id),
             self._open_scoreboard_pane(session_id, anchor_window_id),
             self._settle_scoreboard_height(session_id),
@@ -496,7 +505,7 @@ class _TerminalPaneControls(_TerminalPaneOpening):
             # A toggle-off keeps the tab colour: the session is still running
             # in that tab, only its display panes are gone.
             return self._close_session_panes(session_id, clear_tab=False)
-        anchor_window_id = anchor_window_id or self.current_window() or self.window_for_session(session_id)
+        anchor_window_id = anchor_window_id or self.window_for_session(session_id) or self.current_window()
         if anchor_window_id is None:
             return SessionTerminalResult(succeeded=False, reason="session has no terminal window")
         return self.open_session_panes(SessionPaneRequest(session_id, anchor_window_id, activity_width_percent))

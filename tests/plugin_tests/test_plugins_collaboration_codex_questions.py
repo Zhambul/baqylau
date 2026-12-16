@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
 from domain import (
     event_work,
@@ -12,6 +13,9 @@ from harness.impl.codex.canonical.translator import CodexCanonicalTranslator
 from tests.harness_names import CODEX_HARNESS
 from tests.plugin_tests import vocabulary as fixture
 from tests.plugin_tests.support_events import payloads, raw_event
+
+if TYPE_CHECKING:
+    from tests.plugin_tests.support_values import JsonValue
 
 
 def test_codex_question_uses_same_attention() -> None:
@@ -340,3 +344,36 @@ def test_codex_subagent_question_error_resolves() -> None:
     answer = payloads(resolved, event_work.QuestionAnswered)[0].payload
     assert answer.answers == ()
     assert answer.feedback is None
+
+
+def test_codex_script_question_uses_the_inner_call_id() -> None:
+    """Pair the two hooks even when the script builds the question at runtime."""
+    translator = CodexCanonicalTranslator()
+    request: dict[str, JsonValue] = {
+        "tool_name": "request_user_input",
+        "tool_use_id": "exec-one",
+        "tool_input": {"questions": [{"id": "colour", "question": "Which colour?", "options": [
+            {"label": "Blue", "description": "Use blue"},
+        ]}]},
+    }
+    asked = translator.translate(raw_event(
+        {**request, "hook_event_name": "PreToolUse"},
+        harness=CODEX_HARNESS,
+        source_type=fixture.HOOK_SOURCE,
+        raw_event_id="before-question",
+    ))
+    answered = translator.translate(raw_event(
+        {
+            **request,
+            "hook_event_name": "PostToolUse",
+            "tool_response": json.dumps({"answers": {"colour": {"answers": ["Blue"]}}}),
+        },
+        harness=CODEX_HARNESS,
+        source_type=fixture.HOOK_SOURCE,
+        raw_event_id="after-question",
+    ))
+    question = payloads(asked, event_work.QuestionAsked)[0].payload
+    answer = payloads(answered, event_work.QuestionAnswered)[0].payload
+    assert question.questions[0].choices[0].description == "Use blue"
+    assert answer.attention_id == question.attention_id
+    assert answer.answers[0].labels == ("Blue",)

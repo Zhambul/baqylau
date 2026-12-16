@@ -26,6 +26,7 @@ class TurnContextPayload(BaseModel):
     """
 
     model_config = FOREIGN
+    cyber_access_program: str | None = None
     model: str | None = None
     effort: CodexEffort | None = None
     collaboration_mode: CollaborationMode | None = None
@@ -78,6 +79,7 @@ class CompactedPayload(BaseModel):
     """Represent compacted payload."""
 
     model_config = FOREIGN
+    resume_metadata: ForeignMetadata | None = None
     message: str | None = None
     replacement_history: list[CompactedHistoryItem] | None = None
     # Codex 0.156.x describes each replacement history item (measured: its author

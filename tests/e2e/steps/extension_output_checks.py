@@ -25,6 +25,21 @@ def _output_kept(context: ExtensionContext, scope: Mapping[str, str], group: str
     return True if reads.kept_output_lines(context.host, scope, group) else None
 
 
+def _own_output_kept(context: ExtensionContext, scope: Mapping[str, str], group: str) -> bool | None:
+    query = f"{reads.ADAPTERS}.invocations"
+    listed = reads.read(context.host, reads.ADAPTERS, query, scope, {"group": group})
+    invocations = [row["invocation"] for row in listed["rows"]]
+    outputs = [invocation["output"] or {} for invocation in invocations if invocation["captured"]]
+    return True if any(output.get("text") for output in outputs) else None
+
+
+@then(parsers.parse('the adapters "{group}" call in session "{session_name}" keeps its own output'))
+def adapters_call_keeps_own_output(extension_context: ExtensionContext, group: str, session_name: str) -> None:
+    """Wait for a call to keep the copy of its own output that the host made before the pipe."""
+    kept = partial(_own_output_kept, extension_context, extension_context.session_scope(session_name), group)
+    wait_for(f"the own output of the adapters {group!r} call", kept, timeout=extension_context.wait_policy.feed)
+
+
 @then(parsers.parse('the adapters "{group}" call in session "{session_name}" keeps its output'))
 def adapters_call_keeps_output(extension_context: ExtensionContext, group: str, session_name: str) -> None:
     """Wait for the call that owns the shell's output to keep at least one line of it."""

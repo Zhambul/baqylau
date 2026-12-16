@@ -78,6 +78,7 @@ def claude_usage_response(
 def _test_launcher(harness: domain_ids.HarnessName, terminal: FakeTerminal) -> harness_contract.HarnessLauncher:
     runtime_configs = HarnessRuntimeConfigs(
         (
+            HarnessRuntimeEntry(domain_ids.HarnessName("grok"), HarnessRuntimeConfig("grok", Path("/work/grok"))),
             HarnessRuntimeEntry(
                 CLAUDE_CODE_HARNESS,
                 HarnessRuntimeConfig(

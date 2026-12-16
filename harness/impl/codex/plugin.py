@@ -32,6 +32,7 @@ def build_plugin(
     runtime_plugin = plugin_runtime.runtime_plugin(
         harness_runtime_config,
         HARNESS_INFO,
+        terminal_plugin,
     )
     if terminal_plugin is None or session_resume_recorder is None or audit_recorder is None:
         return runtime_plugin

@@ -1,7 +1,7 @@
 Feature: native permission requests reach the dashboard
 
   Scenario Outline: an external file request records its permission answer
-    # Harness limit: opencode2 only. The other adapters do not expose native permission prompts.
+    # Harness limit: opencode2 only. Only OpenCode2 exposes the external_directory permission.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" with permission work "read external file" for an external file
     And I name the pending question in work "read external file" containing 'external_directory' "file access"
@@ -23,7 +23,7 @@ Feature: native permission requests reach the dashboard
       | opencode2 | opencode-go/deepseek-v4.1-flash | Always allow |
 
   Scenario Outline: an external file request can be rejected
-    # Harness limit: opencode2 only. The other adapters do not expose native permission prompts.
+    # Harness limit: opencode2 only. Only OpenCode2 exposes the external_directory permission.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" with permission work "read external file" for an external file
     And I name the pending question in work "read external file" containing 'external_directory' "file access"

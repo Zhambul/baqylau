@@ -66,12 +66,18 @@ def queue_active_message(
         return control_models.ControlResult(
             request.request_id, control_models.ControlAcknowledgement.REJECTED, refusal,
         )
-    submission = submit_text(request, control_context, message_text(request))
-    if submission.status != control_models.ControlAcknowledgement.ACKNOWLEDGED:
+    # Enter steers the current turn. Tab puts the prompt in the next turn.
+    window_id = control_context.terminal_window_id
+    driver = TerminalDriver(control_context.terminal)
+    if window_id is None or not driver.insert_text(window_id, message_text(request), paste=True):
         return control_models.ControlResult(
-            submission.request_id, control_models.ControlAcknowledgement.REJECTED, submission.reason,
+            request.request_id, control_models.ControlAcknowledgement.REJECTED, "Codex did not receive the prompt",
         )
-    return control_models.MessageDeliveryResult(submission.request_id, control_models.MessageDeliveryStatus.QUEUED)
+    if not driver.send_key(window_id, "tab"):
+        return control_models.ControlResult(
+            request.request_id, control_models.ControlAcknowledgement.REJECTED, "Codex did not receive the Tab key",
+        )
+    return control_models.MessageDeliveryResult(request.request_id, control_models.MessageDeliveryStatus.QUEUED)
 
 
 def _slash_command(request: control_models.SendText, configuration_directory: str) -> bool:

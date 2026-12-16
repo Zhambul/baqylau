@@ -17,6 +17,7 @@ class TaskStartedPayload(BaseModel):
     """Represent task started payload."""
 
     model_config = FOREIGN
+    turn_attribution: ForeignMetadata | None = None
     type: Literal["task_started"] = "task_started"
     started_at: str | int | float | None = None
     turn_id: CodexTurnId | None = None
@@ -38,6 +39,7 @@ class TaskCompletePayload(BaseModel):
     """Represent task complete payload."""
 
     model_config = FOREIGN
+    root_turn_id: CodexTurnId | None = None
     type: Literal["task_complete"] = "task_complete"
     completed_at: str | int | float | None = None
     turn_id: CodexTurnId | None = None
@@ -69,6 +71,8 @@ class ThreadSettingsBlock(BaseModel):
     """Represent thread settings block."""
 
     model_config = FOREIGN
+    requested_approvals_reviewer: str | None = None
+    guardian_retention: ForeignMetadata | None = None
     model: str | None = None
     reasoning_effort: CodexEffort | None = None
     model_provider_id: str | None = None

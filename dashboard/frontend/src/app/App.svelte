@@ -60,6 +60,7 @@
 
   let fullscreenIsAvailable = $state(fullscreenAvailable());
   let fullscreenIsActive = $state(fullscreenActive());
+  let headerHeight = $state(0);
   let newSessionOpen = $state(false);
   let pendingNewSessionDirectory = $state<string | null>(null);
   let newSessionSeed = $state<NewSessionSeed | null>(null);
@@ -160,6 +161,22 @@
     fullscreenIsAvailable = fullscreenAvailable();
     fullscreenIsActive = fullscreenActive();
   }
+
+  // Record the actual top edge on devices with system controls above the page.
+  $effect(() => {
+    if (!headerHeight || navigator.maxTouchPoints < 1) return;
+    const top = document.getElementById('top');
+    if (!top) return;
+    appState.audit.record(null, 'layout.header', {
+      standalone: window.matchMedia('(display-mode: standalone)').matches,
+      width: window.innerWidth,
+      height: window.innerHeight,
+      viewport_top: window.visualViewport?.offsetTop ?? null,
+      header_top: top.getBoundingClientRect().top,
+      header_height: headerHeight,
+      padding_top: getComputedStyle(top).paddingTop,
+    });
+  });
 
   onMount(() => {
     const controller = new AbortController();
@@ -319,107 +336,125 @@
   onkeydown={globalKeydown}
 />
 
-<header id="top" inert={newSessionOpen}>
-  <a class="brand" href="#/" onclick={showList}>
-    <BrandMark />
-    <b>baqylau</b>
-  </a>
-  <div class="topright">
-    <div id="sessact" class="topact" hidden={!appState.inSession}>
-      {#if appState.inSession}
-        {@const activeSession = appState.activeSession}
-        {#if activeSession !== null}
-          <!-- A new view starts the actions again, so an armed close or an
+<div class="sticky-header" bind:offsetHeight={headerHeight}>
+  <header id="top" inert={newSessionOpen}>
+    <a class="brand" href="#/" onclick={showList}>
+      <BrandMark />
+      <b>baqylau</b>
+    </a>
+    <div class="topright">
+      <div id="sessact" class="topact" hidden={!appState.inSession}>
+        {#if appState.inSession}
+          {@const activeSession = appState.activeSession}
+          {#if activeSession !== null}
+            <!-- A new view starts the actions again, so an armed close or an
                open rename form of one session does not go to the next. -->
-          {#key activeSession}
-            <SessionActions view={activeSession} />
-          {/key}
+            {#key activeSession}
+              <SessionActions view={activeSession} />
+            {/key}
+          {/if}
         {/if}
+      </div>
+      <ExtensionSlot
+        slot="toolbar"
+        scope={installationScope}
+        label="extension actions"
+      />
+      <button
+        id="statsbtn"
+        class="ghost"
+        type="button"
+        title="stats"
+        onclick={showStats}
+      >
+        ▦ stats
+      </button>
+      <button
+        id="notifytoggle"
+        class={['ghost', { off: !appState.notificationsEnabled }]}
+        type="button"
+        title={appState.notificationsEnabled
+          ? 'All dashboard alerts ON — click to silence every session'
+          : 'All dashboard alerts OFF — click to re-enable'}
+        disabled={appState.notificationsBusy}
+        onclick={toggleNotifications}
+      >
+        {appState.notificationsEnabled ? '◉ alerts' : '○ alerts off'}
+      </button>
+      {#if appState.updateAvailable}
+        <button
+          class="ghost"
+          type="button"
+          onclick={() => {
+            window.location.reload();
+          }}>Reload to update</button
+        >
       {/if}
+      <button
+        id="settingsbtn"
+        class="ghost"
+        type="button"
+        onclick={showSettings}>Settings</button
+      >
+      <button
+        id="notifbtn"
+        class="ghost"
+        type="button"
+        hidden={appState.browserNotificationPermission !== 'default'}
+        onclick={requestBrowserNotifications}>enable notifications</button
+      >
+      <button
+        id="wakebtn"
+        class:on={wakeWanted}
+        class="ghost"
+        type="button"
+        title={wakeWanted ? 'screen stays awake' : 'keep screen awake'}
+        hidden={!wakeLock.available}
+        onclick={toggleWakeLock}
+      >
+        <SunMark />
+      </button>
+      <button
+        id="fsbtn"
+        class="ghost"
+        type="button"
+        title={fullscreenIsActive ? 'exit fullscreen' : 'fullscreen'}
+        hidden={!fullscreenIsAvailable}
+        onclick={requestFullscreen}
+      >
+        ⛶
+      </button>
+      <span
+        id="conn"
+        class="dot"
+        data-on={appState.connection === 'connected' ? '1' : '0'}
+        title="event stream"
+      ></span>
+      <button
+        id="newbtn"
+        class="ghost"
+        type="button"
+        disabled={appState.applicationState !== 'ready' ||
+          appState.harnessState !== 'ready'}
+        onclick={() => {
+          openNewSession();
+        }}>+ session</button
+      >
     </div>
-    <ExtensionSlot
-      slot="toolbar"
-      scope={installationScope}
-      label="extension actions"
-    />
-    <button
-      id="statsbtn"
-      class="ghost"
-      type="button"
-      title="stats"
-      onclick={showStats}
-    >
-      ▦ stats
-    </button>
-    <button
-      id="notifytoggle"
-      class={['ghost', { off: !appState.notificationsEnabled }]}
-      type="button"
-      title={appState.notificationsEnabled
-        ? 'All dashboard alerts ON — click to silence every session'
-        : 'All dashboard alerts OFF — click to re-enable'}
-      disabled={appState.notificationsBusy}
-      onclick={toggleNotifications}
-    >
-      {appState.notificationsEnabled ? '◉ alerts' : '○ alerts off'}
-    </button>
-    <button id="settingsbtn" class="ghost" type="button" onclick={showSettings}
-      >Settings</button
-    >
-    <button
-      id="notifbtn"
-      class="ghost"
-      type="button"
-      hidden={appState.browserNotificationPermission !== 'default'}
-      onclick={requestBrowserNotifications}>enable notifications</button
-    >
-    <button
-      id="wakebtn"
-      class:on={wakeWanted}
-      class="ghost"
-      type="button"
-      title={wakeWanted ? 'screen stays awake' : 'keep screen awake'}
-      hidden={!wakeLock.available}
-      onclick={toggleWakeLock}
-    >
-      <SunMark />
-    </button>
-    <button
-      id="fsbtn"
-      class="ghost"
-      type="button"
-      title={fullscreenIsActive ? 'exit fullscreen' : 'fullscreen'}
-      hidden={!fullscreenIsAvailable}
-      onclick={requestFullscreen}
-    >
-      ⛶
-    </button>
-    <span
-      id="conn"
-      class="dot"
-      data-on={appState.connection === 'connected' ? '1' : '0'}
-      title="event stream"
-    ></span>
-    <button
-      id="newbtn"
-      class="ghost"
-      type="button"
-      disabled={appState.applicationState !== 'ready' ||
-        appState.harnessState !== 'ready'}
-      onclick={() => {
-        openNewSession();
-      }}>+ session</button
-    >
-  </div>
-</header>
+  </header>
+  <AttentionStrip />
+</div>
 <AccountUsageStrip />
-<AttentionStrip />
 <ExtensionSlot
   slot="status"
   scope={installationScope}
   label="extension status"
 />
-<main id="view" inert={newSessionOpen}>
+<main
+  id="view"
+  style:--header-height={String(headerHeight) + 'px'}
+  inert={newSessionOpen}
+>
   {#if appState.route.kind === 'stats'}
     <StatsView />
   {:else if appState.route.kind === 'settings'}

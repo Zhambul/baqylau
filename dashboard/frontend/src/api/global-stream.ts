@@ -1,4 +1,5 @@
 import { liveSource, type LiveSource } from './live-source';
+import { eventCursor, messageText } from './stream-message';
 import type { GlobalApplication } from '../application/model';
 import {
   decodeGlobalApplicationFrame,
@@ -18,18 +19,6 @@ export type GlobalStreamCallbacks = {
   readonly reset: (viewRevision: number) => void;
   readonly invalid: (error: Error) => void;
 };
-
-function eventData(event: Event): unknown {
-  return Reflect.get(event, 'data');
-}
-
-function messageData(event: Event): string {
-  const data = eventData(event);
-  if (event instanceof MessageEvent && typeof data === 'string') {
-    return data;
-  }
-  throw new Error('event stream message has no text data');
-}
 
 export class GlobalStream {
   readonly source: LiveSource;
@@ -58,7 +47,7 @@ export class GlobalStream {
     };
     this.source.addEventListener('ready', (event) => {
       try {
-        callbacks.ready(decodeReadyFrame(messageData(event)));
+        callbacks.ready(decodeReadyFrame(messageText(event)));
       } catch (error) {
         callbacks.invalid(
           error instanceof Error ? error : new Error(String(error)),
@@ -67,7 +56,7 @@ export class GlobalStream {
     });
     this.source.addEventListener('reset', (event) => {
       try {
-        const viewRevision = decodeViewReset(messageData(event));
+        const viewRevision = decodeViewReset(messageText(event));
         this.source.close();
         callbacks.reset(viewRevision);
       } catch (error) {
@@ -79,10 +68,10 @@ export class GlobalStream {
     this.source.addEventListener('sessionData', (event) => {
       try {
         const cursor =
-          event instanceof MessageEvent && /^\d+$/.test(event.lastEventId)
-            ? Number(event.lastEventId)
-            : null;
-        callbacks.delta(decodeGlobalStreamFrame(messageData(event)), cursor);
+          event instanceof MessageEvent && event.lastEventId === ''
+            ? null
+            : eventCursor(event);
+        callbacks.delta(decodeGlobalStreamFrame(messageText(event)), cursor);
       } catch (error) {
         callbacks.invalid(
           error instanceof Error ? error : new Error(String(error)),
@@ -91,7 +80,7 @@ export class GlobalStream {
     });
     this.source.addEventListener('application', (event) => {
       try {
-        callbacks.application(decodeGlobalApplicationFrame(messageData(event)));
+        callbacks.application(decodeGlobalApplicationFrame(messageText(event)));
       } catch (error) {
         callbacks.invalid(
           error instanceof Error ? error : new Error(String(error)),

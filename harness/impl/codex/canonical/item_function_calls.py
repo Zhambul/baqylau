@@ -62,10 +62,16 @@ def _call_stdin(
     return _stdin_record(CodexCallId(function_call_payload.call_id or ""), stdin_arguments)
 
 
-def _call_ask(
-    function_call_payload: record_response_documents.FunctionCallPayload,
+def question_record(
+    call_id: CodexCallId,
     ask_arguments: record_execution_arguments.AskArguments,
 ) -> record_interaction_records.AskRecord | None:
+    """Read the questions from a native call or a tool hook.
+
+    Returns:
+        The question record, or None for an empty list.
+
+    """
     questions = tuple(
         record_context_records.AskQuestionRecord(
             id=question.id or "",
@@ -78,9 +84,6 @@ def _call_ask(
         )
         for question in (ask_arguments.questions or ())
     )
-    # call_id rides along so a presenter can pair the ask with its
-    # function_call_output ANSWER without re-reading the raw payload.
-    call_id = CodexCallId(function_call_payload.call_id or "")
     return record_interaction_records.AskRecord(call_id=call_id, questions=questions) if questions else None
 
 
@@ -153,8 +156,8 @@ def _rsp_function_call(
             ),
         )
     if name == "request_user_input":
-        return _call_ask(
-            function_call_payload,
+        return question_record(
+            CodexCallId(function_call_payload.call_id or ""),
             record_execution_arguments.AskArguments.model_validate_json(
                 arguments or record_execution_arguments.AskArguments().model_dump_json(),
             ),

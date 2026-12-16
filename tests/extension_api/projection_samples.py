@@ -31,7 +31,7 @@ def manifest() -> ExtensionManifest:
         "capabilities": ("lifecycle", "projector"), "schemas": (operation_samples.schema_definition(),),
         "contributions": contributions.Contributions(
             event_types=(data.DocumentDefinition(name=source_samples.EVENT_TYPE, schema_ref=reference, scopes=scopes),),
-            entry_types=(data.DocumentDefinition(name=ENTRY_TYPE, schema_ref=reference, scopes=scopes),),
+            entry_types=(data.EntryTypeDefinition(name=ENTRY_TYPE, schema_ref=reference, scopes=scopes),),
             collections=(data.DocumentDefinition(name=COLLECTION, schema_ref=reference, scopes=scopes),),
             processing=(data.ProcessingSelection(
                 capability="projector", scopes=scopes,

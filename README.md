@@ -2,12 +2,12 @@
 
 # baqylau
 
-**A kitty-terminal cockpit for Claude Code — built entirely out of hooks.**
+**A Kitty terminal pane and web dashboard for Claude Code, Codex, Grok Build and OpenCode2.**
 
 *baqylau* (Kazakh *бақылау*) means observation — watching over every session.
 Formerly known as *claude-kitty*.
 
-Tab colors that track what Claude is doing, a live mirror pane streaming every
+Tab colors that track session activity, a live mirror pane streaming every
 command and agent, an always-on SQLite audit trail, and a live web dashboard.
 The hook pipeline is Python; the dashboard is a compiled Svelte application.
 
@@ -82,6 +82,11 @@ The hook pipeline is Python; the dashboard is a compiled Svelte application.
    ```
    This links the package into the native plugin discovery directory. See the
    [OpenCode2 setup](harness/impl/opencode2/README.md) for instance settings.
+7. Install the Grok Build hooks and context reporter for terminal and dashboard sessions.
+   ```sh
+   .venv/bin/python -m harness.impl.grok.install
+   ```
+   See [Grok setup and live test](docs/grok.md) for the trust and model settings.
 
 ## Usage
 

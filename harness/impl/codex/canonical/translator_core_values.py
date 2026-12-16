@@ -27,6 +27,8 @@ CODEX_TOOLS: dependencies.translator_type_dependencies.Mapping[str, ToolMeaning]
         "ListResourceTemplates",
     ),
     "image_gen__imagegen": ToolMeaning(CodexToolKind.IGNORED, "GenerateImage"),
+    # The hooks supply the actual questions and answers of the script.
+    "message_user__request_user_input": ToolMeaning(CodexToolKind.IGNORED, "RequestUserInput"),
     "notify": ToolMeaning(CodexToolKind.IGNORED, "Notify"),
     # Deferred web execution yields a local orchestration handle and Codex
     # later waits on that handle.  The search/fetch call owns the user-visible

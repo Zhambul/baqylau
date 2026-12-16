@@ -43,7 +43,7 @@ class CodexResumeLocator(HarnessResumeLocator):
 
 
 def _located_session(window_info: WindowInfo, window_process: WindowProcess) -> LocatedSession | None:
-    native_session_id = _resumed_session(window_process.command)
+    native_session_id = resumed_session(window_process.command)
     if native_session_id is None:
         return None
     return LocatedSession(
@@ -52,7 +52,13 @@ def _located_session(window_info: WindowInfo, window_process: WindowProcess) -> 
     )
 
 
-def _resumed_session(command: tuple[str, ...]) -> CodexSessionId | None:
+def resumed_session(command: tuple[str, ...]) -> CodexSessionId | None:
+    """Read the session ID from a Codex resume command.
+
+    Returns:
+        The explicit target, if present.
+
+    """
     try:
         resume_target = _resume_target(command)
     except (ValueError, IndexError):

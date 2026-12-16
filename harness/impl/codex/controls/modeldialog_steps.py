@@ -13,6 +13,8 @@ from harness.impl.codex.controls.dialog import (
     _poll,
     rows,
 )
+from harness.impl.codex.controls.dialog_navigation import NAVIGATION_LIMIT
+from harness.impl.codex.controls.dialog_screen_state import POLL_SECONDS
 
 FOOT = "to confirm"
 MODEL_STEP = "Select Model and Effort"
@@ -84,6 +86,25 @@ def _select_option(
     driver.send_key(window_id, ENTER_KEY)
 
 
+def _find_row(
+    driver: Driver, window_id: WindowId, screen: str, wanted: str, sleep: Callable[[float], None],
+) -> OptionRow | None:
+    # Codex displays only eight models at a time. Read the label after
+    # scrolling because the model order can differ between accounts.
+    direction = "up" if "↑" in screen.splitlines() else "down"
+    arrow = "↑" if direction == "up" else "↓"
+    for _ in range(NAVIGATION_LIMIT):
+        for row in rows(screen):
+            label = _normalized_label(row.label).replace(" ", "-")
+            if label == wanted or (wanted == CURRENT and CURRENT in row.label.lower()):
+                return row
+        if arrow not in screen.splitlines() or not driver.send_key(window_id, direction):
+            break
+        sleep(POLL_SECONDS)
+        screen = driver.read_text(window_id) or ""
+    return None
+
+
 def pick(
     driver: Driver,
     window_id: WindowId,
@@ -100,16 +121,7 @@ def pick(
     _await_step(driver, window_id, header, sleep)
     if wanted_label:
         screen = driver.read_text(window_id) or ""
-        normalized_wanted = wanted_label.lower()
-        option_row = next(
-            (
-                option_row
-                for option_row in rows(screen)
-                if _normalized_label(option_row.label) == normalized_wanted
-                or normalized_wanted in option_row.label.lower()
-            ),
-            None,
-        )
+        option_row = _find_row(driver, window_id, screen, wanted_label.lower(), sleep)
         if option_row is None:
             message = "row"
             raise CodexModelError(message, f"no {wanted_label!r} under {header!r}")

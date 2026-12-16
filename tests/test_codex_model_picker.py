@@ -17,18 +17,18 @@ if TYPE_CHECKING:
 
 def test_picker_opens_straight_on_model_step() -> None:
     """Verify the picker opens on the model step."""
-    picker, result = run_picker(model="gpt-5.6-sol")
+    picker, result = run_picker(model="gpt-6.2-sol")
 
     assert result is modeldialog.ModelSelectionOutcome.SET
-    assert picker.chosen == ["gpt-5.6-sol (default)", "High (current)"]
+    assert picker.chosen == ["gpt-6.2-sol (default)", "High (current)"]
     assert picker.index >= len(STEPS)
 
 
 def test_model_switch_preserves_current_level() -> None:
     """Verify a model switch preserves the current level."""
-    picker, _ = run_picker(model="gpt-5.4", effort="low")
+    picker, _ = run_picker(model="gpt-6-luna", effort="low")
 
-    assert picker.chosen == ["gpt-5.4", "Low"]
+    assert picker.chosen == ["gpt-6-luna", "Low"]
 
 
 def test_an_effort_change_keeps_the_current_model() -> None:
@@ -48,7 +48,9 @@ def test_top_level_is_reached_through_more() -> None:
 def test_every_offered_model_is_row_picker() -> None:
     """Verify every offered model has a picker row."""
     model_names = [label.split("  ")[0] for label in MODEL_ROWS]
-    listed = {name.replace(" (default)", "").replace(" (current)", "") for name in model_names}
+    listed = {
+        name.replace(" (default)", "").replace(" (current)", "").replace(" ", "-").lower() for name in model_names
+    }
     assert set(modeldialog.MODEL_CHOICES) == listed
 
 

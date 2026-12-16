@@ -1,7 +1,7 @@
 Feature: planning tools update the session goal and tasks
 
   Scenario Outline: a subagent owns the task that it records
-    # Harness limit: codex only. Claude Code subagents do not receive task tools.
+    # Harness limit: codex, grok only. Claude Code subagents do not receive task tools.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" and assign work "record child task" to the subagent with prompt
       """
@@ -18,6 +18,7 @@ Feature: planning tools update the session goal and tasks
 
     Examples:
       | harness | model        | task_instruction                                         |
+      | grok | muse-ember-1.1 | Use todo_write to create and update the task list. |
       | codex   | gpt-5.6-luna | Use update_plan with the exact step text "Child sample". |
 
   Scenario Outline: a task keeps its native description where supported
@@ -45,7 +46,7 @@ Feature: planning tools update the session goal and tasks
       | claude_code | haiku |
 
   Scenario Outline: task tools update shared session state
-    # Harness limit: codex, claude_code only. OpenCode2 0.0.0-beta-19242 has no native task-list tools.
+    # Harness limit: codex, claude_code, grok only. OpenCode2 0.0.0-beta-19242 has no native task-list tools.
     # Claude Code clears a task list 5 s after all its tasks are completed, so
     # a third task stays pending and keeps the list.
     Given session configuration "primary" uses <harness> with model <model> and low effort
@@ -78,11 +79,12 @@ Feature: planning tools update the session goal and tasks
 
     Examples:
       | harness     | model        | task_instruction                                              |
+      | grok | muse-ember-1.1 | Use todo_write to create and update the task list. |
       | codex       | gpt-5.6-luna | Use update_plan for all task creation and state changes.      |
       | claude_code | haiku        | Use TaskCreate for creation and TaskUpdate for state changes. |
 
   Scenario Outline: a completed task card can be hidden
-    # Harness limit: codex only. Claude Code clears a completed task list 5 s after its last task.
+    # Harness limit: codex, grok only. Claude Code clears a completed task list 5 s after its last task.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" and assign work "record tasks" to the lead with prompt
       """
@@ -101,10 +103,11 @@ Feature: planning tools update the session goal and tasks
 
     Examples:
       | harness | model        | task_instruction                                         |
+      | grok | muse-ember-1.1 | Use todo_write to create and update the task list. |
       | codex   | gpt-5.6-luna | Use update_plan for all task creation and state changes. |
 
   Scenario Outline: one task advances through each task state
-    # Harness limit: codex, claude_code only. OpenCode2 0.0.0-beta-19242 has no native task-list tools.
+    # Harness limit: codex, claude_code, grok only. OpenCode2 0.0.0-beta-19242 has no native task-list tools.
     # Claude Code clears a task list 5 s after all its tasks are completed, so
     # its example adds a second task that stays pending and keeps the list.
     Given session configuration "primary" uses <harness> with model <model> and low effort
@@ -132,6 +135,7 @@ Feature: planning tools update the session goal and tasks
 
     Examples:
       | harness     | model        | create_instruction                                                                  | start_instruction                                                                                               | complete_instruction                                                                                          |
+      | grok | muse-ember-1.1 | Use todo_write for one task named "Tracked state sample" with id sample. | Set sample to in_progress using todo_write. | Set sample to completed using todo_write. |
       | codex       | gpt-5.6-luna | Use update_plan exactly once with one step named "Tracked state sample".            | Use update_plan exactly once. Keep the one step named "Tracked state sample" and set its status to in_progress. | Use update_plan exactly once. Keep the one step named "Tracked state sample" and set its status to completed. |
       | claude_code | haiku        | Use TaskCreate exactly twice: first with subject "Tracked state sample" and no description, then with subject "Open state sample" and no description. | Use TaskList to find "Tracked state sample", then use TaskUpdate exactly once to set its status to in_progress. | Use TaskList to find "Tracked state sample", then use TaskUpdate exactly once to set its status to completed. |
 
@@ -172,7 +176,7 @@ Feature: planning tools update the session goal and tasks
       | codex   | gpt-5.6-luna |
 
   Scenario Outline: a dashboard choice approves a harness plan
-    # Harness limit: codex, claude_code only. OpenCode2 has no plan decision control.
+    # Harness limit: codex, claude_code, grok only. OpenCode2 has no plan decision control.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" as turn "ready" with prompt
       """
@@ -201,11 +205,12 @@ Feature: planning tools update the session goal and tasks
 
     Examples:
       | harness     | model        |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna |
       | claude_code | haiku        |
 
   Scenario Outline: dismissing a plan keeps the session usable
-    # Harness limit: codex, claude_code only. OpenCode2 has no plan decision control.
+    # Harness limit: codex, claude_code, grok only. OpenCode2 has no plan decision control.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" as turn "ready" with prompt
       """
@@ -234,11 +239,12 @@ Feature: planning tools update the session goal and tasks
 
     Examples:
       | harness     | model        | dismissed state   |
+      | grok | muse-ember-1.1 | rejected |
       | codex       | gpt-5.6-luna | changes_requested |
       | claude_code | haiku        | rejected          |
 
   Scenario Outline: plan feedback records the requested change
-    # Harness limit: claude_code only. Codex does not accept text feedback for a plan decision.
+    # Harness limit: claude_code, grok only. Codex does not accept text feedback for a plan decision.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" as turn "ready" with prompt
       """
@@ -259,4 +265,5 @@ Feature: planning tools update the session goal and tasks
 
     Examples:
       | harness     | model |
+      | grok | muse-ember-1.1 |
       | claude_code | haiku |

@@ -22,6 +22,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -33,6 +34,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     |
+      | grok |
       | codex       |
       | claude_code |
       | opencode2   |
@@ -51,6 +53,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -91,6 +94,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -117,6 +121,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           | account | worker   |
+      | grok | muse-ember-1.1 | no | lead |
       | codex       | gpt-5.6-luna                    | no      | lead     |
       | claude_code | haiku                           | no      | subagent |
       | opencode2   | opencode-go/deepseek-v4.1-flash | no      | subagent |
@@ -146,6 +151,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           | account |
+      | grok | muse-ember-1.1 | no |
       | codex       | gpt-5.6-luna                    | no      |
       | claude_code | haiku                           | no      |
       | opencode2   | opencode-go/deepseek-v4.1-flash | no      |
@@ -185,6 +191,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           | account |
+      | grok | muse-ember-1.1 | no |
       | codex       | gpt-5.6-luna                    | no      |
       | claude_code | haiku                           | no      |
       | opencode2   | opencode-go/deepseek-v4.1-flash | no      |
@@ -249,6 +256,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           | account |
+      | grok | muse-ember-1.1 | no |
       | codex       | gpt-5.6-luna                    | no      |
       | claude_code | haiku                           | no      |
       | opencode2   | opencode-go/deepseek-v4.1-flash | no      |
@@ -286,6 +294,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -312,6 +321,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           | release_marker                     |
+      | grok | muse-ember-1.1 | release-grok-work.txt |
       | codex       | gpt-5.6-luna                    | .baqylau-browser-timer-codex       |
       | claude_code | haiku                           | .baqylau-browser-timer-claude-code |
       | opencode2   | opencode-go/deepseek-v4.1-flash | .baqylau-browser-timer-opencode2   |
@@ -343,6 +353,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           | account |
+      | grok | muse-ember-1.1 | no |
       | codex       | gpt-5.6-luna                    | no      |
       | claude_code | haiku                           | no      |
       | opencode2   | opencode-go/deepseek-v4.1-flash | no      |
@@ -394,12 +405,13 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           | account |
+      | grok | muse-ember-1.1 | no |
       | codex       | gpt-5.6-luna                    | no      |
       | claude_code | haiku                           | no      |
       | opencode2   | opencode-go/deepseek-v4.1-flash | no      |
 
   Scenario Outline: browser plan cards support approval and discussion
-    # Harness limit: codex, claude_code only. OpenCode2 has no plan decision control.
+    # Harness limit: codex, claude_code, grok only. OpenCode2 has no plan decision control.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     And session configuration "primary" uses <account> account
     When I launch session "primary" as turn "ready for browser plans" with prompt
@@ -442,11 +454,12 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model        | account | discussed state   |
+      | grok | muse-ember-1.1 | no | rejected |
       | codex       | gpt-5.6-luna | no      | changes_requested |
       | claude_code | haiku        | no      | rejected          |
 
   Scenario Outline: a browser plan card sends feedback where supported
-    # Harness limit: claude_code only. Codex does not accept text feedback for a plan decision.
+    # Harness limit: claude_code, grok only. Codex does not accept text feedback for a plan decision.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     And session configuration "primary" uses <account> account
     When I launch session "primary" as turn "ready for browser feedback" with prompt
@@ -468,6 +481,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model | account |
+      | grok | muse-ember-1.1 | no |
       | claude_code | haiku | no      |
 
   Scenario Outline: browser preferences and the live list survive a connection change
@@ -525,6 +539,7 @@ Feature: the browser controls real harness sessions
 
     Examples:
       | harness     | model                           | account |
+      | grok | muse-ember-1.1 | no |
       | codex       | gpt-5.6-luna                    | no      |
       | claude_code | haiku                           | no      |
       | opencode2   | opencode-go/deepseek-v4.1-flash | no      |

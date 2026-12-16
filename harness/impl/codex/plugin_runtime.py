@@ -13,11 +13,13 @@ from harness.impl.codex.resume import CodexResumeLocator
 from harness.impl.codex.usage_rows import CodexUsage
 from harness.models.info import HarnessInfo
 from harness.runtime import HarnessRuntimeConfig
+from terminal.contract import TerminalPlugin
 
 
 def runtime_plugin(
     harness_runtime_config: HarnessRuntimeConfig,
     harness_info: HarnessInfo,
+    terminal_plugin: TerminalPlugin | None = None,
 ) -> HarnessPlugin:
     """Build a Codex plug-in without a launcher.
 
@@ -31,7 +33,7 @@ def runtime_plugin(
     title_repository = CodexThreadTitleRepository(configuration_directory)
     return HarnessPlugin(
         harness_info=harness_info,
-        hooks=CodexHookGateway(),
+        hooks=CodexHookGateway(terminal_plugin.metadata if terminal_plugin else None),
         sources=CodexRawEventSources(configuration_directory, title_repository),
         translator=CodexCanonicalTranslator(rewind_continuity),
         controller=build_controller(title_repository, harness_runtime_config),

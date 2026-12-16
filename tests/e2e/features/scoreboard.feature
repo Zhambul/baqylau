@@ -45,6 +45,7 @@ Feature: the scoreboard summarizes the session
 
     Examples:
       | harness     | model                           | effort |
+      | grok | muse-ember-1.1 | low |
       | codex       | gpt-5.6-luna                    | low    |
       | claude_code | haiku                           | low    |
       | opencode2   | opencode-go/deepseek-v4.1-flash | low    |

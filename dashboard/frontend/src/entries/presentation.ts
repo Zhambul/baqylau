@@ -19,7 +19,8 @@ export type SummaryKind =
   | 'actor_assignment'
   | 'compaction'
   | 'state'
-  | 'tool';
+  | 'tool'
+  | 'extension';
 type ConversationKind =
   | 'message'
   | 'question'
@@ -32,6 +33,12 @@ type ConversationKind =
   | 'system'
   | '';
 type OutcomeState = 'succeeded' | 'failed' | 'cancelled' | null;
+
+/** The owner and type of an extension row, which a run summary counts by the package's nouns. */
+export type ExtensionEntryType = {
+  readonly owner: string;
+  readonly entryType: string;
+};
 
 type EntryMetadata = {
   readonly key: string;
@@ -46,6 +53,7 @@ type EntryMetadata = {
   readonly turnId: string | null;
   readonly assignmentId: string | null;
   readonly messageId: string | null;
+  readonly extensionEntry: ExtensionEntryType | null;
 };
 
 type ContentBody = {
@@ -196,6 +204,10 @@ function metadata(
     messageId:
       'messageId' in body && typeof body.messageId === 'string'
         ? body.messageId
+        : null,
+    extensionEntry:
+      entry.type === 'extension'
+        ? { owner: entry.body.owner, entryType: entry.body.entryType }
         : null,
   };
 }
@@ -536,7 +548,7 @@ export function presentEntry(
         entry.summary ?? `${entry.body.owner}: ${entry.body.entryType}`,
         EMPTY,
         null,
-        'state',
+        'extension',
       );
   }
 }
@@ -591,6 +603,7 @@ export function presentShell(fold: ShellFold): BlockEntryPresentation {
     turnId: null,
     assignmentId: null,
     messageId: null,
+    extensionEntry: null,
     kind: 'block',
     header: {
       kind: 'shell',

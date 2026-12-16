@@ -39,18 +39,22 @@ def command_execution(
     """Convert one completed command.
 
     Returns:
-        The completed command, or None if it has no process identity.
+        The completed command, or None if the attempt has no identity.
 
     """
-    if command_item.process_id is None:
-        return None
+    process_id = command_item.process_id
+    if process_id is None:
+        # A failed start has no process. Use the item ID to match only this attempt.
+        if command_item.status != "failed" or not command_item.id or not command_item.command:
+            return None
+        process_id = CodexShellId(command_item.id)
     output = command_item.aggregated_output
     if output is None:
         output = command_item.formatted_output
     if output is None:
         output = "".join((command_item.stdout or "", command_item.stderr or ""))
     return record_tool_records.CommandCompletedRecord(
-        process_id=CodexShellId(str(command_item.process_id)),
+        process_id=CodexShellId(str(process_id)),
         command=tuple(command_item.command or ()),
         output=output,
         exit=command_item.exit_code,

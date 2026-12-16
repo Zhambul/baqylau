@@ -14,6 +14,7 @@ Feature: session controls change live session state
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -40,6 +41,7 @@ Feature: session controls change live session state
     # the turn that asked for it, and the lead ends that turn before the close.
     Examples:
       | harness     | model                           | worker   |
+      | grok | muse-ember-1.1 | lead |
       | codex       | gpt-5.6-luna                    | lead     |
       | codex       | gpt-5.6-luna                    | subagent |
       | claude_code | haiku                           | lead     |
@@ -80,8 +82,9 @@ Feature: session controls change live session state
 
     Examples:
       | harness     | model        | new_model     | worker   |
-      | codex       | gpt-5.6-luna | gpt-5.6-terra | lead     |
-      | codex       | gpt-5.6-luna | gpt-5.6-terra | subagent |
+      | grok | muse-ember-1.1 | grok-4.7 | lead |
+      | codex       | gpt-5.6-luna | gpt-6-luna    | lead     |
+      | codex       | gpt-5.6-luna | gpt-6-luna    | subagent |
       | claude_code | haiku        | sonnet        | lead     |
       | claude_code | haiku        | sonnet        | subagent |
       | opencode2   | opencode-go/deepseek-v4.1-flash | opencode-go/gpt-5.6-luna | lead |
@@ -104,6 +107,7 @@ Feature: session controls change live session state
 
     Examples:
       | harness     | model                           | new_effort |
+      | grok | muse-ember-1.1 | high |
       | codex       | gpt-5.6-luna                    | medium     |
       | claude_code | haiku                           | medium     |
       | opencode2   | opencode-go/deepseek-v4.1-flash | high       |
@@ -130,6 +134,7 @@ Feature: session controls change live session state
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |

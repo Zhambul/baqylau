@@ -144,6 +144,7 @@ class ClaudeHookGateway(HarnessHookGateway):
             harness_hook_request.payload,
             _source_context(hook_observation),
             permission.permission_reply(document),
+            harness_hook_request.shell_captures,
         )
         raw_events.extend(output_events)
         return HarnessHookResponse(tuple(raw_events), reply)

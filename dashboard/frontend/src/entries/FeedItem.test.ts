@@ -18,6 +18,7 @@ const EDIT: VisibleEntryPresentation = {
   turnId: 'turn-one',
   assignmentId: null,
   messageId: null,
+  extensionEntry: null,
   kind: 'file',
   action: 'updated',
   path: 'dashboard/frontend/src/app/App.svelte',

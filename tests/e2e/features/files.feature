@@ -26,6 +26,7 @@ Feature: file operations reach the session feed
 
     Examples:
       | harness     | model                           | effort | worker   |
+      | grok | muse-ember-1.1 | low | lead |
       | codex       | gpt-5.6-luna                    | low    | lead     |
       | codex       | gpt-5.6-luna                    | low    | subagent |
       | claude_code | haiku                           | low    | lead     |
@@ -34,7 +35,7 @@ Feature: file operations reach the session feed
       | opencode2   | opencode-go/deepseek-v4.1-flash | low    | subagent |
 
   Scenario Outline: a file read reports its path and content
-    # Harness limit: claude_code, opencode2 only. Codex has no native local text file read event.
+    # Harness limit: claude_code, opencode2, grok only. Codex has no native local text file read event.
     Given session configuration "primary" uses <harness> with model <model> and <effort> effort
     When I launch session "primary" and assign work "read project guide" to the <worker> with prompt
       """
@@ -51,6 +52,7 @@ Feature: file operations reach the session feed
 
     Examples:
       | harness     | model                           | effort | worker   |
+      | grok | muse-ember-1.1 | low | lead |
       | claude_code | haiku                           | low    | lead     |
       | claude_code | haiku                           | low    | subagent |
       | opencode2   | opencode-go/deepseek-v4.1-flash | low    | lead     |
@@ -131,6 +133,7 @@ Feature: file operations reach the session feed
 
     Examples:
       | harness     | model                           | worker   |
+      | grok | muse-ember-1.1 | lead |
       | codex       | gpt-5.6-luna                    | lead     |
       | codex       | gpt-5.6-luna                    | subagent |
       | claude_code | haiku                           | lead     |

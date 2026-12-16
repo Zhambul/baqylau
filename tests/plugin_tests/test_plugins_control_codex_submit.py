@@ -58,7 +58,9 @@ def test_codex_active_send_uses_harness_window(tmp_path: Path) -> None:
 
     assert isinstance(outcome, control_models.MessageDeliveryResult)
     assert outcome.status == fixture.QUEUED
-    assert terminal.submitted[-1][1] == "queued Codex prompt"
+    assert terminal.inserted[-1][1] == "queued Codex prompt"
+    assert terminal.keys[-1] == (terminal.inserted[-1][0], "tab")
+    assert not terminal.submitted
 
 
 def test_codex_idle_send_waits_for_native_prompt(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

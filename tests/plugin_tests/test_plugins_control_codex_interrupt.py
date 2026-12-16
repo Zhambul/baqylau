@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Codex interrupt keys."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -49,3 +50,28 @@ def test_second_escape_only_while_codex_works(
 
     assert outcome.status == control_models.ControlAcknowledgement.INDETERMINATE
     assert tuple(key for _window, key in terminal.keys) == escapes
+
+
+@pytest.mark.parametrize(("draft", "keys"), [
+    ("next prompt", ("escape", "enter")),
+    ("next prompt with edits", ONE_ESCAPE),
+    ("different draft", ONE_ESCAPE),
+])
+def test_interrupt_only_submits_the_restored_queue(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, draft: str, keys: tuple[str, ...],
+) -> None:
+    """Leave a draft in the editor if it differs from the queued message."""
+    monkeypatch.setattr(controller_interrupt_delivery, "_interrupt_corroborated", lambda _positions: True)
+    session = Session(
+        control_state_values.PRIMARY_SESSION,
+        control_state_values.PRIMARY_ACTOR,
+        str(tmp_path / "rollout.jsonl"),
+        str(tmp_path),
+    )
+    terminal = FakeTerminal(screen_text=f"\u203a {draft}\n\n  ? for shortcuts")
+    context = support_controls.control_context(session, terminal.plugin(), lead_active=True)
+    InterruptHandler(HarnessRuntimeConfig("codex", tmp_path / "codex-home"))(
+        control_models.Interrupt(session.session_id, control_state_values.PRIMARY_REQUEST),
+        replace(context, queued_prompt="next prompt"),
+    )
+    assert tuple(key for _window, key in terminal.keys) == keys

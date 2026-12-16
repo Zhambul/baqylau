@@ -4,6 +4,7 @@ import {
 } from '../../api/application';
 import type { PushSubscriptionDocument } from '../../api/application';
 import type { DeviceId } from '../../app/domain-ids';
+import { readSessionList } from '../../api/session-data';
 import { sessionStatus } from '../../sessions/derived';
 import type { SessionSnapshot } from '../../sessions/model';
 
@@ -30,7 +31,7 @@ export function browserNotificationPermission():
 
 export class PushNotificationController {
   private registration: ServiceWorkerRegistration | null = null;
-  private sweepArmed = true;
+  private pending: Promise<void> | null = null;
   private started = false;
 
   constructor(
@@ -50,8 +51,7 @@ export class PushNotificationController {
     try {
       await navigator.serviceWorker.register('/sw.js');
       this.registration = await navigator.serviceWorker.ready;
-      if (browserNotificationPermission() === 'granted')
-        await this.ensureSubscribed();
+      if (document.visibilityState === 'visible') await this.refresh();
     } catch (error) {
       this.reportFailure(error);
     }
@@ -60,16 +60,12 @@ export class PushNotificationController {
   async requestPermission(): Promise<NotificationPermission | 'unavailable'> {
     if (!('Notification' in window)) return 'unavailable';
     const permission = await Notification.requestPermission();
-    if (permission === 'granted') await this.ensureSubscribed();
+    if (permission === 'granted') await this.refresh();
     return permission;
   }
 
   present(sessions: readonly SessionSnapshot[]): void {
-    const needingAttention = sessions.filter((snapshot) => {
-      if (!snapshot.live) return false;
-      const status = sessionStatus(snapshot);
-      return status === 'awaiting_attention' || status === 'awaiting_response';
-    });
+    const needingAttention = sessions.filter(needsAttention);
     if ('setAppBadge' in navigator) {
       const update =
         needingAttention.length > 0
@@ -77,13 +73,22 @@ export class PushNotificationController {
           : navigator.clearAppBadge();
       void update.catch(() => undefined);
     }
+  }
+
+  private async refresh(): Promise<void> {
     if (
-      this.registration !== null &&
-      this.sweepArmed &&
-      document.visibilityState === 'visible'
-    ) {
-      this.sweepArmed = false;
-      void this.sweepStale(needingAttention);
+      !this.started ||
+      !this.registration ||
+      browserNotificationPermission() !== 'granted'
+    )
+      return;
+    if (this.pending !== null) return this.pending;
+    this.pending = this.ensureSubscribed().catch(this.reportFailure);
+    void this.sweepStale(this.registration);
+    try {
+      await this.pending;
+    } finally {
+      this.pending = null;
     }
   }
 
@@ -98,47 +103,68 @@ export class PushNotificationController {
       return;
     const configuration = await readPushConfiguration();
     if (!configuration.enabled || configuration.key === null) return;
+    let subscription = await registration.pushManager.getSubscription();
+    const key = urlBase64Bytes(configuration.key);
+    const currentKey = subscription?.options.applicationServerKey;
+    // A missing local storage value does not mean the signing key changed.
+    const remembered = readStoredKey();
+    const changed = currentKey
+      ? currentKey.byteLength !== key.length ||
+        new Uint8Array(currentKey).some((byte, index) => byte !== key[index])
+      : remembered !== '' && remembered !== configuration.key;
+    if (
+      subscription &&
+      (changed ||
+        (subscription.expirationTime !== null &&
+          subscription.expirationTime <= Date.now()))
+    ) {
+      await subscription.unsubscribe();
+      subscription = null;
+    }
+    subscription ??= await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: key,
+    });
+    storeKey(configuration.key);
+    await registerPushSubscription(
+      subscriptionDocument(subscription),
+      this.deviceId,
+      deviceLabel(),
+    );
+  }
+
+  private async sweepStale(
+    registration: ServiceWorkerRegistration,
+  ): Promise<void> {
     try {
-      let subscription = await registration.pushManager.getSubscription();
-      const rememberedKey = readStoredKey();
-      if (subscription !== null && rememberedKey !== configuration.key) {
-        await subscription.unsubscribe();
-        subscription = null;
+      const notifications = await registration.getNotifications();
+      if (!notifications.length) return;
+      // The list in memory can still be out of date when the page wakes.
+      const { sessions } = await readSessionList();
+      if (!this.started || document.visibilityState !== 'visible') return;
+      const needed = new Set<string>(
+        sessions
+          .filter(needsAttention)
+          .map((snapshot) => snapshot.session.sessionId),
+      );
+      for (const notification of notifications) {
+        const sessionId = notificationSessionId(notification);
+        if (sessionId !== null && !needed.has(sessionId)) notification.close();
       }
-      subscription ??= await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64Bytes(configuration.key),
-      });
-      const document = subscriptionDocument(subscription);
-      storeKey(configuration.key);
-      await registerPushSubscription(document, this.deviceId, deviceLabel());
     } catch (error) {
       this.reportFailure(error);
     }
   }
 
-  private async sweepStale(
-    needingAttention: readonly SessionSnapshot[],
-  ): Promise<void> {
-    const registration = this.registration;
-    if (registration === null) return;
-    try {
-      const needed = new Set<string>(
-        needingAttention.map((snapshot) => snapshot.session.sessionId),
-      );
-      const notifications = await registration.getNotifications();
-      for (const notification of notifications) {
-        const sessionId = notificationSessionId(notification);
-        if (sessionId === null || !needed.has(sessionId)) notification.close();
-      }
-    } catch {
-      // Notification cleanup is best-effort.
-    }
-  }
-
   private visibilityChanged = (): void => {
-    if (document.visibilityState !== 'visible') this.sweepArmed = true;
+    if (document.visibilityState === 'visible') void this.refresh();
   };
+}
+
+function needsAttention(snapshot: SessionSnapshot): boolean {
+  if (!snapshot.live) return false;
+  const status = sessionStatus(snapshot);
+  return status === 'awaiting_attention' || status === 'awaiting_response';
 }
 
 function subscriptionDocument(

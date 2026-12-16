@@ -12,13 +12,14 @@ from harness.models.launch import LaunchRequest, LaunchResult
 from harness.runtime import HarnessRuntimeConfig, HarnessRuntimeConfigs, HarnessRuntimeEntry
 from terminal.models.tabs import EnvironmentVariable
 from tests.fake_terminal import FakeTerminal
-from tests.harness_names import CLAUDE_CODE_HARNESS, CODEX_HARNESS
+from tests.harness_names import CLAUDE_CODE_HARNESS, CODEX_HARNESS, GROK_HARNESS
 from tests.plugin_tests import support_audit, vocabulary as fixture
 
 
 def _native_runtime_configs() -> HarnessRuntimeConfigs:
     return HarnessRuntimeConfigs(
         (
+            HarnessRuntimeEntry(GROK_HARNESS, HarnessRuntimeConfig("grok", Path("/work/grok"))),
             HarnessRuntimeEntry(
                 CLAUDE_CODE_HARNESS,
                 HarnessRuntimeConfig(fixture.CLAUDE, Path(fixture.WORK_CLAUDE_HOME_PATH)),

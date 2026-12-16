@@ -10,6 +10,17 @@ from harness.models.raw_events import RawEvent
 
 
 @dataclass(frozen=True)
+class ShellCapture:
+    """One program whose calls an enabled package asks the harness to keep the own output of.
+
+    A call whose first argument is a `skipped` word is not kept, because its output can show secrets.
+    """
+
+    program: str
+    skipped: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class HarnessHookRequest:
     """What one hook shipped: the exact stdin bytes plus what it saw around itself.
 
@@ -28,6 +39,7 @@ class HarnessHookRequest:
     launch_model: str | None = None
     launch_effort: str | None = None
     client_process_id: int | None = None
+    shell_captures: tuple[ShellCapture, ...] = ()
 
 
 @dataclass(frozen=True)

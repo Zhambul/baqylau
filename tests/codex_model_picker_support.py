@@ -13,15 +13,17 @@ if TYPE_CHECKING:
 
 type PickerStep = tuple[str, tuple[str, ...], int]
 
+VISIBLE_MODEL_ROWS = 8
 MODEL_ROWS = (
-    "gpt-5.6-sol (default)   Latest frontier agentic coding model.",
-    "gpt-5.6-terra           Balanced agentic coding model for everyday work.",
-    "gpt-5.6-luna (current)  Fast and affordable agentic coding model.",
-    "gpt-5.5                 Frontier model for complex coding, research, and real work.",
-    "gpt-5.4                 Strong model for everyday coding.",
-    "gpt-5.4-mini            Small, fast, and cost-efficient model for simpler tasks.",
-    "gpt-5.3-codex-spark     Ultra-fast coding model.",
-    "gpt-6-astra            Model for complex coding tasks.",
+    "gpt-6.2-sol (default)   Coding and everyday work.",
+    "gpt-6.3-astra           Complex tasks.",
+    "gpt-6.2-astra           Complex coding tasks.",
+    "gpt-6.1 Terra           Visual tasks.",
+    "gpt-6.1-sol             Coding and everyday work.",
+    "gpt-6-astra             Complex coding tasks.",
+    "gpt-6-sol               Everyday work.",
+    "gpt-6-luna              Simple tasks.",
+    "gpt-5.6-luna (current)  Simple tasks.",
 )
 LEVEL_ROWS = (
     "Low               Fast responses with lighter reasoning",
@@ -32,7 +34,7 @@ LEVEL_ROWS = (
 )
 ADVANCED_ROWS = ("Max  For difficult problems when quality matters more than speed",)
 STEPS: tuple[PickerStep, ...] = (
-    ("Select Model and Effort", MODEL_ROWS, 2),
+    ("Select Model and Effort", MODEL_ROWS, VISIBLE_MODEL_ROWS),
     ("Select Reasoning Level for gpt-5.6-luna", LEVEL_ROWS, 2),
 )
 ADVANCED = ("Advanced Reasoning", ADVANCED_ROWS, 0)
@@ -144,6 +146,10 @@ def _picker_rows(rows: tuple[str, ...], cursor: int) -> tuple[str, ...]:
     rendered_rows = []
     for number, label in enumerate(rows, start=1):
         rendered_rows.append(_picker_row(number, label, cursor))
+    if len(rendered_rows) > VISIBLE_MODEL_ROWS:
+        if cursor >= VISIBLE_MODEL_ROWS:
+            return ("↑", *rendered_rows[1:])
+        return (*rendered_rows[:VISIBLE_MODEL_ROWS], "↓")
     return tuple(rendered_rows)
 
 

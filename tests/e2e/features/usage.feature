@@ -8,6 +8,7 @@ Feature: harness usage reaches global application state
 
     Examples:
       | harness     |
+      | grok |
       | codex       |
       | claude_code |
       | opencode2   |

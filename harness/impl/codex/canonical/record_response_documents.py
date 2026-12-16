@@ -9,8 +9,10 @@ from pydantic import BaseModel, Field
 
 from harness.impl.codex.canonical.record_config import FOREIGN
 from harness.impl.codex.canonical.record_response_parts import (
+    AdditionalToolsPayload,
     AgentCommunicationPayload,
     ChatMessageMetadata,
+    ConfigurationUpdatePayload,
     ContentPart,
     FunctionCallOutputPayload,
     WebSearchCallPayload,
@@ -23,6 +25,7 @@ class MessagePayload(BaseModel):
     """Represent message payload."""
 
     model_config = FOREIGN
+    status: str | None = None
     type: Literal["message"] = "message"
     id: str | None = None
     content: str | list[ContentPart | str] | None = None
@@ -74,6 +77,7 @@ class FunctionCallPayload(BaseModel):
     """Represent function call payload."""
 
     model_config = FOREIGN
+    status: str | None = None
     type: Literal["function_call"] = "function_call"
     id: str | None = None
     name: str | None = None
@@ -91,6 +95,8 @@ ResponsePayload = Annotated[
     | CustomToolCallPayload
     | CustomToolCallOutputPayload
     | FunctionCallPayload
+    | ConfigurationUpdatePayload
+    | AdditionalToolsPayload
     | AgentCommunicationPayload,
     Field(discriminator="type"),
 ]

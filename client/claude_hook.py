@@ -40,7 +40,8 @@ HARNESS = "claude_code"
 
 def main() -> None:
     """Run the command."""
-    if os.environ.get(_http.INTERNAL_MODEL_VARIABLE):
+    # Grok also runs hooks from Claude settings. Its own hook sends the event.
+    if os.environ.get("GROK_HOOK_EVENT") or os.environ.get(_http.INTERNAL_MODEL_VARIABLE):
         return
     payload = sys.stdin.buffer.read()
     # The daemon's own read-only probe of this harness: its hooks are not a

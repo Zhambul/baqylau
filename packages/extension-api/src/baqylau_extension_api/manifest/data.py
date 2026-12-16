@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
-from baqylau_extension_api.models.base import Identifier, WireModel
+from baqylau_extension_api.models.base import Identifier, WireModel, unused
 from baqylau_extension_api.models.documents import SchemaRef
 
 type ScopeKind = Literal["session", "workspace", "repository", "installation"]
@@ -18,12 +18,42 @@ type CapabilityName = Literal[
 ]
 
 
+MAX_SUMMARY_WORDS_LENGTH = 40
+# One word or a few words of a feed run summary, such as "ran" or "adapters calls"; no control characters.
+SummaryWords = Annotated[
+    str, Field(min_length=1, max_length=MAX_SUMMARY_WORDS_LENGTH, pattern=r"^[^\x00-\x1f\x7f]+$"),
+]
+
+
 class DocumentDefinition(WireModel):
     """Register an event type, source type, or record collection."""
 
     name: Identifier
     schema_ref: SchemaRef
     scopes: ScopeKinds
+
+
+class FeedCount(WireModel):
+    """Name the rows of one entry type in the summary of a folded feed run, as in "ran 2 adapters calls".
+
+    The summary uses `active` while the run continues and `done` after it, with `singular` for one row and `plural`
+    for more.
+    """
+
+    active: SummaryWords
+    done: SummaryWords
+    singular: SummaryWords
+    plural: SummaryWords
+
+
+class EntryTypeDefinition(DocumentDefinition):
+    """Register a feed entry type.
+
+    The feed shows each row of a type without a `count`. A type with a `count` is part of the run of commands around
+    its rows: the feed folds its rows into that run, and adds them to the run's summary.
+    """
+
+    count: Annotated[FeedCount | None, Field(exclude_if=unused)] = None
 
 
 class ProcessingSelection(WireModel):

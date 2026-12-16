@@ -59,10 +59,6 @@
   /* horizontal page gutter — shared by #top/#attn/#view, shrunk on narrow
      screens by the mobile section at the bottom of this file */
   --gx: 20px;
-  /* top safe-area inset (notch / status bar under viewport-fit=cover); 0 on
-     devices without one. Added to the header's top padding and to every
-     sticky element pinned below the header (#attn) so the whole stack
-     clears the notch instead of hiding under it. */
   --sat: env(safe-area-inset-top, 0px);
 }
 
@@ -93,8 +89,10 @@ button { font: inherit; }
 code, pre, .mono { font-family: var(--mono); }
 
 /* ---- top bar ---------------------------------------------------------- */
+.sticky-header { position: sticky; top: 0; z-index: 50; }
 #top {
-  position: sticky; top: 0; z-index: 50;
+  /* Keep open menus above the session links. */
+  position: relative; z-index: 1;
   /* wraps: inside a session the right group holds the session's whole action
      bar (#sessact), which on a narrow screen drops to its own line rather than
      squeezing the brand or scrolling ✕ close out of sight */
@@ -102,10 +100,7 @@ code, pre, .mono { font-family: var(--mono); }
   flex-wrap: wrap; row-gap: 8px;
   padding: calc(10px + var(--sat)) max(var(--gx), env(safe-area-inset-right))
            10px max(var(--gx), env(safe-area-inset-left));
-  background: linear-gradient(180deg,
-    color-mix(in srgb, var(--bg) 90%, transparent),
-    color-mix(in srgb, var(--bg) 72%, transparent));
-  backdrop-filter: blur(10px);
+  background: var(--bg);
   box-shadow: inset 0 -1px 0 var(--hair);
 }
 .brand {
@@ -189,6 +184,16 @@ body.in-session.fs-on #fsbtn { display: revert; }
           justify-content: flex-end; min-width: 0; }
 .topact .actrow { margin-top: 0; }
 
+/* Keep the session controls together below the brand on a tablet. */
+@media (min-width: 600px) and (max-width: 1000px) {
+  body.in-session #top { gap: 6px 10px; }
+  body.in-session .brand { margin-right: auto; }
+  body.in-session .topright { display: contents; }
+  #sessact { order: 1; flex-basis: 100%; gap: 6px 10px; }
+  #sessact .actrow { gap: 6px; }
+  #sessact .sstop { padding-inline: 8px; }
+}
+
 /* ---- global session strip (persistent complement to toasts) ----------- */
 /* Slim hairline bar under the header, on every view; hidden when nothing is
    live. Every live session gets a jump pill: red asking (--ask + pulse) and
@@ -196,15 +201,11 @@ body.in-session.fs-on #fsbtn { display: revert; }
    quieter — colored dot only, plain hairline. One row, horizontal-scrolls if
    it overflows. */
 #attn {
-  position: sticky; top: calc(47px + var(--sat)); z-index: 46;
   display: flex; align-items: center; gap: 8px;
   padding: 10px max(var(--gx), env(safe-area-inset-right))
            10px max(var(--gx), env(safe-area-inset-left));
-  min-height: 42px; overflow-x: auto;
-  background: linear-gradient(180deg,
-    color-mix(in srgb, var(--bg) 92%, transparent),
-    color-mix(in srgb, var(--bg) 80%, transparent));
-  backdrop-filter: blur(10px);
+  min-height: 43px; overflow-x: auto;
+  background: var(--bg);
   box-shadow: inset 0 -1px 0 var(--hair);
   scrollbar-width: none;
 }
@@ -491,7 +492,8 @@ body.in-session.fs-on #fsbtn { display: revert; }
 .cbar.big .cdetail { font-size: 11px; }
 
 /* "running now" ribbon — one chip per live slot (sessionapi.running()) */
-.runrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.runrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;
+  font-size: 11px; min-height: calc(1lh + 2px); }
 .rchip {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 1px 8px; border-radius: 999px;
@@ -1237,13 +1239,14 @@ body.modal-open { overflow: hidden; }
 .nsressearch { margin-bottom: 4px; }
 .nsreshint { color: var(--dim2); font: 10.5px/1.4 var(--mono); margin-bottom: 6px; }
 .nsreslist {
+  overscroll-behavior-y: none;
   max-height: 260px; overflow-y: auto; border-radius: var(--r);
   box-shadow: inset 0 0 0 1px var(--hair);
   background: color-mix(in srgb, var(--bg) 88%, black);
 }
 .nsresrow { padding: 7px 9px; cursor: pointer; border-bottom: 1px solid var(--hair); }
 .nsresrow:last-child { border-bottom: none; }
-.nsresrow:hover, .nsresrow:focus { outline: none; background: var(--panel2); }
+.nsresrow:focus-visible { outline: 1px solid var(--blue); outline-offset: -1px; }
 .nsresrow.sel { background: var(--panel2); box-shadow: inset 2px 0 0 var(--blue); }
 .nsrestitle {
   color: var(--text); font: 12.5px/1.4 var(--mono);
@@ -1648,7 +1651,8 @@ body.modal-open { overflow: hidden; }
    .bhead` and `.blk[data-quiet] > .bhead`, so this must stay BELOW them. */
 .stream > .blk.vrun > .bhead,
 .stream > .opl.vrun, .stream > .ol.vrun,
-.stream > .og.vrun, .stream > .ogut.vrun { padding-left: 11px; }
+.stream > .og.vrun, .stream > .ogut.vrun,
+.stream > .extension-view.vrun { padding-left: 11px; }
 /* the oldest member closes the run — important too, or the rule above (now
    important) would out-cascade it — and it rounds the rail off at the bottom, the
    mirror of the header's rounded top */
@@ -1963,10 +1967,10 @@ body.modal-open { overflow: hidden; }
 .crumbs .crumb { display: inline-flex; align-items: baseline; gap: 5px; }
 .crumbs a.crumb { color: var(--accent, #6b9bd1); text-decoration: none; }
 .crumbs a.crumb:hover { text-decoration: underline; }
-.crumbs .crumb.cur { color: var(--text);
-  padding: 2px 9px; border-radius: 999px;
-  background: color-mix(in srgb, var(--exec) 14%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--exec) 40%, transparent); }
+.crumbs .crumb.cur {
+  display: block; flex: 1; min-width: 0; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .crumbs .cg { font-size: 11px; }
 .crumbs .csep { color: var(--dim2); }
 
@@ -2230,9 +2234,12 @@ svg.spark { display: block; width: 100%; height: 34px; margin: 8px 0 4px; }
 .kv .v.cost { color: var(--orange); }
 .kv .v.neg { color: var(--red); }
 
-::-webkit-scrollbar { height: 8px; width: 8px; }
-::-webkit-scrollbar-thumb { background: var(--hair2); border-radius: 4px; }
-::-webkit-scrollbar-track { background: transparent; }
+/* Keep native scroll bars on touch screens. A custom bar can move the viewport. */
+@media (pointer: fine) {
+  ::-webkit-scrollbar { height: 8px; width: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--hair2); border-radius: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+}
 
 /* ---- touch / mobile (iPad) ----------------------------------------------
    The layout itself is width-clean at every iPad viewport — what broke iPad

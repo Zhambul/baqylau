@@ -54,9 +54,11 @@ def manifest(*, downgrade: bool = False) -> ExtensionManifest:
             name=COLLECTION, schema_ref=target.reference, scopes=("installation",),
         ),)),
         "migration_paths": (
-            migrations.SettingsMigrationPath(source_schema=source.reference, target_schema=target.reference),
+            migrations.SettingsMigrationPath(
+                kind="settings", source_schema=source.reference, target_schema=target.reference,
+            ),
             migrations.RecordMigrationPath(
-                source_schema=source.reference, target_schema=target.reference, collection=COLLECTION,
+                kind="records", source_schema=source.reference, target_schema=target.reference, collection=COLLECTION,
             ),
         ),
     })

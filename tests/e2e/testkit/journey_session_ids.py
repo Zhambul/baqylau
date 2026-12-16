@@ -15,6 +15,8 @@ def unattended_session_id(harness: str, output: str) -> str:
         The native session id.
 
     """
+    if harness == "grok":
+        return str(json.loads(output)["sessionId"])
     return claude_session_id(output) if harness == "claude_code" else codex_session_id(output)
 
 

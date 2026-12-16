@@ -112,7 +112,7 @@ test-all:
 #   make test-drift E2E="--e2e-model claude-opus-5"   every scenario, one model
 #   make test-drift E2E="-k codex --e2e-data-dir /tmp/drift"   keep the databases
 test-drift:
-	$(PY) -m pytest tests/e2e/test_scenarios.py tests/e2e/test_chrome_permission.py -q -x -n $(E2E_WORKERS) --dist $(E2E_DIST) --maxschedchunk 1 $(E2E)
+	$(PY) -m pytest tests/e2e/test_scenarios.py tests/e2e/test_chrome_permission.py tests/e2e/test_grok.py -q -x -n $(E2E_WORKERS) --dist $(E2E_DIST) --maxschedchunk 1 $(E2E)
 
 test-browser-drift: build-frontend browser-live-e2e
 
@@ -128,7 +128,7 @@ terminal-live-e2e:
 # no layer waits for the end of another, and the first failure stops them all.
 live-e2e:
 	kitten @ ls > /dev/null
-	BAQYLAU_E2E_REAL_TERMINAL=1 BAQYLAU_E2E_BROWSER=1 $(PY) -m pytest tests/e2e/test_scenarios.py tests/e2e/test_chrome_permission.py tests/e2e/real_terminal tests/e2e/browser -q -x -n $(LIVE_E2E_WORKERS) --dist $(E2E_DIST) --maxschedchunk 1 $(E2E)
+	BAQYLAU_E2E_REAL_TERMINAL=1 BAQYLAU_E2E_BROWSER=1 $(PY) -m pytest tests/e2e/test_scenarios.py tests/e2e/test_chrome_permission.py tests/e2e/test_grok.py tests/e2e/real_terminal tests/e2e/browser -q -x -n $(LIVE_E2E_WORKERS) --dist $(E2E_DIST) --maxschedchunk 1 $(E2E)
 
 # Complete end-to-end gate. The two layers that spend no tokens run first, so
 # that their failure stops the gate before a model is called. Then one pool

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 MESSAGE = "update the README"
-MODEL = "gpt-5.5"
+MODEL = "gpt-6-luna"
 TWO_PARAGRAPHS = "Refactor the parser.\n\nThen add a test for the empty input case."
 
 APPROVAL_SCREEN = """\
@@ -79,8 +79,10 @@ def test_busy_send_replaces_the_terminal_draft(tmp_path: Path) -> None:
     outcome = _execute(tmp_path, terminal, request, lead_active=True)
 
     assert outcome.status == control_models.MessageDeliveryStatus.QUEUED
-    assert [submission[1] for submission in terminal.submitted] == [MESSAGE]
-    assert screen.draft_at_submit == [""]
+    assert not terminal.submitted
+    assert terminal.keys[-1][1] == "tab"
+    assert [insertion[1] for insertion in terminal.inserted] == [MESSAGE]
+    assert screen.draft == MESSAGE
 
 
 def test_busy_send_with_a_numbered_terminal_draft(tmp_path: Path) -> None:
@@ -98,7 +100,9 @@ def test_busy_send_with_a_numbered_terminal_draft(tmp_path: Path) -> None:
     outcome = _execute(tmp_path, terminal, request, lead_active=True)
 
     assert outcome.status == control_models.MessageDeliveryStatus.QUEUED
-    assert [submission[1] for submission in terminal.submitted] == [MESSAGE]
+    assert not terminal.submitted
+    assert terminal.keys[-1][1] == "tab"
+    assert [insertion[1] for insertion in terminal.inserted] == [MESSAGE]
 
 
 def test_busy_slash_command_is_refused(tmp_path: Path) -> None:

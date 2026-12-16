@@ -29,6 +29,7 @@ class CodexTopLevelType(StrEnum):
     TURN_CONTEXT = "turn_context"
     USAGE = "token_usage_record"
     COMPACTED = "compacted"
+    RETAINED_CONTEXT = "retained_context"
     WORLD_STATE = "world_state"
     INTER_AGENT_COMMUNICATION_METADATA = "inter_agent_communication_metadata"
 
@@ -37,6 +38,7 @@ TOP_LEVEL_DOCUMENTS: Mapping[CodexTopLevelType, type[BaseModel]] = MappingProxyT
     CodexTopLevelType.TURN_CONTEXT: record_result_documents.TurnContextDocument,
     CodexTopLevelType.USAGE: record_usage_documents.TokenUsageDocument,
     CodexTopLevelType.COMPACTED: record_result_documents.CompactedDocument,
+    CodexTopLevelType.RETAINED_CONTEXT: record_result_documents.RetainedContextDocument,
     CodexTopLevelType.WORLD_STATE: record_result_documents.WorldStateDocument,
     CodexTopLevelType.INTER_AGENT_COMMUNICATION_METADATA: (
         record_result_documents.InterAgentCommunicationMetadataDocument
@@ -105,12 +107,8 @@ def remaining_top_level_line(
         A world-state record, or an empty record for usage and communication metadata.
 
     """
-    if codex_top_level_type is CodexTopLevelType.USAGE:
-        record_usage_documents.TokenUsageDocument.model_validate_json(line)
-        # Token count events supply the same usage. Do not count it twice.
-        return record_terminal_records.EmptyRecord()
-    if codex_top_level_type is CodexTopLevelType.INTER_AGENT_COMMUNICATION_METADATA:
-        record_result_documents.InterAgentCommunicationMetadataDocument.model_validate_json(line)
-        return record_terminal_records.EmptyRecord()
-    record_result_documents.WorldStateDocument.model_validate_json(line)
-    return record_terminal_records.WorldStateRecord()
+    TOP_LEVEL_DOCUMENTS[codex_top_level_type].model_validate_json(line)
+    if codex_top_level_type is CodexTopLevelType.WORLD_STATE:
+        return record_terminal_records.WorldStateRecord()
+    # Token events and question hooks already supply usage and answers.
+    return record_terminal_records.EmptyRecord()

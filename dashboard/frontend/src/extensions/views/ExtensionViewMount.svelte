@@ -20,12 +20,15 @@
     runtimeRevision,
     subject,
     importModule,
+    extraClass = '',
   }: {
     view: WebView;
     scope: ExtensionScope;
     runtimeRevision: string;
     subject?: FeedEntrySubject;
     importModule?: (url: string) => Promise<unknown>;
+    /** The feed's run classes, when the view draws a row of an open run. */
+    extraClass?: string;
   } = $props();
 
   let target: HTMLElement | undefined = $state();
@@ -109,7 +112,7 @@
   });
 </script>
 
-<section class="extension-view" aria-label={view.title}>
+<section class="extension-view {extraClass}" aria-label={view.title}>
   <div bind:this={target} class="mount"></div>
   {#if failure}
     <p role="status" class="failure">{view.title} is not available.</p>

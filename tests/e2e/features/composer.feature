@@ -26,6 +26,7 @@ Feature: prompts sent during active work wait for that work
 
     Examples:
       | harness     | model                         | release_marker                   |
+      | grok | muse-ember-1.1 | release-grok-work.txt |
       | codex       | gpt-5.6-luna                   | .baqylau-composer-release-codex   |
       | claude_code | haiku                         | .baqylau-composer-release-claude  |
       | opencode2   | opencode-go/deepseek-v4.1-flash | .baqylau-composer-release-opencode2 |
@@ -58,6 +59,7 @@ Feature: prompts sent during active work wait for that work
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |

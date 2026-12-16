@@ -144,13 +144,8 @@ RETRACTION_LIFETIME_SECONDS = environment.env_float(
     "BAQYLAU_DASHBOARD_RETRACTION_LIFETIME_SECONDS",
     24 * SECONDS_PER_HOUR,
 )
-# The on-device half of retraction: push a `type:"resolve"` message that makes
-# the service worker close the banner. "0" disables it — the Telegram delete
-# still happens, and the page's foreground sweep still clears stale banners when
-# you next open the app. The kill switch exists because this push deliberately
-# raises NO notification, which iOS's userVisibleOnly contract only tolerates on
-# a budget (see channels._retract_webpush): if WebKit ever starts answering it
-# with placeholder banners, this is the off switch.
+# Apple devices always close obsolete alerts locally. Set this switch to 0
+# to disable remote removal on the other devices as well.
 RESOLVE_PUSH = (os.environ.get("BAQYLAU_DASHBOARD_RESOLVE_PUSH") or ENABLED_ENV_VALUE) != DISABLED_ENV_VALUE
 # Hard bound on delivered-but-not-yet-retracted alerts held in memory. RETRACTION_LIFETIME_SECONDS
 # is the real bound; this is the backstop for the pathological case (a wedged

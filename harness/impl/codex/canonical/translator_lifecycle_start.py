@@ -14,6 +14,7 @@ from harness.impl.codex.canonical import (
     translator_lifecycle_runtime_dependencies as runtime_dependencies,
     translator_open_turn,
     translator_plan_events,
+    translator_question_hooks,
 )
 from harness.impl.codex.canonical.translator_lifecycle_state import _CodexTranslationState
 from harness.models import translation_stages as stages
@@ -465,6 +466,11 @@ class _CodexSourceTranslator(_CodexPendingShells):
         )
         if hook_name == "SessionStart" or translation_stage == stages.TranslationStage.LIFECYCLE:
             return run_started
+        if (
+            codex_hook_payload.tool_name == "request_user_input"
+            and (codex_hook_payload.tool_use_id or "").startswith("exec-")
+        ):
+            return [*run_started, *translator_question_hooks.question_events(raw_event)]
         if hook_name == "PreCompact":
             self._compactions[raw_event.session_id, str(raw_event.actor_id)] = (
                 codex_hook_payload.before_tokens,

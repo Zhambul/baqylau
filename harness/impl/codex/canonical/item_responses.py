@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 class CodexResponseType(StrEnum):
     """Represent codex response type."""
 
+    CONFIGURATION_UPDATE = "configuration_update"
+    ADDITIONAL_TOOLS = "additional_tools"
     AGENT_MESSAGE = "agent_message"
     WEB_SEARCH_CALL = "web_search_call"
     FUNCTION_CALL_OUTPUT = "function_call_output"
@@ -52,6 +54,8 @@ def _remaining_response(payload: BaseModel) -> record_terminal_records.RolloutRe
 
 
 RESPONSES: Mapping[CodexResponseType, type[BaseModel]] = MappingProxyType({
+    CodexResponseType.CONFIGURATION_UPDATE: record_response_parts.ConfigurationUpdatePayload,
+    CodexResponseType.ADDITIONAL_TOOLS: record_response_parts.AdditionalToolsPayload,
     CodexResponseType.AGENT_MESSAGE: record_response_parts.AgentCommunicationPayload,
     CodexResponseType.WEB_SEARCH_CALL: record_response_parts.WebSearchCallPayload,
     CodexResponseType.FUNCTION_CALL_OUTPUT: record_response_parts.FunctionCallOutputPayload,
@@ -70,11 +74,21 @@ def parse_response(payload: BaseModel) -> record_terminal_records.RolloutRecord 
         The rollout record.
 
     """
-    if isinstance(payload, record_response_parts.AgentCommunicationPayload):
+    if isinstance(
+        payload,
+        (
+            record_response_parts.AdditionalToolsPayload,
+            record_response_parts.AgentCommunicationPayload,
+            record_response_parts.ConfigurationUpdatePayload,
+        ),
+    ):
         return empty_record()
     if isinstance(payload, record_response_parts.WebSearchCallPayload):
         return _rsp_web_search_call(payload)
     if isinstance(payload, record_response_parts.FunctionCallOutputPayload):
+        if payload.namespace == "agent" and payload.name == "goal_objective" and not payload.call_id:
+            # The goal event already supplies the objective for this turn.
+            return empty_record()
         return _rsp_function_call_output(payload)
     if isinstance(payload, record_response_documents.FunctionCallPayload):
         return _rsp_function_call(payload)

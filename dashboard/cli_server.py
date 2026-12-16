@@ -2,7 +2,9 @@
 """Own dashboard server."""
 
 import os
+import pwd
 import resource
+import subprocess  # noqa: S404 -- Read PATH from the user's own login shell.
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +19,9 @@ if TYPE_CHECKING:
 # 215 of them. A higher number does not help: `select.select` refuses a
 # descriptor above 1023, and the usage probes use it.
 OPEN_FILE_LIMIT = 1024
+PATH_MARKER = "__BAQYLAU_PATH__"
+LOGIN_SHELL_TIMEOUT_SECONDS = 10
+MARKED_PATH_PARTS = 3
 
 
 def _redirect(log_path: str) -> None:
@@ -45,6 +50,35 @@ def raise_open_file_limit() -> None:
         resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
 
 
+def use_login_shell_path() -> None:
+    """Replace PATH of this process with PATH of the user's login shell."""
+    login_path = login_shell_path()
+    if login_path is not None:
+        os.environ["PATH"] = login_path
+
+
+def login_shell_path() -> str | None:
+    """Read PATH from the user's interactive login shell.
+
+    Returns:
+        The login shell PATH, or None if the shell fails.
+
+    """
+    script = f'printf "{PATH_MARKER}%s{PATH_MARKER}" "$PATH"'
+    try:
+        completed = subprocess.run(  # noqa: S603 -- Fixed command for the user's own shell.
+            (pwd.getpwuid(os.getuid()).pw_shell, "-l", "-i", "-c", script),
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False,
+            timeout=LOGIN_SHELL_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    parts = completed.stdout.split(PATH_MARKER)
+    if len(parts) != MARKED_PATH_PARTS or not parts[1]:
+        return None
+    return parts[1]
+
+
 def _serve(harness_runtime_configs: "HarnessRuntimeConfigs") -> int:
     from dashboard.frontend_build import (  # noqa: PLC0415 — startup validation stays lazy
         FrontendBuildError,
@@ -59,6 +93,7 @@ def _serve(harness_runtime_configs: "HarnessRuntimeConfigs") -> int:
     from api.runtime import ApplicationConfig, DashboardApplication  # noqa: PLC0415 — configuration precedes imports
 
     raise_open_file_limit()
+    use_login_shell_path()
     return (
         DashboardApplication(
             ApplicationConfig.from_environment(harness_runtime_configs),

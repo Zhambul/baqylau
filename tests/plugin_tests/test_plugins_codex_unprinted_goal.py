@@ -42,17 +42,18 @@ def _script_goal(translator: CodexCanonicalTranslator, script: str, output: str)
     return [event.payload for event in payloads(result, event_work.GoalChanged)]
 
 
-def test_unprinted_goal_comes_from_the_call() -> None:
+@pytest.mark.parametrize("prefix", ["", "goals__"])
+def test_unprinted_goal_comes_from_the_call(prefix: str) -> None:
     """Make the goal fact from a completed call whose script printed something else."""
     translator = CodexCanonicalTranslator()
     created = _script_goal(
         translator,
-        'const r = await tools.create_goal({objective:"Ship it"}); text("created");',
+        f'const r = await tools.{prefix}create_goal({{objective:"Ship it"}}); text("created");',
         f"{fixture.SCRIPT_COMPLETED_OUTPUT_TEXT}created",
     )
     completed = _script_goal(
         translator,
-        'const r = await tools.update_goal({status:"complete"}); text("completed");',
+        f'const r = await tools.{prefix}update_goal({{status:"complete"}}); text("completed");',
         f"{fixture.SCRIPT_COMPLETED_OUTPUT_TEXT}completed",
     )
     goals = [*created, *completed]

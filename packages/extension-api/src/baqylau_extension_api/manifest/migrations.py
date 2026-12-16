@@ -17,15 +17,19 @@ class MigrationPath(WireModel):
 
 
 class SettingsMigrationPath(MigrationPath):
-    """Permit one exact settings conversion into the package's current schema."""
+    """Permit one exact settings conversion into the package's current schema.
 
-    kind: Literal["settings"] = "settings"
+    `kind` has no default: it tags the union, and a manifest writer that leaves out default values would leave out
+    the tag and write a manifest that the host refuses.
+    """
+
+    kind: Literal["settings"]
 
 
 class RecordMigrationPath(MigrationPath):
-    """Permit one exact record conversion for an owned collection."""
+    """Permit one exact record conversion for an owned collection; `kind` has no default, as above."""
 
-    kind: Literal["records"] = "records"
+    kind: Literal["records"]
     collection: Identifier
 
 

@@ -13,7 +13,7 @@ from tests.e2e import (
     e2e_fixture_usage,
     e2e_fixture_work,
 )
-from tests.harness_names import CLAUDE_CODE_HARNESS, CODEX_HARNESS
+from tests.harness_names import CLAUDE_CODE_HARNESS, CODEX_HARNESS, GROK_HARNESS
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
@@ -100,6 +100,9 @@ def isolated_harness_runtime_configs(
     # Keep one native search provider for the fixed-query live checks.
     opencode_settings.write_text('{"websearch":{"provider":"tavily"}}', encoding="utf-8")
     return fixture_dependencies.harness.harness_runtime.HarnessRuntimeConfigs((
+        fixture_dependencies.harness.harness_runtime.HarnessRuntimeEntry(
+            GROK_HARNESS, installed.for_harness(GROK_HARNESS),
+        ),
         fixture_dependencies.harness.harness_runtime.HarnessRuntimeEntry(
             CLAUDE_CODE_HARNESS,
             fixture_dependencies.harness.harness_runtime.HarnessRuntimeConfig(

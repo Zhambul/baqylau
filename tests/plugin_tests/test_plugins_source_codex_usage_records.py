@@ -36,6 +36,7 @@ def test_usage_record_has_no_duplicate_counts() -> None:
             "turn_id": "turn-one",
             "session_id": "session-one",
             "root_turn_id": "root-turn",
+            "model": "gpt-5.6-luna",
             "response_id": "response-one",
             "usage": {"input_tokens": 12479, "output_tokens": 77, "total_tokens": 12556},
             "turn_token_usage": {"input_tokens": 12479, "output_tokens": 77, "total_tokens": 12556},

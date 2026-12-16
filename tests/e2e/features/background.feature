@@ -45,6 +45,7 @@ Feature: background work reaches the session feed
 
     Examples:
       | harness     | model                           | worker   | background_instruction                                                                                                                                                                                       |
+      | grok | muse-ember-1.1 | lead | Set block_until_ms to 0. |
       | codex       | gpt-5.6-luna                    | lead     | Run the command exactly as written: do not add &, nohup, or shell background syntax. Your first action must be the shell execution tool with a 1000 ms yield time. Once it yields, do not call wait or poll. |
       | codex       | gpt-5.6-luna                    | subagent | Run the command exactly as written: do not add &, nohup, or shell background syntax. Your first action must be the shell execution tool with a 1000 ms yield time. Once it yields, do not call wait or poll. |
       | claude_code | haiku                           | lead     | Use the Bash tool with run_in_background set to true.                                                                                                                                                        |
@@ -68,6 +69,7 @@ Feature: background work reaches the session feed
 
     Examples:
       | harness     | model                           | execution_instruction                                                      |
+      | grok | muse-ember-1.1 | Run this as a foreground shell command. |
       | codex       | gpt-5.6-luna                    | Use the shell execution tool with a 10000 ms yield time.                   |
       | claude_code | haiku                           | Use the Bash tool in the foreground. Do not set run_in_background to true. |
       | opencode2   | opencode-go/deepseek-v4.1-flash | Use the native shell tool in the foreground with background set to false.  |
@@ -100,7 +102,7 @@ Feature: background work reaches the session feed
       | claude_code | haiku                           | Your first tool call must be Bash with run_in_background set to true; do not call ToolSearch or another tool first. After Bash returns, wait for its automatic completion notification. |
 
   Scenario Outline: a command backgrounded mid-run keeps reporting
-    # Harness limit: claude_code, opencode2 only. Codex has no native control to background a running command.
+    # Harness limit: claude_code, opencode2, grok only. Codex has no native control to background a running command.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I launch session "primary" as turn "run delayed echo" with prompt
       """
@@ -121,5 +123,6 @@ Feature: background work reaches the session feed
 
     Examples:
       | harness     | model                         |
+      | grok | muse-ember-1.1 |
       | claude_code | haiku                         |
       | opencode2   | opencode-go/deepseek-v4.1-flash |

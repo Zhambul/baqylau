@@ -28,6 +28,7 @@ class TokenUsageRecordPayload(BaseModel):
     """Read usage details that also occur in token count events."""
 
     model_config = FOREIGN
+    model: str | None = None
     thread_id: CodexSessionId
     turn_id: CodexTurnId
     session_id: CodexSessionId
@@ -42,6 +43,7 @@ class TokenCountInfo(BaseModel):
     """Represent token count info."""
 
     model_config = FOREIGN
+    last_usage_includes_reasoning: bool | None = None
     total_token_usage: TokenUsageBlock | None = None
     last_token_usage: TokenUsageBlock | None = None
     model_context_window: int | None = None

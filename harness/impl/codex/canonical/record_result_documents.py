@@ -7,11 +7,12 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from harness.impl.codex.canonical.record_config import OPEN_FOREIGN
+from harness.impl.codex.canonical.record_config import FOREIGN, OPEN_FOREIGN
 from harness.impl.codex.canonical.record_goal_payloads import InterAgentCommunicationMetadataPayload, WorldStatePayload
 from harness.impl.codex.canonical.record_rollout_headers import RolloutDocument
 from harness.impl.codex.canonical.record_turn_payloads import CompactedPayload, TurnContextPayload
-from harness.impl.codex.ids_session_types import CodexShellId
+from harness.impl.codex.ids_conversation_types import CodexTurnId
+from harness.impl.codex.ids_session_types import CodexCallId, CodexShellId
 
 
 class TurnContextDocument(RolloutDocument[TurnContextPayload]):
@@ -24,6 +25,31 @@ class CompactedDocument(RolloutDocument[CompactedPayload]):
     """Represent compacted document."""
 
     type: Literal["compacted"] = "compacted"
+
+
+class RetainedQuestion(BaseModel):
+    """Read one question and its selected answer."""
+
+    model_config = FOREIGN
+    question: str
+    answer: str
+
+
+class VerifiedAnswer(BaseModel):
+    """Read the answer that Codex retains for later turns."""
+
+    model_config = FOREIGN
+    type: Literal["verified_answer"]
+    turn_id: CodexTurnId
+    call_id: CodexCallId
+    questions: list[RetainedQuestion]
+    acceptance_order: int
+
+
+class RetainedContextDocument(RolloutDocument[VerifiedAnswer]):
+    """Read the copy of the answer in the session context."""
+
+    type: Literal["retained_context"]
 
 
 class WorldStateDocument(RolloutDocument[WorldStatePayload]):

@@ -58,7 +58,7 @@
     <span class="utrack">
       <span class="ufill" style:width={`${String(safePercent)}%`}></span>
     </span>
-    <span class="upct">{percent === null ? '—' : `${String(percent)}%`}</span>
+    <span class="upct">{percent === null ? '—' : `${String(Math.round(percent))}%`}</span>
   </span>
   {#if showReset}
     <span class="ureset">

@@ -10,26 +10,18 @@ class CodexModel(StrEnum):
     A rollout can name another model, so a record keeps its model as text.
     """
 
+    GPT_SIX_TWO_SOL = "gpt-6.2-sol"
+    GPT_SIX_THREE_ASTRA = "gpt-6.3-astra"
+    GPT_SIX_TWO_ASTRA = "gpt-6.2-astra"
+    GPT_SIX_ONE_TERRA = "gpt-6.1-terra"
+    GPT_SIX_ONE_SOL = "gpt-6.1-sol"
     GPT_SIX_ASTRA = "gpt-6-astra"
-    GPT_FIVE_SIX_SOL = "gpt-5.6-sol"
-    GPT_FIVE_SIX_TERRA = "gpt-5.6-terra"
+    GPT_SIX_SOL = "gpt-6-sol"
+    GPT_SIX_LUNA = "gpt-6-luna"
     GPT_FIVE_SIX_LUNA = "gpt-5.6-luna"
-    GPT_FIVE_FIVE = "gpt-5.5"
-    GPT_FIVE_FOUR = "gpt-5.4"
-    GPT_FIVE_FOUR_MINI = "gpt-5.4-mini"
-    GPT_FIVE_THREE_CODEX_SPARK = "gpt-5.3-codex-spark"
 
 
-CODEX_MODELS = (
-    CodexModel.GPT_FIVE_SIX_SOL,
-    CodexModel.GPT_FIVE_SIX_TERRA,
-    CodexModel.GPT_FIVE_SIX_LUNA,
-    CodexModel.GPT_FIVE_FIVE,
-    CodexModel.GPT_FIVE_FOUR,
-    CodexModel.GPT_FIVE_FOUR_MINI,
-    CodexModel.GPT_FIVE_THREE_CODEX_SPARK,
-    CodexModel.GPT_SIX_ASTRA,
-)
+CODEX_MODELS = tuple(CodexModel)
 
 
 class CodexEffort(StrEnum):

@@ -501,20 +501,8 @@ class _CodexCompletionTranslator(_CodexShellResultTranslator):
             record.call_id or source.native_identity,
         )
         self._call_records[source.source_key, call_id] = record
-        attention_id = dependencies.translator_id_dependencies.ids_conversation.attention_id_from_codex_call(call_id)
-        payload = dependencies.translator_domain_values.event_work.QuestionAsked(
-            attention_id,
-            finish_dependencies.translator_selection_events.attention_prompts(record),
-        )
-        return dependencies.translator_codex_dependencies.support.event(
-            source.raw_event,
-            dependencies.translator_service_dependencies.CanonicalEventDraft(
-                finish_dependencies.translator_core_values.QUESTION_SUBJECT,
-                str(attention_id),
-                "asked",
-                payload,
-                occurred_at=source.occurred_at,
-            ),
+        return finish_dependencies.translator_question_results.question_asked(
+            source.raw_event, record, call_id, source.occurred_at,
         )
 
     def _translate_record(

@@ -58,7 +58,7 @@ Feature: Shared terminal and web drafts
       | opencode2 | opencode-go/deepseek-v4.1-flash | standard    |
 
   Scenario Outline: a rename waits for an empty composer and keeps the terminal draft
-    # Harness limit: claude_code, codex only. They rename by a composer command, and a screen read does not give the exact draft back.
+    # Harness limit: claude_code, codex, grok only. They rename by a composer command, and a screen read does not give the exact draft back.
     Given session configuration "primary" uses <harness> with model <model> and low effort
     When I start journey session "primary" from the terminal as turn "draft ready" with prompt
       """
@@ -88,5 +88,6 @@ Feature: Shared terminal and web drafts
 
     Examples:
       | harness     | model        | editor_mode |
+      | grok | muse-ember-1.1 | standard |
       | codex       | gpt-5.6-luna | standard    |
       | claude_code | haiku        | visual      |

@@ -24,6 +24,9 @@ def transcript_open(screen: str | None) -> bool:
 
     """
     text = screen or ""
+    # Codex 0.177 shows the navigation footer without a transcript header.
+    if any(line.strip().startswith("Browsing transcript") and "rewind" in line for line in text.splitlines()):
+        return True
     return TRANSCRIPT_HEADER in text and any(footer in text for footer in TRANSCRIPT_FOOTERS)
 
 

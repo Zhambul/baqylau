@@ -290,6 +290,89 @@ describe('header actions after a session switch', () => {
     expect(second).toHaveValue('hello');
   });
 
+  it('keeps the session list visible during a server restart', async () => {
+    window.location.hash = '#/';
+    render(App);
+    const card = await screen.findByText('Session A', { selector: '.scard *' });
+    vi.mocked(readSessionList).mockReturnValueOnce(
+      new Promise(() => undefined),
+    );
+    const stream = sources.find((s) => s.url.startsWith('/sessionData/stream'));
+    for (const boot of ['first', 'second']) {
+      stream?.dispatchEvent(
+        new MessageEvent('ready', { data: JSON.stringify({ boot_id: boot }) }),
+      );
+    }
+    await waitFor(() => {
+      expect(readSessionList).toHaveBeenCalledTimes(2);
+    });
+    expect(card.isConnected).toBe(true);
+  });
+
+  it('offers a reload only when a restart changes the frontend', async () => {
+    await connectedApp();
+    const ready = (boot: string) => {
+      const global = sources
+        .filter((s) => s.url.startsWith('/sessionData/stream'))
+        .at(-1);
+      global?.dispatchEvent(
+        new MessageEvent('ready', { data: JSON.stringify({ boot_id: boot }) }),
+      );
+    };
+    const reload = () =>
+      screen.queryByRole('button', { name: 'Reload to update' });
+    ready('first');
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(document.documentElement.outerHTML),
+    );
+    ready('second');
+    await waitFor(() => {
+      expect(
+        sources.filter((s) => s.url.startsWith('/sessionData/stream')),
+      ).toHaveLength(2);
+    });
+    expect(reload()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(
+        '<script type="module" src="/static/build/assets/main-new.js"></script>',
+      ),
+    );
+    ready('third');
+    await waitFor(() => {
+      expect(reload()).not.toBeNull();
+    });
+  });
+
+  it('reopens both streams at their saved positions without a drop event', async () => {
+    await connectedApp();
+    await waitFor(() => {
+      expect(sources).toHaveLength(2);
+    });
+    const previous = sources.slice();
+    previous
+      .find((s) => s.url.startsWith('/sessionData/stream'))
+      ?.dispatchEvent(
+        new MessageEvent('sessionData', {
+          data: '{"sessions":[],"actors":[]}',
+          lastEventId: '123',
+        }),
+      );
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(sources).toHaveLength(4);
+    for (const source of previous) expect(source.close).toHaveBeenCalledOnce();
+    expect(
+      sources
+        .slice(2)
+        .map((source) => source.url)
+        .sort(),
+    ).toEqual([
+      '/sessionData/session-a/stream?after_cursor=42',
+      '/sessionData/stream?after_cursor=123',
+    ]);
+    expect(readSessionList).toHaveBeenCalledOnce();
+    expect(readEntryPage).toHaveBeenCalledOnce();
+  });
+
   it('does not carry an armed close from session A to session B', async () => {
     const user = userEvent.setup();
     await connectedApp();

@@ -1,3 +1,4 @@
+import type { FeedCount } from '../api/extension-views';
 import type { ActorId } from '../app/domain-ids';
 import type { ViewMode } from '../application/session-model';
 import type { ShellFold } from '../sessions/shell-fold';
@@ -6,6 +7,7 @@ import {
   presentEntry,
   presentShell,
   presentSkill,
+  type ExtensionEntryType,
   type QuestionTextIndex,
   type SummaryKind,
   type VisibleEntryPresentation,
@@ -103,13 +105,15 @@ const COUNTER: Readonly<Partial<Record<SummaryKind, string>>> = {
   monitor: 'monitor',
 };
 
-const FRAGMENTS: readonly {
+type Vocabulary = {
   readonly key: string;
   readonly active: string;
   readonly done: string;
   readonly singular: string;
   readonly plural: string;
-}[] = [
+};
+
+const FRAGMENTS: readonly Vocabulary[] = [
   {
     key: 'file_change',
     active: 'editing',
@@ -349,6 +353,17 @@ export function buildFeedItems(
   return items;
 }
 
+/** A package folds the rows of an entry type only when it names them for the run summary. */
+function folds(
+  item: FeedItem,
+  folded: ReadonlySet<SummaryKind>,
+  counted: ReadonlySet<string>,
+): boolean {
+  if (item.extensionEntry !== null)
+    return counted.has(extensionKey(item.extensionEntry));
+  return folded.has(item.summaryKind);
+}
+
 function isStopHook(item: FeedItem): boolean {
   return (
     item.conversationKind === 'system' &&
@@ -389,6 +404,7 @@ function dispositions(
   items: readonly FeedItem[],
   mode: ViewMode,
   busy: boolean,
+  counted: ReadonlySet<string>,
 ): readonly Disposition[] {
   const folded = mode === 'focus' ? FOCUS_FOLD : STANDARD_FOLD;
   const replies = mode === 'focus' ? focusReplies(items) : null;
@@ -406,18 +422,40 @@ function dispositions(
       }
       return 'show';
     }
-    return folded.has(item.summaryKind) ? 'fold' : 'show';
+    return folds(item, folded, counted) ? 'fold' : 'show';
   });
+}
+
+function extensionKey(entry: ExtensionEntryType): string {
+  return `extension:${entry.owner}:${entry.entryType}`;
+}
+
+/** A package's nouns for its rows, after the host's own fragments. */
+function feedVocabulary(count: FeedCount): Vocabulary {
+  return {
+    key: extensionKey({
+      owner: count.extension_id,
+      entryType: count.entry_type,
+    }),
+    active: count.active,
+    done: count.done,
+    singular: count.singular,
+    plural: count.plural,
+  };
 }
 
 function runFragments(
   members: readonly FeedItem[],
   running: boolean,
+  feedCounts: readonly FeedCount[],
 ): readonly SummaryFragment[] {
   const counts = new Map<string, number>();
   const assignments = new Set<string>();
   for (const member of members) {
-    const counter = COUNTER[member.summaryKind];
+    const counter =
+      member.extensionEntry === null
+        ? COUNTER[member.summaryKind]
+        : extensionKey(member.extensionEntry);
     if (counter === undefined) continue;
     if (counter === 'actor_assignment' && member.assignmentId !== null) {
       assignments.add(member.assignmentId);
@@ -427,7 +465,7 @@ function runFragments(
   }
   if (assignments.size > 0) counts.set('actor_assignment', assignments.size);
   const fragments: SummaryFragment[] = [];
-  for (const vocabulary of FRAGMENTS) {
+  for (const vocabulary of [...FRAGMENTS, ...feedCounts.map(feedVocabulary)]) {
     const count = counts.get(vocabulary.key) ?? 0;
     if (count === 0) continue;
     let verb = running ? vocabulary.active : vocabulary.done;
@@ -452,9 +490,11 @@ export function planDensity(
   mode: ViewMode,
   busy: boolean,
   openRuns: ReadonlySet<string>,
+  feedCounts: readonly FeedCount[] = [],
 ): readonly DensityUnit[] {
   if (mode === 'verbose') return items.map((item) => itemUnit(item, '', true));
-  const disposition = dispositions(items, mode, busy);
+  const counted = new Set(feedCounts.map((count) => feedVocabulary(count).key));
+  const disposition = dispositions(items, mode, busy, counted);
 
   const summaryAt = new Map<number, RunSummary>();
   const openMember = new Set<number>();
@@ -500,7 +540,7 @@ export function planDensity(
       anchor: running
         ? Math.min(...members.map((member) => member.occurredAt))
         : 0,
-      fragments: runFragments(members, running),
+      fragments: runFragments(members, running, feedCounts),
       linesAdded: members.reduce(
         (total, member) => total + member.linesAdded,
         0,

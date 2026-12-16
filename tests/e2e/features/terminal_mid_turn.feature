@@ -14,14 +14,17 @@ Feature: terminal input during active work
       Change the final reply for this active turn. After the command finishes, reply only with TERMINAL_STEERING_DONE.
       """
     Then command "active command" has state succeeded
-    And command "active command" finishes before message from "terminal steering" enters the chat
+    And command "active command" finishes <order> message from "terminal steering" enters the chat
     And turn "terminal steering" completes
+    And turn "terminal steering" produces its final answer after command "active command" finishes
     And turn "terminal steering" has final answer 'TERMINAL_STEERING_DONE'
     And session "primary" has no running work
     When I close the terminal for journey session "primary"
 
+    # Codex 0.177 accepts steering while the command runs. Its answer still follows completion.
     Examples:
-      | harness     | model                           |
-      | codex       | gpt-5.6-luna                    |
-      | claude_code | haiku                           |
-      | opencode2   | opencode-go/deepseek-v4.1-flash |
+      | harness     | model                           | order  |
+      | grok | muse-ember-1.1 | before |
+      | codex       | gpt-5.6-luna                    | after  |
+      | claude_code | haiku                           | before |
+      | opencode2   | opencode-go/deepseek-v4.1-flash | before |

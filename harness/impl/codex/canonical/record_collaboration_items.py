@@ -17,6 +17,8 @@ class SubAgentActivityItem(BaseModel):
 
     model_config = FOREIGN
     type: Literal["SubAgentActivity"]
+    model: str | None = None
+    reasoning_effort: str | None = None
     kind: str | None = None
     agent_thread_id: CodexActorId | None = None
     agent_path: str | None = None

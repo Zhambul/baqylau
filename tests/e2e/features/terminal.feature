@@ -55,6 +55,7 @@ Feature: a real terminal owns one composable session surface
 
     Examples:
       | harness     | model                         |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                   |
       | claude_code | haiku                         |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -91,6 +92,7 @@ Feature: a real terminal owns one composable session surface
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -110,6 +112,7 @@ Feature: a real terminal owns one composable session surface
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -145,6 +148,7 @@ Feature: a real terminal owns one composable session surface
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -175,6 +179,7 @@ Feature: a real terminal owns one composable session surface
 
     Examples:
       | host_harness | host_model                      | detached_harness | detached_model |
+      | grok | muse-ember-1.1 | grok | muse-ember-1.1 |
       | codex        | gpt-5.6-luna                    | claude_code      | haiku          |
       | claude_code  | haiku                           | codex            | gpt-5.6-luna   |
       | opencode2    | opencode-go/deepseek-v4.1-flash | codex            | gpt-5.6-luna   |
@@ -219,6 +224,7 @@ Feature: a real terminal owns one composable session surface
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |
@@ -248,6 +254,7 @@ Feature: a real terminal owns one composable session surface
 
     Examples:
       | harness     | model                           |
+      | grok | muse-ember-1.1 |
       | codex       | gpt-5.6-luna                    |
       | claude_code | haiku                           |
       | opencode2   | opencode-go/deepseek-v4.1-flash |

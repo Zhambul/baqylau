@@ -58,7 +58,7 @@ def test_reasoning_levels_belong_to_model_that() -> None:
     """
     by_id = {model.model_name: model for model in codex_plugin.harness_info.models}
     luna = {effort.effort for effort in by_id[fixture.GPT_FIVE_SIX_LUNA].efforts}
-    sol = {effort.effort for effort in by_id["gpt-5.6-sol"].efforts}
+    sol = {effort.effort for effort in by_id["gpt-6.2-sol"].efforts}
 
     assert "ultra" not in luna
     assert "ultra" in sol

@@ -25,9 +25,15 @@
   const mode = $derived(view.viewMode);
   const openRuns = new SvelteSet<string>();
   const units = $derived(
-    openRuns.size === 0
+    openRuns.size === 0 && !catalog?.feedCounts.length
       ? view.collapsedFeed
-      : planDensity(view.feedItems, mode, view.busy, openRuns),
+      : planDensity(
+          view.feedItems,
+          mode,
+          view.busy,
+          openRuns,
+          catalog?.feedCounts,
+        ),
   );
   let priorMode = $state<ViewMode | null>(null);
   let rewindEntry = $state<Entry | null>(null);
@@ -136,7 +142,11 @@
     </div>
   {/each}
   {#if units.length === 0 && view.pendingPrompts.length === 0}
-    <div class="waiting">waiting for activity…</div>
+    <div class="waiting">
+      {view.loadState === 'loading'
+        ? 'loading activity…'
+        : 'waiting for activity…'}
+    </div>
   {:else if units.length > 0}
     {#each units as unit (unitKey(unit))}
       {#if unit.kind === 'summary'}
@@ -159,6 +169,7 @@
             {scope}
             runtimeRevision={catalog.runtimeRevision}
             subject={replacement.subject}
+            extraClass={unit.extraClass}
           />
         {:else}
           <FeedItem

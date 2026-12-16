@@ -53,6 +53,7 @@ def validate_capabilities(manifest: ExtensionManifest) -> None:
 def _registered_capabilities(manifest: ExtensionManifest) -> set[str]:
     contributions = manifest.contributions
     rules.require_unique((selection.capability for selection in contributions.processing), "processing capabilities")
+    rules.require_unique((capture.program for capture in contributions.shell_captures), "captured programs")
     expected = {selection.capability for selection in contributions.processing}
     registrations = (
         ("translator", contributions.source_types), ("queries", contributions.queries),
