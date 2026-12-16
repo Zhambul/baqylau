@@ -38,7 +38,10 @@
   let seeded = $state(false);
   let edited = false;
   let focused = $state(false);
+  let focusOnOpen = true;
   let localSequence = 0;
+  let pendingSave: { text: string; sequence: number } | null = null;
+  let saveFailed = $state(false);
   let remoteSequence = -1;
   let pendingRemote = $state<{ text: string; sequence: number } | null>(null);
   let sending = $state(false);
@@ -57,17 +60,23 @@
 
   window.addEventListener('pagehide', persistDraft);
 
+  const connected = $derived(appState.connection === 'connected');
   const canSend = $derived(
-    appState.connection === 'connected' &&
-      view.live === true &&
-      view.capabilities?.send === true,
+    view.live === true && view.capabilities?.send === true,
   );
   const canResume = $derived(
-    appState.connection === 'connected' &&
-      view.live === false &&
+    view.live === false &&
       (view.session?.workingDirectory.trim().length ?? 0) > 0,
   );
-  const usable = $derived(canSend || canResume);
+  const editable = $derived(canSend || canResume);
+  const usable = $derived(connected && editable);
+  const draftNotice = $derived(
+    !connected && editable
+      ? 'Reconnecting. You can continue to type.'
+      : saveFailed
+        ? 'The dashboard could not save the draft.'
+        : null,
+  );
   const suggestion = $derived(
     view.application?.terminal.inputState?.suggestion ?? '',
   );
@@ -78,11 +87,9 @@
         ? 'message this session…'
         : canResume
           ? 'resume this session…'
-          : appState.connection !== 'connected'
-            ? 'dashboard is reconnecting…'
-            : view.capabilities?.send === false
-              ? "this session's tool can't be messaged from here"
-              : 'session is not live',
+          : view.capabilities?.send === false
+            ? "this session's tool can't be messaged from here"
+            : 'session is not live',
   );
   const promptHistory = $derived(
     view.entries
@@ -107,7 +114,7 @@
     const saved = application.composer.draft;
     untrack(() => {
       if (!seeded) {
-        if (!edited && saved !== null) {
+        if (!edited && pendingSave === null && saved !== null) {
           draft = saved.text;
           remoteSequence = saved.sequence;
         }
@@ -115,7 +122,7 @@
         return;
       }
       if (saved === null) {
-        if (!focused && !edited) draft = '';
+        if (!focused && !edited && pendingSave === null) draft = '';
         return;
       }
       if (
@@ -123,7 +130,7 @@
         saved.sequence <= remoteSequence
       )
         return;
-      if (edited) {
+      if (edited || pendingSave !== null) {
         pendingRemote = { text: saved.text, sequence: saved.sequence };
         return;
       }
@@ -131,6 +138,15 @@
       edited = false;
       remoteSequence = saved.sequence;
     });
+  });
+
+  $effect(() => {
+    // A live session can load its send capability after the input appears.
+    if (!focusOnOpen || !editable || textarea === undefined) return;
+    focusOnOpen = false;
+    if (document.activeElement?.matches('input, textarea, [contenteditable]'))
+      return;
+    textarea.focus({ preventScroll: true });
   });
 
   $effect(() => {
@@ -150,56 +166,71 @@
     });
   });
 
+  $effect(() => {
+    // A save can fail before the event stream reports the disconnect.
+    if (connected && pendingSave !== null) {
+      saveFailed = false;
+      untrack(flushDraft);
+    }
+  });
+
   onDestroy(() => {
     mounted = false;
     window.removeEventListener('pagehide', persistDraft);
-    flushDraft();
+    if (timer !== null || saveFailed) flushDraft();
   });
 
+  function queueDraft(text: string): void {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    localSequence = Math.max(localSequence + 1, Date.now());
+    pendingSave = { text, sequence: localSequence };
+  }
+
   function dispatchDraft(text: string): void {
-    const sequence = Date.now();
-    localSequence = Math.max(localSequence, sequence);
-    void saveComposerDraft(view.sessionId, text, view.clientId, sequence).catch(
-      (error: unknown) => {
-        failure = error instanceof Error ? error.message : String(error);
-      },
-    );
+    queueDraft(text);
+    flushDraft();
   }
 
   function flushDraft(): void {
-    if (timer === null) return;
-    clearTimeout(timer);
+    if (timer !== null) clearTimeout(timer);
     timer = null;
-    dispatchDraft(draft);
+    if (pendingSave === null || !connected) return;
+    // Keep the edit time on retry. A late response must not change a newer edit.
+    const attempt = { ...pendingSave };
+    pendingSave = attempt;
+    void saveComposerDraft(
+      view.sessionId,
+      attempt.text,
+      view.clientId,
+      attempt.sequence,
+    )
+      .then((saved) => {
+        if (pendingSave !== attempt) return;
+        pendingSave = null;
+        saveFailed = !saved;
+      })
+      .catch(() => {
+        if (pendingSave === attempt) saveFailed = true;
+      });
   }
 
   function persistDraft(): void {
-    if (timer === null) return;
-    clearTimeout(timer);
-    timer = null;
-    const sequence = Date.now();
-    localSequence = Math.max(localSequence, sequence);
-    if (
-      !saveComposerDraftOnExit(view.sessionId, draft, view.clientId, sequence)
-    )
-      dispatchDraft(draft);
-  }
-
-  function scheduleDraft(): void {
+    if (pendingSave === null) return;
     if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      dispatchDraft(draft);
-    }, DRAFT_DELAY_MS);
+    timer = null;
+    const { text, sequence } = pendingSave;
+    if (!saveComposerDraftOnExit(view.sessionId, text, view.clientId, sequence))
+      flushDraft();
   }
 
-  function input(): void {
+  function input(text: string): void {
     edited = true;
-    localSequence = Math.max(localSequence, Date.now());
     failure = null;
     unconfirmedSend = null;
     historyIndex = null;
-    scheduleDraft();
+    queueDraft(text);
+    timer = setTimeout(flushDraft, DRAFT_DELAY_MS);
   }
 
   function focus(): void {
@@ -259,10 +290,6 @@
     }
     const requestId = newRequestId();
     view.showPendingPrompt(requestId, text);
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
     // This immediate clear has a later dispatch timestamp than every pending save.
     dispatchDraft('');
     try {
@@ -313,10 +340,6 @@
     text: string,
     attachments: LaunchInput['attachments'],
   ): Promise<void> {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
     dispatchDraft('');
     const session = view.session;
     if (session === null) {
@@ -423,6 +446,10 @@
     if (slashMenu?.handleKey(event) === true) return;
     if (
       (event.key === 'ArrowRight' || event.key === 'Tab') &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.metaKey &&
       draft.length === 0 &&
       suggestion.length > 0
     ) {
@@ -454,7 +481,7 @@
   function acceptSuggestion(): void {
     if (draft.length > 0 || suggestion.length === 0) return;
     draft = suggestion;
-    input();
+    input(draft);
     requestAnimationFrame(() => {
       textarea?.setSelectionRange(draft.length, draft.length);
     });
@@ -537,9 +564,11 @@
     class="cinput"
     rows="1"
     spellcheck="false"
-    disabled={!usable || sending}
+    disabled={!editable || sending}
     {placeholder}
-    oninput={input}
+    oninput={(event) => {
+      input(event.currentTarget.value);
+    }}
     onfocus={focus}
     onblur={blur}
     onpaste={paste}
@@ -583,6 +612,8 @@
     <div class="composer-error" role="alert">
       {shownFailure}
     </div>
+  {:else if draftNotice !== null}
+    <div class="composer-status" role="status">{draftNotice}</div>
   {/if}
   <SlashCommandMenu
     bind:this={slashMenu}
@@ -598,9 +629,13 @@
 </div>
 
 <style>
+  .composer-status,
   .composer-error {
     flex-basis: 100%;
-    color: var(--red);
     font-size: 11px;
+  }
+
+  .composer-error {
+    color: var(--red);
   }
 </style>

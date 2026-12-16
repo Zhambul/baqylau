@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { uploadAttachment } from '../../api/attachments';
@@ -100,7 +101,95 @@ async function send(
 
 describe('session composer', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.resetAllMocks();
+  });
+
+  it('keeps focus and saves only the latest edit after a disconnect', async () => {
+    appState.connection = 'connected';
+    vi.mocked(saveComposerDraft).mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(Composer, { props: { view: sessionView(true) } });
+    const input = screen.getByRole('textbox');
+    const button = screen.getByRole('button', { name: 'send' });
+    await user.type(input, 'keep');
+    appState.connection = 'disconnected';
+    await tick();
+
+    expect(input).toHaveFocus();
+    expect(button).toBeDisabled();
+    await user.keyboard(' typing{Enter}');
+    expect(sendText).not.toHaveBeenCalled();
+    expect(input).toHaveValue('keep typing');
+    expect(screen.getByRole('status')).toHaveTextContent('Reconnecting');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    appState.connection = 'connecting';
+    await tick();
+    expect(savedDrafts()).toEqual([]);
+    appState.connection = 'connected';
+    await tick();
+    expect(savedDrafts()).toEqual(['keep typing']);
+    expect(input).toHaveFocus();
+    expect(button).toBeEnabled();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(sendText).not.toHaveBeenCalled();
+  });
+
+  it('waits for the connection when the draft timer expires offline', async () => {
+    vi.useFakeTimers();
+    appState.connection = 'disconnected';
+    vi.mocked(saveComposerDraft).mockResolvedValue(true);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(Composer, { props: { view: parkedView() } });
+    const input = screen.getByRole('textbox');
+    await user.type(input, 'one');
+    await vi.advanceTimersByTimeAsync(500);
+    await user.keyboard(' more');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(savedDrafts()).toEqual([]);
+    expect(
+      screen.getByRole('button', { name: 'resume & send' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Reconnecting');
+
+    appState.connection = 'connected';
+    await tick();
+    expect(savedDrafts()).toEqual(['one more']);
+    expect(launchSession).not.toHaveBeenCalled();
+  });
+
+  it('retries a failed save with the same sequence after the stream returns', async () => {
+    appState.connection = 'connected';
+    vi.mocked(saveComposerDraft)
+      .mockRejectedValueOnce(new Error('request failed'))
+      .mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(Composer, { props: { view: sessionView(true) } });
+    await user.type(screen.getByRole('textbox'), 'draft');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'could not save',
+    );
+    expect(screen.queryByText('request failed')).toBeNull();
+
+    appState.connection = 'disconnected';
+    await tick();
+    expect(screen.getByRole('status')).toHaveTextContent('Reconnecting');
+    appState.connection = 'connected';
+    await waitFor(() => {
+      expect(screen.queryByRole('status')).toBeNull();
+    });
+    expect(savedDrafts()).toEqual(['draft', 'draft']);
+    const [first, retry] = vi.mocked(saveComposerDraft).mock.calls;
+    expect(retry).toEqual(first);
+  });
+
+  it('keeps a session without message support read-only during a disconnect', () => {
+    appState.connection = 'disconnected';
+    const view = sessionView(true);
+    view.capabilities = { ...CAPABILITIES, send: false };
+    render(Composer, { props: { view } });
+    expect(screen.getByRole('textbox')).toBeDisabled();
   });
 
   it('does not give back the text of a send that the session did not confirm', async () => {
