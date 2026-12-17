@@ -110,7 +110,7 @@ describe('trusted entry markup', () => {
   it('escapes ANSI text while retaining supported terminal styles', () => {
     const rendered = ansiHtml('\u001b[31mred <tag>\u001b[0m plain').value;
 
-    expect(rendered).toContain('color:rgb(224,108,117)');
+    expect(rendered).toContain('color:var(--red)');
     expect(rendered).toContain('red &lt;tag&gt;');
     expect(rendered.endsWith(' plain')).toBe(true);
   });

@@ -1874,6 +1874,12 @@ CREATE TABLE IF NOT EXISTS dialog_answer_selections(
 
 -- === what you chose =======================================================
 
+CREATE TABLE IF NOT EXISTS dashboard_theme(
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    theme TEXT NOT NULL CHECK(theme IN ('dark', 'light')),
+    revision INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS notification_settings(
     id INTEGER PRIMARY KEY CHECK(id = 1),
     alerting_enabled INTEGER NOT NULL

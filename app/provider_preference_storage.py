@@ -12,6 +12,20 @@ from repository.impl.sqlite import preferences as sqlite_preferences
 
 
 @singleton
+def dashboard_theme(database: database_providers.MainDb) -> preferences.ThemeRepository:
+    """Return storage for the dashboard theme.
+
+    Returns:
+        The theme repository.
+
+    """
+    return sqlite_preferences.SqliteThemeRepository(database)
+
+
+DashboardTheme = Annotated[preferences.ThemeRepository, Depends(dashboard_theme)]
+
+
+@singleton
 def view_modes(database: database_providers.MainDb) -> preferences.ViewModeRepository:
     """Return session view-mode storage.
 

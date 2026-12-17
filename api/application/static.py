@@ -17,6 +17,8 @@ from fastapi.responses import Response
 from api.application import static_delivery
 from api.dependencies import Policy
 from api.responses import errors
+from app.provider_preference_storage import DashboardTheme
+from domain.preferences import Theme
 
 VersionQuery = Annotated[str, Query(alias="v")]
 
@@ -31,14 +33,14 @@ router = APIRouter(
 
 
 @router.get("/")
-def index(policy: Policy, version: VersionQuery = "") -> Response:
+def index(policy: Policy, themes: DashboardTheme, version: VersionQuery = "") -> Response:
     """Return the index.
 
     Returns:
         Index.
 
     """
-    return static_delivery.serve(policy, "index.html", version)
+    return static_delivery.serve(policy, "index.html", version, themes.current().theme)
 
 
 @router.get("/static/build/{asset_name:path}")
@@ -53,14 +55,15 @@ def build_asset(asset_name: str, policy: Policy) -> Response:
 
 
 @router.get("/static/{name}")
-def static(name: str, policy: Policy, version: VersionQuery = "") -> Response:
+def static(name: str, policy: Policy, themes: DashboardTheme, version: VersionQuery = "") -> Response:
     """Return the static.
 
     Returns:
         Static.
 
     """
-    return static_delivery.serve(policy, name, version)
+    theme = themes.current().theme if name in {"index.html", "manifest.webmanifest"} else Theme.DARK
+    return static_delivery.serve(policy, name, version, theme)
 
 
 @router.get("/sw.js")

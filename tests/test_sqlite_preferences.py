@@ -42,6 +42,21 @@ def test_queued_request_is_idempotent_and_can_be(main: repository_dependencies.S
     assert stored.queue is None
 
 
+def test_theme_survives_a_restart(main: repository_dependencies.SqliteDatabase) -> None:
+    """Load an existing database and keep each theme change in order."""
+    with main.write() as connection:
+        connection.execute("DROP TABLE dashboard_theme")
+    upgraded = repository_dependencies.SqliteDatabase(main.path, main.schema, main.schema_version)
+    themes = repository_dependencies.sqlite_preferences.SqliteThemeRepository(upgraded)
+    assert themes.current() == domain_dependencies.preference_models.ThemeSetting()
+    light = themes.save(domain_dependencies.preference_models.Theme.LIGHT)
+    reopened = repository_dependencies.sqlite_preferences.SqliteThemeRepository(main)
+    assert reopened.current() == light
+    dark = reopened.save(domain_dependencies.preference_models.Theme.DARK)
+    assert dark.revision > light.revision
+    assert themes.current() == dark
+
+
 def test_a_view_mode_is_stored_and_cleared(main: repository_dependencies.SqliteDatabase) -> None:
     """Verify a view mode is stored and cleared."""
     view_modes = repository_dependencies.sqlite_preferences.SqliteViewModeRepository(main)

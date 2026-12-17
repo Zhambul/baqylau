@@ -13,6 +13,7 @@ from domain import (
     composer,
     ids as domain_ids,
 )
+from domain.preferences import ThemeSetting
 from harness.models import probe as probe_models
 from tests import canonical_sessiondata_api_values as api_values
 
@@ -73,6 +74,7 @@ class ApplicationSnapshots:
         """
         self.reads += 1
         return preference_models.ApplicationPreferences(
+            theme=ThemeSetting(),
             new_session=preference_models.NewSessionPreferences(None, None, None, None),
             new_session_drafts=(),
             hidden_harnesses=(),

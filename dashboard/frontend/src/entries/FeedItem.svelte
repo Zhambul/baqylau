@@ -37,17 +37,16 @@
   const fileDetails = $derived.by(() => {
     if (presentation.kind !== 'file') return null;
     const details = {
-      read: { label: 'Read', color: 'rgb(97,175,239)' },
-      created: { label: 'Write', color: 'rgb(152,195,121)' },
-      updated: { label: 'Edit', color: 'rgb(229,192,123)' },
-      deleted: { label: 'Delete', color: 'rgb(224,108,117)' },
-      renamed: { label: 'Move', color: 'rgb(229,192,123)' },
+      read: { label: 'Read', color: 'var(--blue)' },
+      created: { label: 'Write', color: 'var(--green)' },
+      updated: { label: 'Edit', color: 'var(--gold)' },
+      deleted: { label: 'Delete', color: 'var(--red)' },
+      renamed: { label: 'Move', color: 'var(--gold)' },
     };
     const detail = details[presentation.action];
     return {
       label: detail.label,
-      color:
-        presentation.state === 'failed' ? 'rgb(224,108,117)' : detail.color,
+      color: presentation.state === 'failed' ? 'var(--red)' : detail.color,
     };
   });
 
@@ -173,13 +172,13 @@
   {#if presentation.body.kind === 'empty'}
     <pre class={['opl', extraClass]} data-item-group={presentation.group}><span
         style:color={details?.color}>{details?.label}</span
-      ><span style:color="rgb(92,99,112)">(</span><span
-        style:color="rgb(171,178,191)">{presentation.path}</span
-      ><span style:color="rgb(92,99,112)">)</span
+      ><span style:color="var(--file-punctuation)">(</span><span
+        style:color="var(--file-path)">{presentation.path}</span
+      ><span style:color="var(--file-punctuation)">)</span
       >{#if presentation.linesAdded > 0}
-        <span style:color="rgb(152,195,121)">+{presentation.linesAdded}</span
+        <span style:color="var(--green)">+{presentation.linesAdded}</span
         >{/if}{#if presentation.linesRemoved > 0}
-        <span style:color="rgb(224,108,117)">−{presentation.linesRemoved}</span
+        <span style:color="var(--red)">−{presentation.linesRemoved}</span
         >{/if}</pre>
   {:else}
     <div
@@ -202,9 +201,9 @@
       >
         <span class="bchips"
           ><span style:color={details?.color}>{details?.label}</span><span
-            style:color="rgb(92,99,112)">(</span
-          ><span style:color="rgb(171,178,191)">{presentation.path}</span><span
-            style:color="rgb(92,99,112)">)</span
+            style:color="var(--file-punctuation)">(</span
+          ><span style:color="var(--file-path)">{presentation.path}</span><span
+            style:color="var(--file-punctuation)">)</span
           ></span
         >
         <span class="bsum"></span>

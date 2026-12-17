@@ -87,6 +87,8 @@ describe('stream decoder', () => {
       ],
       notifications: { enabled: false, latest: null },
       preferences: {
+        theme: 'light',
+        theme_revision: 3,
         new_session: {
           working_directory: '/work',
           harness: 'codex',
@@ -106,6 +108,18 @@ describe('stream decoder', () => {
 
     const application = decodeGlobalApplicationFrame(JSON.stringify(wire));
 
+    expect(application.preferences.theme).toEqual({
+      theme: 'light',
+      revision: 3,
+    });
+    expect(() =>
+      decodeGlobalApplicationFrame(
+        JSON.stringify({
+          ...wire,
+          preferences: { ...wire.preferences, theme: 'unknown' },
+        }),
+      ),
+    ).toThrow(/theme/);
     expect(application.notifications.enabled).toBe(false);
     expect(application.usageRows[0]?.windows[0]?.scope).toBe('account');
     expect(application.preferences.hiddenDirectories.get('/old')).toBe(

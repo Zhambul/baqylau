@@ -56,6 +56,10 @@ export function translateGlobalApplication(
             },
     },
     preferences: {
+      theme: {
+        theme: wire.preferences.theme,
+        revision: wire.preferences.theme_revision,
+      },
       newSession: {
         workingDirectory: wire.preferences.new_session.working_directory,
         harness: wire.preferences.new_session.harness,

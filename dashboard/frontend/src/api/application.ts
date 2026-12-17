@@ -1,4 +1,8 @@
-import type { GlobalApplication } from '../application/model';
+import type {
+  GlobalApplication,
+  Theme,
+  ThemeSetting,
+} from '../application/model';
 import type { DeviceId, SessionId } from '../app/domain-ids';
 import { apiClient, execute } from './client';
 import { translateGlobalApplication } from './translators/application';
@@ -25,6 +29,14 @@ export async function readGlobalApplication(
     }),
   );
   return translateGlobalApplication(wire);
+}
+
+export async function saveTheme(theme: Theme): Promise<ThemeSetting> {
+  return execute(() =>
+    apiClient.POST('/api/application/theme', {
+      body: { theme },
+    }),
+  );
 }
 
 export async function setGlobalNotifications(enabled: boolean): Promise<void> {

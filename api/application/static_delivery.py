@@ -11,9 +11,10 @@ from api.application import static_documents
 from api.dependencies import Policy
 from dashboard.config import STATIC
 from dashboard.frontend_build import FrontendBuildError, build_asset_path
+from domain.preferences import Theme
 
 
-def static_content(name: str) -> bytes:
+def static_content(name: str, theme: Theme) -> bytes:
     """Build the response content for one static file.
 
     Returns:
@@ -22,13 +23,13 @@ def static_content(name: str) -> bytes:
     """
     content = static_documents.read_static(name)
     if name == "index.html":
-        return static_documents.index_document(content)
+        return static_documents.index_document(content, theme)
     if name == "manifest.webmanifest":
-        return static_documents.manifest_document(content)
+        return static_documents.manifest_document(content, theme)
     return content
 
 
-def serve(policy: Policy, name: str, version: str) -> Response:
+def serve(policy: Policy, name: str, version: str, theme: Theme = Theme.DARK) -> Response:
     """Serve one named static file.
 
     Returns:
@@ -42,11 +43,11 @@ def serve(policy: Policy, name: str, version: str) -> Response:
     if not content_type:
         raise HTTPException(HTTPStatus.NOT_FOUND, "not found")
     try:
-        content = static_content(name)
+        content = static_content(name, theme)
     except (FrontendBuildError, OSError) as error:
         raise HTTPException(HTTPStatus.INTERNAL_SERVER_ERROR, "unreadable") from error
     expected_version = static_documents.content_version(content).decode("ascii")
-    cache = policy.cache_static if version and version == expected_version else "no-store"
+    cache = policy.cache_static if name != "index.html" and version == expected_version else "no-store"
     headers = {"Cache-Control": cache}
     return Response(content=content, media_type=content_type, headers=headers)
 

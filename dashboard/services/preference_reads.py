@@ -26,6 +26,7 @@ class ApplicationPreferenceReadOperations:
             entry.working_directory: entry.hidden_at for entry in self.settings.hidden_directory_repository.hidden()
         }
         return preference_models.ApplicationPreferences(
+            theme=self.settings.theme_repository.current(),
             new_session=preference_models.NewSessionPreferences(
                 working_directory=new_session.working_directory if new_session else None,
                 harness=new_session.harness if new_session else None,
@@ -49,7 +50,7 @@ class ApplicationPreferenceReadOperations:
             ),
             notifications=preference_models.GlobalNotificationState(
                 enabled=self.settings.notification_setting_repository.alerting_enabled(),
-                latest=self.settings.notification_state.notification(),
+                latest=self.signals.notification_state.notification(),
             ),
             usage_rows=tuple(row for row in self.core.usage_state.usage_rows() if row.harness not in hidden),
         )

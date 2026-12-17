@@ -82,7 +82,7 @@
 <style>
   .skill-section-label {
     margin: 0.55rem 0 0.2rem;
-    color: rgb(152, 195, 121);
+    color: var(--green);
     font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.04em;

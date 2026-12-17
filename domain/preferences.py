@@ -19,6 +19,21 @@ from domain.ids import DeviceId, HarnessName
 type HiddenHarnesses = Callable[[], tuple[HarnessName, ...]]
 
 
+class Theme(StrEnum):
+    """Select the dashboard colors on all devices."""
+
+    DARK = "dark"
+    LIGHT = "light"
+
+
+@dataclass(frozen=True)
+class ThemeSetting:
+    """Keep the order of changes when replies arrive late."""
+
+    theme: Theme = Theme.DARK
+    revision: int = 0
+
+
 class ViewMode(StrEnum):
     """Select the history density for the web mirror.
 

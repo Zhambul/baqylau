@@ -42,6 +42,8 @@ function limitedApplication(resetsAt: number) {
       ],
       notifications: { enabled: true, latest: null },
       preferences: {
+        theme: 'light',
+        theme_revision: 3,
         new_session: {
           working_directory: null,
           harness: null,

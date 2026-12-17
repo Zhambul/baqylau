@@ -50,7 +50,7 @@ ApplicationCore = Annotated[
 
 @singleton
 def application_preference_settings(
-    notices: notification_providers.NotificationState,
+    theme: storage_providers.DashboardTheme,
     drafts: storage_providers.NewSessions,
     settings: storage_providers.NotificationSettings,
     directories: storage_providers.HiddenDirectories,
@@ -63,7 +63,7 @@ def application_preference_settings(
 
     """
     return resources.ApplicationPreferenceSettings(
-        notices,
+        theme,
         drafts,
         settings,
         directories,
@@ -81,6 +81,7 @@ ApplicationSettings = Annotated[
 def application_preference_signals(
     signals: notification_providers.PresenceSignals,
     updates: notification_providers.ApplicationUpdates,
+    notices: notification_providers.NotificationState,
 ) -> resources.ApplicationPreferenceSignals:
     """Return live signals for global preferences.
 
@@ -88,7 +89,7 @@ def application_preference_signals(
         Live signals for global preferences.
 
     """
-    return resources.ApplicationPreferenceSignals(signals, updates)
+    return resources.ApplicationPreferenceSignals(signals, updates, notices)
 
 
 ApplicationSignals = Annotated[

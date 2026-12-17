@@ -49,7 +49,8 @@ export interface paths {
          *
          *     The headers are read verbatim — every value is what the client OBSERVED, and
          *     the interpretation of it (the CLI pid behind a client pid, a valid account
-         *     slug) happens below this, where the vocabulary lives.
+         *     slug) happens below this, where the vocabulary lives. The programs that the
+         *     enabled packages capture come from the published runtime.
          *
          *     Returns:
          *         The response.
@@ -929,6 +930,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/application/theme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Dashboard Theme
+         * @description Set the dashboard theme on all devices.
+         *
+         *     Returns:
+         *         The saved theme and its revision.
+         */
+        post: operations["set_dashboard_theme_api_application_theme_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/application/harness-visibility": {
         parameters: {
             query?: never;
@@ -941,6 +965,9 @@ export interface paths {
         /**
          * Set Harness Visibility
          * @description Show or hide one harness on all devices.
+         *
+         *     Returns:
+         *         Confirmation that the setting was saved.
          */
         post: operations["set_harness_visibility_api_application_harness_visibility_post"];
         delete?: never;
@@ -3996,6 +4023,9 @@ export interface components {
          * @description Represent global preferences response.
          */
         GlobalPreferencesResponse: {
+            theme: components["schemas"]["Theme"];
+            /** Theme Revision */
+            theme_revision: number;
             new_session: components["schemas"]["NewSessionPreferencesResponse"];
             /** New Session Drafts */
             new_session_drafts: components["schemas"]["NewSessionDraftResponse"][];
@@ -6081,6 +6111,32 @@ export interface components {
              * @default false
              */
             bold: boolean;
+        };
+        /**
+         * Theme
+         * @description Select the dashboard colors on all devices.
+         * @enum {string}
+         */
+        Theme: "dark" | "light";
+        /**
+         * ThemeRequest
+         * @description Select the dashboard theme.
+         */
+        ThemeRequest: {
+            theme: components["schemas"]["Theme"];
+        };
+        /**
+         * ThemeSetting
+         * @description Keep the order of changes when replies arrive late.
+         */
+        ThemeSetting: {
+            /** @default dark */
+            theme: components["schemas"]["Theme"];
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
         };
         /**
          * TogglePanesRequest
@@ -8291,6 +8347,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionApplicationResponse"];
+                };
+            };
+            /** @description The request names something unknown, or cannot be acted on as posed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description An internal failure. Audited as an `errors` row; the body says nothing more. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_dashboard_theme_api_application_theme_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThemeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemeSetting"];
                 };
             };
             /** @description The request names something unknown, or cannot be acted on as posed. */

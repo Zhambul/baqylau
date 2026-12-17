@@ -1,11 +1,13 @@
 <script lang="ts">
   import type {
     ExtensionScope,
+    ExtensionViewSnapshot,
     FeedEntrySubject,
   } from '@baqylau/extension-api';
   import { ExtensionViewHost } from '@baqylau/extension-api/host';
   import { untrack } from 'svelte';
 
+  import { getAppState } from '../../app/app-context';
   import { readViewSettings, type WebView } from '../../api/extension-views';
   import {
     hostClient,
@@ -31,6 +33,8 @@
     extraClass?: string;
   } = $props();
 
+  const theme = getAppState().theme;
+  let snapshot = $state.raw<ExtensionViewSnapshot>();
   let target: HTMLElement | undefined = $state();
   let host: ExtensionViewHost | undefined = $state();
   let failure = $state(false);
@@ -79,7 +83,7 @@
       runtimeRevision,
       subject,
     }));
-    const theme = pageTheme(target);
+    const element = target;
     const controller = new AbortController();
     failure = false;
     void readViewSettings(
@@ -91,24 +95,33 @@
         // A settings reply can arrive after this run stopped; show only
         // the current selection.
         if (controller.signal.aborted) return;
-        return shown.show(
-          viewBundle(selected.view),
-          viewSnapshot(
-            selected.view,
-            selected.scope,
-            selected.runtimeRevision,
-            reply,
-            theme,
-            selected.subject,
-          ),
+        snapshot = viewSnapshot(
+          selected.view,
+          selected.scope,
+          selected.runtimeRevision,
+          reply,
+          pageTheme(element, theme.current),
+          selected.subject,
         );
+        return shown.show(viewBundle(selected.view), snapshot);
       })
       .catch(() => {
         if (!controller.signal.aborted) failure = true;
       });
     return () => {
+      snapshot = undefined;
       controller.abort();
     };
+  });
+
+  // Update the colors without disposing the extension or its local state.
+  $effect(() => {
+    if (!host || !target || !snapshot || snapshot.theme.mode === theme.current)
+      return;
+    snapshot = { ...snapshot, theme: pageTheme(target, theme.current) };
+    void host.update(snapshot).catch(() => {
+      failure = true;
+    });
   });
 </script>
 

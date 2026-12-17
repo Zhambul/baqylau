@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""What YOU chose — seven aggregates, nine tables, no key-value store.
+"""Store preferences in typed tables.
 
 Each of these was a JSON blob under a key in one `kv` table. The pruning
 policies that used to be Python read-modify-write loops are now part of the
@@ -21,8 +21,22 @@ if TYPE_CHECKING:
         NewSessionPreferences,
         PushSigningKeypair,
         PushSubscription,
+        Theme,
+        ThemeSetting,
         ViewMode,
     )
+
+
+class ThemeRepository(Protocol):
+    """Store one dashboard theme for this installation."""
+
+    def current(self) -> ThemeSetting:
+        """Read the saved theme."""
+        ...
+
+    def save(self, theme: Theme) -> ThemeSetting:
+        """Save the theme and return its revision."""
+        ...
 
 
 class ViewModeRepository(Protocol):

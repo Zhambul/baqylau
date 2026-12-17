@@ -29,7 +29,7 @@ class ApplicationPreferenceCore:
 class ApplicationPreferenceSettings:
     """Hold stored application preference dependencies."""
 
-    notification_state: DashboardNotificationState
+    theme_repository: preferences.ThemeRepository
     new_session_repository: preferences.NewSessionRepository
     notification_setting_repository: preferences.NotificationSettingRepository
     hidden_directory_repository: preferences.HiddenDirectoryRepository
@@ -42,3 +42,4 @@ class ApplicationPreferenceSignals:
 
     presence: Presence
     application_updates: ApplicationUpdateState
+    notification_state: DashboardNotificationState

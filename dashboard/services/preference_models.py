@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from dashboard.services.notices import DashboardNotificationNotice
 from domain.ids import DeviceId, HarnessName, SessionId
+from domain.preferences import ThemeSetting
 from harness.models.usage import (
     UsageRow,
 )
@@ -53,6 +54,7 @@ class NewSessionDraft:
 class ApplicationPreferences:
     """Represent all global preferences needed by the list page."""
 
+    theme: ThemeSetting
     new_session: NewSessionPreferences
     new_session_drafts: tuple[NewSessionDraft, ...]
     hidden_harnesses: tuple[HarnessName, ...]

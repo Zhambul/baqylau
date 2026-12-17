@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from dashboard.services import preference_models
     from dashboard.services.preference_context import ApplicationPreferenceContext
     from domain.ids import HarnessName, SessionId
+    from domain.preferences import Theme, ThemeSetting
 
 NEW_SESSION_DRAFT_LIMIT = 24
 
@@ -28,6 +29,17 @@ def _project_directory(
 
 class ApplicationPreferenceWriteOperations:
     """Provide application preference write operations."""
+
+    def set_theme(self: ApplicationPreferenceContext, theme: Theme) -> ThemeSetting:
+        """Save the theme before sending the change to connected devices.
+
+        Returns:
+            The saved theme and its revision.
+
+        """
+        saved = self.settings.theme_repository.save(theme)
+        self.signals.application_updates.publish()
+        return saved
 
     def set_harness_enabled(
         self: ApplicationPreferenceContext, harness: HarnessName, *, enabled: bool,

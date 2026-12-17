@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
-"""The nine preference tables that replaced one key-value table.
+"""The preference tables that replaced one key-value table.
 
 The pruning policies that used to be Python read-modify-write loops over a JSON
 map are `DELETE … WHERE … NOT IN (SELECT … ORDER BY … LIMIT ?)` inside the same
@@ -21,6 +21,8 @@ from domain.preferences import (
     NewSessionPreferences,
     PushSigningKeypair,
     PushSubscription,
+    Theme,
+    ThemeSetting,
     ViewMode,
 )
 from repository.contract.preferences import (
@@ -30,6 +32,7 @@ from repository.contract.preferences import (
     PushSigningKeyRepository,
     PushSubscriptionRepository,
     TaskDismissalRepository,
+    ThemeRepository,
     ViewModeRepository,
 )
 from repository.impl.sqlite import rows
@@ -39,6 +42,40 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from repository.impl.sqlite.connection import SqliteDatabase
+
+
+class SqliteThemeRepository(ThemeRepository):
+    """Store one theme for all dashboard clients."""
+
+    def __init__(self, sqlite_database: SqliteDatabase) -> None:
+        """Use the main database."""
+        self.sqlite_database = sqlite_database
+
+    def current(self) -> ThemeSetting:
+        """Read the theme. Use dark mode until the first change.
+
+        Returns:
+            The current theme and its revision.
+
+        """
+        with self.sqlite_database.read() as connection:
+            row = connection.execute("SELECT theme, revision FROM dashboard_theme WHERE id=1").fetchone()
+        return ThemeSetting() if row is None else ThemeSetting(Theme(row["theme"]), row["revision"])
+
+    def save(self, theme: Theme) -> ThemeSetting:
+        """Assign revisions in the order of database writes.
+
+        Returns:
+            The saved theme and its revision.
+
+        """
+        with self.sqlite_database.write() as connection:
+            row = connection.execute(
+                "INSERT INTO dashboard_theme(id, theme, revision) VALUES(1, ?, 1) "
+                "ON CONFLICT(id) DO UPDATE SET theme=excluded.theme, revision=revision+1 RETURNING revision",
+                (theme,),
+            ).fetchone()
+        return ThemeSetting(theme, row["revision"])
 
 
 class SqliteViewModeRepository(ViewModeRepository):

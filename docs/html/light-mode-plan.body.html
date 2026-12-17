@@ -1,0 +1,189 @@
+<!--doc
+title: Light mode for Baqylau
+eyebrow: Dashboard · Design proposal
+lede: Select Light or Dark on the home page. Each device that connects to the same Baqylau server uses the saved mode.
+theme: light
+toc: yes
+-->
+
+<h2>Preview</h2>
+
+<p>Use a pale gray page and white cards. Keep the text dark, including file names,
+times, and status labels. Keep the current layout. Remove the glow and grain in light mode.</p>
+
+<div class="grid cols-2">
+  <figure class="diagram">
+    <svg viewBox="0 0 280 232" role="img" aria-labelledby="setting-title setting-desc">
+      <title id="setting-title">Home page theme button</title>
+      <desc id="setting-desc">The button shows the other mode. In dark mode, select Light. In light mode, select Dark.</desc>
+      <g font-family="system-ui, sans-serif">
+        <rect width="280" height="106" rx="8" fill="#0A0E15"/>
+        <g fill="#B2C8EA">
+          <text x="15" y="27" font-size="13">Dark mode</text>
+          <text x="15" y="74" font-size="18" font-weight="700">baqylau</text>
+          <rect x="163" y="49" width="103" height="38" rx="8" fill="none" stroke="#647A98"/>
+          <circle cx="185" cy="68" r="7" stroke="#B2C8EA" stroke-width="1.5" fill="none"/>
+          <path d="M185 61a7 7 0 0 1 0 14Z"/>
+          <text x="203" y="73" font-size="14">Light</text>
+        </g>
+        <rect y="126" width="280" height="106" rx="8" fill="#F5F7FA" stroke="#CAD3DE"/>
+        <g fill="#17243A">
+          <text x="15" y="153" font-size="13">Light mode</text>
+          <text x="15" y="200" font-size="18" font-weight="700">baqylau</text>
+          <rect x="163" y="175" width="103" height="38" rx="8" fill="none" stroke="#69788D"/>
+          <circle cx="185" cy="194" r="7" stroke="#17243A" stroke-width="1.5" fill="none"/>
+          <path d="M185 187a7 7 0 0 1 0 14Z"/>
+          <text x="203" y="199" font-size="14">Dark</text>
+        </g>
+      </g>
+    </svg>
+    <figcaption>The button shows the mode you can select</figcaption>
+  </figure>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 280 232" role="img" aria-labelledby="session-title session-desc">
+      <title id="session-title">Session details in light mode</title>
+      <desc id="session-desc">A running session shows its branch, time, and file changes. The plus and minus signs identify the added and removed lines. A separate label marks a question.</desc>
+      <rect width="280" height="232" rx="8" fill="#F5F7FA"/>
+      <g font-family="system-ui, sans-serif" fill="#17243A">
+        <text x="12" y="26" font-size="18" font-weight="700">baqylau</text>
+        <text x="268" y="25" text-anchor="end" font-size="13" fill="#3E5067">2 sessions</text>
+        <rect x="10" y="41" width="260" height="123" rx="8" fill="#FFFFFF" stroke="#CAD3DE"/>
+        <text x="24" y="67" font-size="15" font-weight="650">Session history</text>
+        <rect x="175" y="51" width="82" height="23" rx="11.5" fill="#EAF1FC"/>
+        <circle cx="187" cy="62.5" r="3.5" fill="#124D97"/>
+        <text x="196" y="67" font-size="13" font-weight="600" fill="#124D97">running</text>
+        <g font-family="ui-monospace, Menlo, monospace" font-size="13">
+          <text x="24" y="90" fill="#3E5067">main · 2 min ago</text>
+          <path d="M24 101 H256" stroke="#CAD3DE"/>
+          <text x="24" y="124"><tspan fill="#774100" font-weight="600">Edit</tspan> history.ts</text>
+          <text x="24" y="148" fill="#105B39">+ added 24</text>
+          <text x="147" y="148" fill="#991E39">− removed 7</text>
+        </g>
+        <rect x="10" y="175" width="260" height="46" rx="8" fill="#FCECEF" stroke="#E3B5C0"/>
+        <text x="24" y="203" font-size="14" font-weight="650">Review</text>
+        <g fill="#991E39">
+          <circle cx="169" cy="198" r="3.5"/>
+          <text x="179" y="203" font-size="13" font-weight="600">asking you</text>
+        </g>
+      </g>
+    </svg>
+    <figcaption>Session colors with example data</figcaption>
+  </figure>
+</div>
+
+<p>These are static samples. The theme button on this document changes only the document.</p>
+
+<h2>Home page</h2>
+
+<p>On the home page, put one button next to <b>Settings</b>. Show <b>Light</b>
+in dark mode and <b>Dark</b> in light mode. Support touch, a mouse, and the keyboard.
+Keep the sun button for its current function, <b>Keep screen awake</b>.</p>
+
+<div class="flow">
+  <div class="node"><span class="node-title">First device</span><span class="node-sub">Select Light</span></div>
+  <div class="arrow" aria-hidden="true">→</div>
+  <div class="node accent"><span class="node-title">Server</span><span class="node-sub">Save in SQLite</span></div>
+  <div class="arrow" aria-hidden="true">→</div>
+  <div class="node ok"><span class="node-title">All devices</span><span class="node-sub">Apply the saved mode</span></div>
+</div>
+
+<ul>
+  <li>Use <b>Dark</b> until someone saves a choice. Keep the kitty terminal unchanged.</li>
+  <li>Show the new mode immediately. Save it automatically. Keep the current page, draft, scroll position, and keyboard focus.</li>
+  <li>Update open tabs and other devices through the existing application stream. On connection or reconnection, read the current value from the server. Separate servers have separate settings.</li>
+  <li>If two devices change the mode, use the last value that the server saves. Ignore late replies to earlier requests.</li>
+  <li>If the save fails, restore the last confirmed mode. Show an error and let the user try again. If the reply is lost, check the server value before reporting the result.</li>
+</ul>
+
+<h2>Contrast</h2>
+
+<p>The current blue, <code>#61AFEF</code>, gives only 2.36:1 on white.
+The proposed blue gives 8.29:1. Use the same color names for both modes.
+Give each mode its own values.</p>
+
+<p>These ratios come from <code>axe-core</code> calculations for solid colors.
+The page uses <code>#F5F7FA</code>. Cards use <code>#FFFFFF</code>.</p>
+
+<div class="table-wrap">
+  <table>
+    <caption>Table 1. Proposed light mode colors</caption>
+    <thead><tr><th>Use</th><th>Color</th><th>On page</th><th>On card</th></tr></thead>
+    <tbody>
+      <tr><th>Body text and code</th><td><code>#17243A</code></td><td>14.50:1</td><td>15.56:1</td></tr>
+      <tr><th>Times, paths, and help</th><td><code>#3E5067</code></td><td>7.68:1</td><td>8.24:1</td></tr>
+      <tr><th>Links, focus, and running</th><td><code>#124D97</code></td><td>7.72:1</td><td>8.29:1</td></tr>
+      <tr><th>Success and additions</th><td><code>#105B39</code></td><td>7.59:1</td><td>8.15:1</td></tr>
+      <tr><th>Questions, errors, and removals</th><td><code>#991E39</code></td><td>7.53:1</td><td>8.08:1</td></tr>
+      <tr><th>Warnings and edits</th><td><code>#774100</code></td><td>7.70:1</td><td>8.27:1</td></tr>
+      <tr><th>Thinking</th><td><code>#693391</code></td><td>7.88:1</td><td>8.46:1</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>All seven text colors also give at least 7:1 on the proposed backgrounds for
+selection (<code>#EAF1FC</code>), questions (<code>#FCECEF</code>), additions
+(<code>#E7F5ED</code>), warnings (<code>#FFF4DF</code>), and code
+(<code>#EDF1F6</code>). These calculations cover 49 pairs. They do not measure glare or the final display.</p>
+
+<p>Use the following WCAG 2.2 criteria to check the display.</p>
+<ul>
+  <li>Aim for <a href="https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html">7:1 for text</a> in daylight. Require at least <a href="https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html">4.5:1 for normal text and 3:1 for large text</a>.</li>
+  <li>Require <a href="https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html">3:1 against adjacent colors</a> for essential icons, control boundaries, focus marks, and chart lines.</li>
+  <li><a href="https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html">Show meaning without color</a>. Keep status labels, underline links in text, and show plus and minus signs in file changes.</li>
+</ul>
+
+<h2>Work plan</h2>
+
+<p>Keep the current application preference system and the shared style sheet.
+Make the changes in this order.</p>
+
+<ol class="procedure">
+  <li><span class="step-title">Save one dashboard preference</span>
+    In <code>domain/preferences.py</code>, define the two values <code>dark</code> and <code>light</code>.
+    Add a single row for the dashboard in the SQLite schema. Test new and existing databases.
+    Add a guarded <code>POST /api/application/theme</code> route. Reject other values.
+    After a successful change, publish one application update.</li>
+  <li><span class="step-title">Load the saved mode before the first display</span>
+    In <code>api/application/static_documents.py</code>, set <code>data-theme</code> on the HTML root from the saved value.
+    Use the same value for both HTML routes. Set the browser theme color and the CSS <code>color-scheme</code>.
+    Keep the HTML fresh when the theme changes. Preserve the cache for versioned CSS and JavaScript.
+    Set the manifest colors on page load. Check the installed app separately. The device can keep old launch colors.</li>
+  <li><span class="step-title">Connect the home page to live updates</span>
+    Include <code>preferences.theme</code> in <code>GET /api/application</code> and the application stream.
+    Regenerate the API types. Update the stream decoder and the application translator.
+    In <code>theme.svelte.ts</code>, keep the confirmed value separate from a pending choice.
+    Add the control to <code>App.svelte</code>. Check the revision to ignore late replies.</li>
+  <li><span class="step-title">Apply the colors to the full dashboard</span>
+    In <code>dashboard/static/style.css</code>, define colors by use. Separate text from borders and fills.
+    Replace fixed colors in <code>FeedItem.svelte</code> and <code>PresentationBody.svelte</code>.
+    Check syntax colors and file changes. In <code>markup.ts</code>, map standard ANSI colors to the palette.
+    Use a readable fallback for custom color pairs with low contrast. Keep the original output data.</li>
+  <li><span class="step-title">Update open extension views</span>
+    In <code>view-context.ts</code>, replace the fixed dark mode in <code>pageTheme()</code>.
+    Use <code>ExtensionViewHost.update()</code> for a theme change. Keep the view open.
+    Check extensions that supply their own colors separately.</li>
+</ol>
+
+<h2>Release tests</h2>
+
+<p>The dashboard test in <code>dashboard/frontend/tests/dashboard.spec.ts</code>
+currently disables the <code>color-contrast</code> rule. Enable that rule for light mode.
+Keep the current dark screenshots for comparison. Record any existing dark contrast failures separately.</p>
+
+<div class="table-wrap">
+  <table>
+    <caption>Table 2. Required results after implementation</caption>
+    <thead><tr><th>Check</th><th>Action</th><th>Required result</th></tr></thead>
+    <tbody>
+      <tr><th>Storage</th><td>Upgrade a database. Save Light. Restart the test server. Send an invalid value.</td><td>Dark is the initial mode. Light survives the restart and the invalid request. Other settings stay intact.</td></tr>
+      <tr><th>Two devices</th><td>Open two independent browser profiles. Switch modes in each direction. Disconnect one profile and reconnect it.</td><td>Both display the last saved choice without a manual reload. A new profile opens in that mode.</td></tr>
+      <tr><th>Timing</th><td>Delay the live stream. Change the mode in both profiles. Reject a save and drop a reply in separate tests.</td><td>No flash of the wrong page color on load. No stale reply changes the final value. A failed save shows an error.</td></tr>
+      <tr><th>Active session</th><td>Leave a draft, an open extension, and a scrolled transcript on one device. Switch modes on the other.</td><td>The draft, extension state, focus, and scroll position stay intact.</td></tr>
+      <tr><th>Display</th><td>Use Playwright with Chromium and WebKit at desktop and phone widths. Test both modes and keyboard navigation.</td><td>Check the list, mirror, composer, dialogs, Settings, statistics, extensions, and errors. Review hover, focus, and selection colors on their actual backgrounds.</td></tr>
+      <tr><th>Daylight</th><td>Use a phone and a laptop in bright ambient light. Read small times, paths, code, diffs, and colored terminal output.</td><td>Each item is legible. You can identify a running session, a question, and an error without using color alone.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>The contrast calculations and browser tests do not replace the physical daylight check.</p>

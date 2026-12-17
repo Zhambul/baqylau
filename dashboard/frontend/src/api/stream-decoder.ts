@@ -268,6 +268,9 @@ function decodeGlobalApplication(
   const notifications = field(value, 'notifications');
   const latest = field(notifications, 'latest');
   const preferences = field(value, 'preferences');
+  const theme = stringValue(preferences, 'theme');
+  if (theme !== 'light' && theme !== 'dark')
+    throw new StreamValidationFailure('unknown dashboard theme');
   const newSession = field(preferences, 'new_session');
   const limits = field(preferences, 'limits');
   return {
@@ -286,6 +289,8 @@ function decodeGlobalApplication(
             },
     },
     preferences: {
+      theme,
+      theme_revision: numberValue(preferences, 'theme_revision'),
       new_session: {
         working_directory: nullableString(newSession, 'working_directory'),
         harness: nullableString(newSession, 'harness'),

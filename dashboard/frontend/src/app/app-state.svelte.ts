@@ -44,6 +44,7 @@ import {
 import { StreamRecovery } from '../shared/browser/stream-recovery';
 import { formatRoute, isSessionRoute, parseHash } from './route';
 import type { Route } from './route';
+import { DashboardTheme } from './theme.svelte';
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
 export type LoadState = 'idle' | 'loading' | 'ready' | 'failed';
@@ -103,6 +104,7 @@ export class AppState {
 
   route = $state<Route>({ kind: 'list' });
   connection = $state<ConnectionState>('connecting');
+  readonly theme = new DashboardTheme();
   notificationsEnabled = $state(true);
   updateAvailable = $state(false);
   notificationsBusy = $state(false);
@@ -484,6 +486,7 @@ export class AppState {
     const previousNotice = this.application?.notifications.latest ?? null;
     this.application = application;
     this.push.present(this.sessions);
+    this.theme.accept(application.preferences.theme);
     this.notificationsEnabled = application.notifications.enabled;
     this.presence.setLifetime(application.preferences.limits.presenceSeconds);
     const notice = application.notifications.latest;

@@ -1,9 +1,15 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DashboardTheme } from '../../app/theme.svelte';
 import * as api from '../../api/extension-views';
 
 import ExtensionViewMount from './ExtensionViewMount.svelte';
+
+let theme: DashboardTheme;
+vi.mock('../../app/app-context', () => ({
+  getAppState: () => ({ theme }),
+}));
 
 vi.mock('../../api/extension-views', () => ({ readViewSettings: vi.fn() }));
 
@@ -45,10 +51,34 @@ function module(disposed: string[], mounts: string[] = []): unknown {
 
 describe('extension view mount', () => {
   beforeEach(() => {
+    theme = new DashboardTheme();
     vi.mocked(api.readViewSettings).mockResolvedValue({
       settingsRevision: 3,
       settings: null,
     });
+  });
+
+  it('updates the theme without replacing the open extension', async () => {
+    const update = vi.fn();
+    const dispose = vi.fn();
+    const mount = vi.fn(() => ({ update, dispose }));
+    render(ExtensionViewMount, {
+      view,
+      scope,
+      runtimeRevision: 'runtime-one',
+      importModule: () => Promise.resolve({ mount }),
+    });
+    await waitFor(() => {
+      expect(mount).toHaveBeenCalledOnce();
+    });
+    theme.accept({ theme: 'light', revision: 1 });
+    await waitFor(() => {
+      expect(update.mock.calls[0]?.[0]).toMatchObject({
+        theme: { mode: 'light' },
+      });
+    });
+    expect(mount).toHaveBeenCalledOnce();
+    expect(dispose).not.toHaveBeenCalled();
   });
 
   it('mounts the package module and disposes it on a new runtime', async () => {

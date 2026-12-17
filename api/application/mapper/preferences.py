@@ -163,6 +163,8 @@ def global_application(application_preferences: ApplicationPreferences) -> Globa
             ),
         ),
         preferences=GlobalPreferencesResponse(
+            theme=application_preferences.theme.theme,
+            theme_revision=application_preferences.theme.revision,
             new_session=NewSessionPreferencesResponse(
                 working_directory=application_preferences.new_session.working_directory,
                 harness=application_preferences.new_session.harness,

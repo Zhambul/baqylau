@@ -11,12 +11,25 @@ from api.application.models.preferences.hidden_directories_response import Hidde
 from api.application.models.preferences.hide_directory_request import HideDirectoryRequest
 from api.application.models.preferences.presence_request import PresenceRequest
 from api.application.models.preferences.push_subscription_request import PushSubscriptionRequest
+from api.application.models.preferences.theme_request import ThemeRequest
 from api.common.models.replies.saved_response import SavedResponse
 from app.provider_application_preferences import ApplicationPreferences
 from dashboard.services.preference_models import BrowserPresence, BrowserPushSubscription
 from domain.ids import DeviceId, HarnessName, SessionId
+from domain.preferences import ThemeSetting
 
 router = APIRouter()
+
+
+@router.post("/api/application/theme")
+def set_dashboard_theme(theme_request: ThemeRequest, application_preferences: ApplicationPreferences) -> ThemeSetting:
+    """Set the dashboard theme on all devices.
+
+    Returns:
+        The saved theme and its revision.
+
+    """
+    return application_preferences.set_theme(theme_request.theme)
 
 
 @router.post("/api/application/harness-visibility")

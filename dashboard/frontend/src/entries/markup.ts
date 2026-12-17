@@ -79,11 +79,11 @@ const LANGUAGE_BY_NAME: Readonly<Record<string, string>> = {
   makefile: 'makefile',
 };
 
-type Rgb = readonly [number, number, number];
+type AnsiColor = string | readonly [number, number, number];
 
 type AnsiState = {
-  foreground?: Rgb;
-  background?: Rgb;
+  foreground?: AnsiColor;
+  background?: AnsiColor;
   bold?: boolean;
   dim?: boolean;
   italic?: boolean;
@@ -99,26 +99,21 @@ type DiffRow =
       changed: readonly [number, number] | null;
     };
 
-const ANSI_BASIC: readonly Rgb[] = [
-  [40, 44, 52],
-  [224, 108, 117],
-  [152, 195, 121],
-  [229, 192, 123],
-  [97, 175, 239],
-  [198, 120, 221],
-  [86, 182, 194],
-  [171, 178, 191],
+const ANSI_BASIC: readonly AnsiColor[] = [
+  'var(--ansi-black, #282c34)',
+  'var(--red)',
+  'var(--green)',
+  'var(--gold)',
+  'var(--blue)',
+  'var(--violet)',
+  'var(--cyan)',
+  'var(--file-path)',
 ];
 
-const ANSI_BRIGHT: readonly Rgb[] = [
-  [92, 99, 112],
-  [224, 108, 117],
-  [152, 195, 121],
-  [229, 192, 123],
-  [97, 175, 239],
-  [198, 120, 221],
-  [86, 182, 194],
-  [255, 255, 255],
+const ANSI_BRIGHT: readonly AnsiColor[] = [
+  'var(--file-punctuation)',
+  ...ANSI_BASIC.slice(1, 7),
+  'var(--ansi-white, #fff)',
 ];
 
 const HTML_BOUNDARY = Symbol('escaped-html');
@@ -632,7 +627,7 @@ export function sourceHtml(value: string, path: string): EscapedHtml {
   return escapedHtml(`<div class="tdiff">${rows.join('')}</div>`);
 }
 
-function xtermColor(index: number): Rgb {
+function xtermColor(index: number): AnsiColor {
   if (index < 8) return ANSI_BASIC[index] ?? [0, 0, 0];
   if (index < 16) return ANSI_BRIGHT[index - 8] ?? [255, 255, 255];
   if (index < 232) {
@@ -660,7 +655,7 @@ function resetAnsi(state: AnsiState): void {
 function setAnsiColor(
   state: AnsiState,
   channel: 'foreground' | 'background',
-  color: Rgb | undefined,
+  color: AnsiColor | undefined,
 ): void {
   if (color === undefined) return;
   if (channel === 'foreground') state.foreground = color;
@@ -685,7 +680,7 @@ function applyAnsi(state: AnsiState, parameters: readonly number[]): void {
     else if (code === 49) delete state.background;
     else if (code === 38 || code === 48) {
       const extended = parameters[index + 1];
-      let color: Rgb | null = null;
+      let color: AnsiColor | null = null;
       if (extended === 5) {
         color = xtermColor(parameters[index + 2] ?? 0);
         index += 2;
@@ -713,14 +708,27 @@ function applyAnsi(state: AnsiState, parameters: readonly number[]): void {
   }
 }
 
+function ansiColor(color: AnsiColor): string {
+  return typeof color === 'string' ? color : `rgb(${color.join(',')})`;
+}
+
 function ansiCss(state: AnsiState): string {
   const parts: string[] = [];
-  if (state.foreground !== undefined)
-    parts.push(`color:rgb(${state.foreground.join(',')})`);
+  if (state.foreground !== undefined) {
+    // Limit the brightness of arbitrary terminal colors on light surfaces.
+    const color = ansiColor(state.foreground);
+    parts.push(
+      typeof state.foreground === 'string'
+        ? `color:${color}`
+        : `color:color-mix(in srgb,${color} var(--ansi-ink, 100%),black)`,
+    );
+  }
   if (state.background !== undefined)
-    parts.push(`background:rgb(${state.background.join(',')})`);
+    parts.push(
+      `background:color-mix(in srgb,${ansiColor(state.background)} var(--ansi-fill, 100%),white)`,
+    );
   if (state.bold === true) parts.push('font-weight:600');
-  if (state.dim === true) parts.push('opacity:.55');
+  if (state.dim === true) parts.push('opacity:var(--ansi-dim, .55)');
   if (state.italic === true) parts.push('font-style:italic');
   if (state.underline === true) parts.push('text-decoration:underline');
   return parts.join(';');

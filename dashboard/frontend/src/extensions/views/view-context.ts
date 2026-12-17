@@ -54,16 +54,19 @@ export function viewSnapshot(
 }
 
 /** Read the dashboard's theme tokens from the page, with neutral defaults. */
-export function pageTheme(element: Element): ThemeValues {
+export function pageTheme(
+  element: Element,
+  mode: ThemeValues['mode'],
+): ThemeValues {
   const style = getComputedStyle(element);
   const token = (name: string, fallback: string): string =>
     style.getPropertyValue(name).trim() || fallback;
   return {
-    mode: 'dark',
+    mode,
     background: token('--bg', '#0a0e15'),
     foreground: token('--text', '#d0dcf0'),
     muted: token('--dim', '#6b7a93'),
-    accent: token('--mid', '#a8c0e8'),
+    accent: token('--accent', token('--mid', '#a8c0e8')),
     fontFamily: style.fontFamily || 'system-ui',
     fontSize: style.fontSize || '14px',
   };

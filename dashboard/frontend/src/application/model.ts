@@ -29,6 +29,13 @@ export type UsageRow = {
   readonly collectionError: string | null;
 };
 
+export type Theme = 'dark' | 'light';
+
+export type ThemeSetting = {
+  readonly theme: Theme;
+  readonly revision: number;
+};
+
 export type GlobalApplication = {
   readonly usageRows: readonly UsageRow[];
   readonly notifications: {
@@ -42,6 +49,7 @@ export type GlobalApplication = {
     } | null;
   };
   readonly preferences: {
+    readonly theme: ThemeSetting;
     readonly newSession: {
       readonly workingDirectory: string | null;
       readonly harness: string | null;

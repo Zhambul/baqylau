@@ -40,6 +40,7 @@
   import type { StandardControlOutcome } from '../controls/model';
   import type { SessionViewState } from '../sessions/session-view-state.svelte';
   import { AppState } from './app-state.svelte';
+  import { applyTheme } from './theme.svelte';
   import { setAppState } from './app-context';
   import { startupNavigation } from './route';
 
@@ -105,6 +106,22 @@
 
   function showSettings(): void {
     appState.navigate({ kind: 'settings' });
+  }
+
+  $effect.pre(() => {
+    applyTheme(appState.theme.current);
+  });
+
+  async function toggleTheme(): Promise<void> {
+    try {
+      await appState.theme.toggle();
+    } catch (error) {
+      appState.showToast(
+        'ask',
+        'Could not save the theme',
+        errorMessage(error),
+      );
+    }
   }
 
   function toggleNotifications(): void {
@@ -406,6 +423,34 @@
             window.location.reload();
           }}>Reload to update</button
         >
+      {/if}
+      {#if appState.route.kind === 'list'}
+        {@const next = appState.theme.current === 'dark' ? 'Light' : 'Dark'}
+        <button
+          id="themebtn"
+          class="ghost"
+          type="button"
+          title="Switch to {next.toLowerCase()} mode on all devices"
+          aria-label="Switch to {next.toLowerCase()} mode"
+          aria-disabled={appState.theme.busy ||
+            appState.applicationState !== 'ready'}
+          onclick={() => {
+            if (appState.applicationState === 'ready') void toggleTheme();
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <circle
+              cx="8"
+              cy="8"
+              r="6.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              fill="none"
+            />
+            <path d="M8 1.5a6.5 6.5 0 0 1 0 13Z" fill="currentColor" />
+          </svg>
+          {next}
+        </button>
       {/if}
       <button
         id="settingsbtn"

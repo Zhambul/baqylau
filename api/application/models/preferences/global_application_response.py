@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from api.common.models.values.usage_row import UsageRowResponse
 from domain.ids import SessionId
+from domain.preferences import Theme
 
 
 class NotificationNoticeResponse(BaseModel):
@@ -60,6 +61,8 @@ class DashboardLimitsResponse(BaseModel):
 class GlobalPreferencesResponse(BaseModel):
     """Represent global preferences response."""
 
+    theme: Theme
+    theme_revision: int
     new_session: NewSessionPreferencesResponse
     new_session_drafts: tuple[NewSessionDraftResponse, ...]
     hidden_harnesses: tuple[str, ...]
