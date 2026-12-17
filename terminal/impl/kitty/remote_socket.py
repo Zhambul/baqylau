@@ -2,6 +2,7 @@
 """Provide kitty raw socket operations."""
 
 import socket
+from time import monotonic
 from typing import Protocol
 
 from terminal.impl.kitty.remote_commands import KittyRcCommand, KittyRcPayload, KittyRcResponse
@@ -41,26 +42,35 @@ def _socket_reply(
     want_response: bool,
     timeout: float,
 ) -> bytes | bool | None:
+    deadline = monotonic() + timeout
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as remote_socket:
         remote_socket.settimeout(timeout)
         remote_socket.connect(path)
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return None
+        remote_socket.settimeout(remaining)
         remote_socket.sendall(RC_CMD_DCS + kitty_rc_command.model_dump_json().encode("utf-8") + RC_ST)
         if not want_response:
             return True
-        response_buffer = _receive_response(remote_socket)
+        response_buffer = _receive_response(remote_socket, deadline)
     if response_buffer is None:
         return None
     return _response_payload(response_buffer)
 
 
-def _receive_response(remote_socket: socket.socket) -> bytes | None:
-    response_buffer = b""
+def _receive_response(remote_socket: socket.socket, deadline: float) -> bytes | None:
+    response_buffer = bytearray()
     while RC_ST not in response_buffer:
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return None
+        remote_socket.settimeout(remaining)
         response_chunk = remote_socket.recv(SOCKET_READ_SIZE)
         if not response_chunk:
             return None
         response_buffer += response_chunk
-    return response_buffer
+    return bytes(response_buffer)
 
 
 def _response_payload(response_buffer: bytes) -> bytes:

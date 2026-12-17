@@ -6,9 +6,7 @@ import time
 from typing import Protocol
 
 from terminal import paste
-from terminal.impl.kitty.remote_commands import GetTextRcPayload, KittyRcPayload, KittyRcResponse
 from terminal.impl.kitty.remote_constants import (
-    KITTEN_QUERY_TIMEOUT_SECONDS,
     KITTEN_TIMEOUT_SECONDS,
     REMOTE_CONTROL_MARKER,
     SEND_ENTER_DELAY_SECONDS,
@@ -20,22 +18,9 @@ from terminal.models.values import WindowId
 class _KittyTextClient(Protocol):
     kitten: str | None
 
-    def raw(
-        self,
-        command_name: str,
-        payload: KittyRcPayload,
-        *,
-        want_response: bool = False,
-        timeout: float = ...,
-    ) -> KittyRcResponse | bool | None:
-        """Run a raw socket command."""
-
     @property
     def listen(self) -> str:
         """The remote-control socket address."""
-
-    def capture(self, *args: str, timeout: float = KITTEN_TIMEOUT_SECONDS) -> str | None:
-        """Run a kitten command and capture its text result."""
 
     def insert_text(self, window_id: WindowId, text: str, *, bracketed: bool = False) -> bool:
         """Insert text without an Enter key.
@@ -128,29 +113,3 @@ class KittyTextOperations:
         except (OSError, subprocess.SubprocessError):
             return False
         return completed_process.returncode == 0
-
-    def read_text(
-        self: _KittyTextClient,
-        window_id: WindowId,
-        extent: str = "screen",
-        *,
-        ansi: bool = False,
-    ) -> str | None:
-        """Read text from a kitty window.
-
-        Returns:
-            Captured text, or None if the command is unavailable or fails.
-
-        """
-        response = self.raw(
-            "get-text",
-            GetTextRcPayload(match=f"id:{window_id}", extent=extent, ansi=ansi),
-            want_response=True,
-            timeout=KITTEN_QUERY_TIMEOUT_SECONDS,
-        )
-        if isinstance(response, KittyRcResponse) and response.ok and response.response_text is not None:
-            return response.response_text
-        arguments = ["get-text", "--match", f"id:{window_id}", "--extent", extent]
-        if ansi:
-            arguments.append("--ansi")
-        return self.capture(*arguments, timeout=KITTEN_QUERY_TIMEOUT_SECONDS)

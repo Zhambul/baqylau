@@ -1,14 +1,17 @@
 # Copyright (c) 2026 Zhambyl Yermagambet
 """Provide kitty state queries."""
 
+from time import monotonic
 from typing import Protocol
 
 from pydantic import TypeAdapter, ValidationError
 
-from terminal.impl.kitty.remote_commands import KittyRcPayload, KittyRcResponse, LsRcPayload
+from terminal.impl.kitty import match
+from terminal.impl.kitty.remote_commands import GetTextRcPayload, KittyRcPayload, KittyRcResponse, LsRcPayload
 from terminal.impl.kitty.remote_constants import KITTEN_QUERY_TIMEOUT_SECONDS
 from terminal.impl.kitty.remote_socket import KittySocketOperations
 from terminal.impl.kitty.remote_tree import KittyOSWindow
+from terminal.models.values import WindowId
 
 # One validator for each `ls`. To make a validator takes longer than to read a small tree.
 _WINDOW_TREE = TypeAdapter(list[KittyOSWindow])
@@ -33,6 +36,19 @@ class _KittyQueryClient(Protocol):
         ...
 
 
+def _query(client: _KittyQueryClient, command: str, payload: KittyRcPayload, *arguments: str) -> str | None:
+    # Both methods use the same terminal. Give the command only the time
+    # left after the socket read. A timeout ends the query.
+    deadline = monotonic() + KITTEN_QUERY_TIMEOUT_SECONDS
+    response = client.raw(command, payload, want_response=True, timeout=KITTEN_QUERY_TIMEOUT_SECONDS)
+    if isinstance(response, KittyRcResponse) and response.ok and response.response_text is not None:
+        return response.response_text
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        return None
+    return client.capture(command, *arguments, timeout=remaining)
+
+
 class KittyQueryOperations(KittySocketOperations):
     """Provide kitty state queries."""
 
@@ -43,16 +59,33 @@ class KittyQueryOperations(KittySocketOperations):
             The kitty operating-system window tree.
 
         """
-        response = self.raw("ls", LsRcPayload(), want_response=True)
-        output = response.response_text if isinstance(response, KittyRcResponse) and response.ok else None
-        if output is None:
-            output = self.capture("ls", timeout=KITTEN_QUERY_TIMEOUT_SECONDS)
+        output = _query(self, "ls", LsRcPayload())
         if output is None:
             return None
         try:
             return _WINDOW_TREE.validate_json(output)
         except ValidationError:
             return None
+
+    def read_text(
+        self: _KittyQueryClient,
+        window_id: WindowId,
+        extent: str = "screen",
+        *,
+        ansi: bool = False,
+    ) -> str | None:
+        """Read text from a kitty window.
+
+        Returns:
+            The text, or None if the read failed.
+
+        """
+        target = match.window(window_id)
+        payload = GetTextRcPayload(match=target, extent=extent, ansi=ansi)
+        arguments = ["--match", target, "--extent", extent]
+        if ansi:
+            arguments.append("--ansi")
+        return _query(self, "get-text", payload, *arguments)
 
     def app_focused(self: _KittyQueryClient, tree: list[KittyOSWindow] | None = None) -> bool:
         """Return true when any kitty OS window is focused.
