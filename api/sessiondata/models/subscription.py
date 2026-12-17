@@ -34,6 +34,7 @@ class SessionSubscription(Subscription):
     cursor: Cursor
     view_revision: Cursor | None = None
     after_entry: Cursor | None = None
+    reset_on_backlog: bool = False
 
 
 class ExtensionSubscription(Subscription):

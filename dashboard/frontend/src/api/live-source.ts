@@ -7,6 +7,7 @@ type Watch =
       kind: 'session';
       session_id: string;
       after_entry?: number | null;
+      reset_on_backlog?: boolean;
     } & Position)
   | { kind: 'extension'; extension_id: string; scope: unknown };
 

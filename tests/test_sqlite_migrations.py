@@ -106,7 +106,7 @@ def test_version_sixteen_adds_covering_session(tmp_path: standard_dependencies.P
             connection.execute(SCHEMA_VERSION_QUERY).fetchone()[SCHEMA_VERSION_FIELD]
             == test_dependencies.MAIN_SCHEMA_VERSION
         )
-    assert columns == ("session_id", "cursor", "occurred_at")
+    assert columns == ("session_id", "cursor", "occurred_at", "commit_cursor")
 
 
 def test_version_seventeen_requeues_ignored(migration: sqlite_test_models.MigrationDatabase) -> None:

@@ -71,7 +71,7 @@ describe('session stream', () => {
     );
 
     expect(source.close).toHaveBeenCalledOnce();
-    expect(handlers.reset).toHaveBeenCalledWith(4);
+    expect(handlers.reset).toHaveBeenCalledWith(4, 'reset');
     expect(handlers.invalid).not.toHaveBeenCalled();
   });
 

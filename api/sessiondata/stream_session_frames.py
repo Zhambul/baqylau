@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from repository.contract.session_data import SessionDelta
 
 RESET_EVENT = "reset"
+BACKLOG_EVENT = "backlog"
 
 
 async def session_frames(
@@ -82,6 +83,9 @@ async def session_frame_loop(
         position.cursor, None, loop.time(), view_revision=position.view_revision,
         entry_cursor=position.entry_cursor, more_to_read=True, changes=signal,
     )
+    # Only the first read can replace a large replay with a new snapshot.
+    # After that, send each live change, even when it takes several pages.
+    reset_on_backlog = position.reset_on_backlog
     # A commit of another session does not wake this stream.
     with (
         signal.subscribe(session_changes(session_id)) as changed,
@@ -98,7 +102,10 @@ async def session_frame_loop(
                     )
                 if changed.is_set() or state.more_to_read:
                     changed.clear()
-                    frame = await session_iteration(session_data_repository, session_id, state)
+                    frame = await session_iteration(
+                        session_data_repository, session_id, state, reset_on_backlog=reset_on_backlog,
+                    )
+                    reset_on_backlog = False
                     if frame is not None:
                         yield frame  # noqa: ASYNC119 -- The caller closes this stream generator.
                     if state.reset:
@@ -121,6 +128,8 @@ async def session_iteration(
     session_data_repository: session_models.SessionDeltaReader,
     session_id: SessionId,
     state: session_models.SessionFrameState,
+    *,
+    reset_on_backlog: bool = False,
 ) -> str | None:
     """Read and present changes after a session notice.
 
@@ -133,10 +142,11 @@ async def session_iteration(
     state.more_to_read = not delta.complete
     if state.view_revision is None:
         state.view_revision = delta.view_revision
-    elif delta.view_revision != state.view_revision:
+    switched = delta.view_revision != state.view_revision
+    if switched or (reset_on_backlog and not delta.complete):
         state.reset = True
         reset = stream_session_contract.ViewReset(view_revision=delta.view_revision)
-        return sse.sse_frame(RESET_EVENT, reset)
+        return sse.sse_frame(RESET_EVENT if switched else BACKLOG_EVENT, reset)
     return session_delta_frame(delta, state, asyncio.get_running_loop().time())
 
 

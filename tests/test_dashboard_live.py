@@ -19,6 +19,7 @@ from api.sessiondata.stream_session_models import SessionFrameState, SessionStre
 from core.change_signal import ChangeSignal
 from dashboard.services.application_updates import ApplicationUpdateState
 from domain.composer import ComposerDraft
+from repository.impl.sqlite import session_entry_rows
 from repository.impl.sqlite.workspace import SqliteSessionWorkspaceRepository
 from tests import canonical_sessiondata_api_stream_models as fixtures, canonical_sessiondata_api_updates as updates
 from tests.canonical_sessiondata_api_values import SESSION
@@ -109,3 +110,19 @@ def test_a_draft_commit_wakes_its_reader(
             return await asyncio.wait_for(result, 2)
 
     assert "event: application" in asyncio.run(read())
+
+
+def test_reconnect_can_request_a_snapshot_for_a_large_gap(
+    session_data_store: SqliteSessionDataRepository, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Replace a large backlog with a reset only for a reader that requested it."""
+    updates.apply_snapshot(session_data_store, 1)
+    updates.apply_prompt(session_data_store, 2, entry_id_text="first")
+    updates.apply_prompt(session_data_store, 3, entry_id_text="last")
+    monkeypatch.setattr(session_entry_rows, "PAGE_CONTENT_BYTES", 1)
+    with _client(session_data_store) as client, client.websocket_connect("/api/live", headers=ORIGIN) as socket:
+        watch = {"kind": "session", "session_id": SESSION, "after_entry": 0, "reset_on_backlog": True}
+        socket.send_json({**watch, "id": 1, "cursor": 1})
+        assert socket.receive_text().startswith("1\nevent: backlog\n")
+        socket.send_json({**watch, "id": 2, "cursor": 2, "after_entry": 1})
+        assert socket.receive_text().startswith("2\nid: 3\nevent: sessionData")

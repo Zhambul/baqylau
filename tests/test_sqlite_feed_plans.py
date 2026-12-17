@@ -129,4 +129,4 @@ def test_actor_pages_seek_to_the_actor_and_its_assignments(main: repository_depe
         assert "TEMP B-TREE" not in feed
         if before is None:
             position = next(plan for query, plan in plans.items() if "MAX(cursor)" in query)
-            assert "index_session_entries_session " in position
+            assert "COVERING INDEX index_session_entries_session " in position

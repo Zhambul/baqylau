@@ -499,7 +499,7 @@ describe('header actions after a session switch', () => {
         .map((source) => source.url)
         .sort(),
     ).toEqual([
-      '/sessionData/session-a/stream?after_cursor=42',
+      '/sessionData/session-a/stream?after_cursor=42&reset_on_backlog=true',
       '/sessionData/stream?after_cursor=123',
     ]);
     expect(readSessionList).toHaveBeenCalledOnce();

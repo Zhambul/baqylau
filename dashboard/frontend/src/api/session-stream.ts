@@ -15,7 +15,7 @@ export type SessionStreamCallbacks = {
   readonly delta: (frame: SessionStreamDelta, cursor: number) => void;
   readonly application: (application: SessionApplication) => void;
   /** The server closes the stream after this; the client reloads its view. */
-  readonly reset: (viewRevision: number) => void;
+  readonly reset: (viewRevision: number, reason: 'reset' | 'backlog') => void;
   readonly invalid: (error: Error) => void;
 };
 
@@ -29,6 +29,7 @@ export class SessionStream {
       readonly viewRevision: number | null;
       /** The highest entry row that the view has; a projection commits some entries late. */
       readonly entryCursor?: number | null;
+      readonly resetOnBacklog?: boolean;
     },
     callbacks: SessionStreamCallbacks,
     factory: typeof liveSource = liveSource,
@@ -41,14 +42,16 @@ export class SessionStream {
       position.entryCursor === undefined || position.entryCursor === null
         ? ''
         : `&after_entry=${encodeURIComponent(String(position.entryCursor))}`;
+    const refresh = position.resetOnBacklog ? '&reset_on_backlog=true' : '';
     this.source = factory(
-      `/sessionData/${encodeURIComponent(sessionId)}/stream?after_cursor=${encodeURIComponent(String(position.cursor))}${view}${entries}`,
+      `/sessionData/${encodeURIComponent(sessionId)}/stream?after_cursor=${encodeURIComponent(String(position.cursor))}${view}${entries}${refresh}`,
       {
         kind: 'session',
         cursor: position.cursor,
         view_revision: position.viewRevision,
         session_id: sessionId,
         after_entry: position.entryCursor ?? null,
+        ...(position.resetOnBacklog ? { reset_on_backlog: true } : {}),
       },
     );
     this.source.onopen = callbacks.opened;
@@ -70,17 +73,19 @@ export class SessionStream {
         );
       }
     });
-    this.source.addEventListener('reset', (event) => {
-      try {
-        const viewRevision = decodeViewReset(messageText(event));
-        this.source.close();
-        callbacks.reset(viewRevision);
-      } catch (error) {
-        callbacks.invalid(
-          error instanceof Error ? error : new Error(String(error)),
-        );
-      }
-    });
+    for (const reason of ['reset', 'backlog'] as const) {
+      this.source.addEventListener(reason, (event) => {
+        try {
+          const viewRevision = decodeViewReset(messageText(event));
+          this.source.close();
+          callbacks.reset(viewRevision, reason);
+        } catch (error) {
+          callbacks.invalid(
+            error instanceof Error ? error : new Error(String(error)),
+          );
+        }
+      });
+    }
     this.source.addEventListener('application', (event) => {
       try {
         callbacks.application(

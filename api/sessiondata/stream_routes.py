@@ -52,6 +52,7 @@ def session_stream_query(
     include_application: bool = True,
     view_revision: int | None = None,
     after_entry: Annotated[int | None, Query(ge=0, le=SQLITE_INTEGER_LIMIT)] = None,
+    reset_on_backlog: bool = False,
 ) -> SessionStreamQuery:
     """Collect the session stream query parameters.
 
@@ -63,7 +64,9 @@ def session_stream_query(
         The complete query.
 
     """
-    return SessionStreamQuery(after_cursor, include_application, view_revision, after_entry)
+    return SessionStreamQuery(
+        after_cursor, include_application, view_revision, after_entry, reset_on_backlog=reset_on_backlog,
+    )
 
 
 @router.get("/sessionData/{session_id}/stream")
@@ -85,6 +88,7 @@ def session_stream(
             SessionId(session_id),
             SessionStreamPosition(
                 from_cursor(last_event_id, query.after_cursor), query.view_revision, query.after_entry,
+                reset_on_backlog=query.reset_on_backlog,
             ),
             include_application=query.include_application,
         ),

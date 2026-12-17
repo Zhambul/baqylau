@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
-MAIN_SCHEMA_VERSION = 50
+MAIN_SCHEMA_VERSION = 51
 AUDIT_SCHEMA_VERSION = 1
 TOOL_COUNTS_REPAIR_VERSION = 15
 FIRST_REPEATED_REPAIR_VERSION = 21
@@ -1086,6 +1086,11 @@ _ACTOR_FEED_INDEXES = (
         "WHERE entry_type IN ('assignment_started', 'assignment_finished')"
     ),
 )
+# Check late writes by row and commit without reading the full entry.
+_SESSION_ROW_INDEX = (
+    "CREATE INDEX IF NOT EXISTS index_session_entries_session "
+    "ON session_entries(session_id, cursor, occurred_at, commit_cursor)"
+)
 MAIN_MIGRATIONS = _repeat_repairs({
     34: _EXTENSION_SHUTDOWN_TABLES,
     37: _EXTENSION_JOB_TABLES,
@@ -1102,6 +1107,7 @@ MAIN_MIGRATIONS = _repeat_repairs({
     48: _CHANGE_READ_INDEXES,
     49: _VIEW_MODE_MIGRATION,
     50: _ACTOR_FEED_INDEXES,
+    51: ("DROP INDEX IF EXISTS index_session_entries_session", _SESSION_ROW_INDEX),
     5: (
         """
         UPDATE session_data_actors
@@ -1822,9 +1828,6 @@ CREATE TABLE IF NOT EXISTS session_entries(
     payload TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS index_session_entries_session
-    ON session_entries(session_id, cursor, occurred_at);
-
 CREATE INDEX IF NOT EXISTS index_session_entries_commit
     ON session_entries(commit_cursor, position);
 
@@ -1991,7 +1994,7 @@ MAIN_SCHEMA = "".join((
         *_EXTENSION_SHUTDOWN_TABLES, *_EXTENSION_JOB_TABLES, *_EXTENSION_OBSERVER_CURSOR_TABLES,
         *_CANONICAL_SCOPE_HEAD_TABLES, _EXTENSION_JOB_STATE_INDEX, *_EXTENSION_PROJECTION_GENERATION_TABLES,
         *_EXTENSION_HEALTH_TABLES, *_CONSUMER_MARK_TABLES, *_JOURNAL_BODY_LINK_INDEX, *_CHANGE_READ_INDEXES,
-        *_ACTOR_FEED_INDEXES,
+        *_ACTOR_FEED_INDEXES, _SESSION_ROW_INDEX,
     )), ";\n",
 ))
 

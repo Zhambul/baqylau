@@ -28,7 +28,7 @@ class SessionStreamFrame(BaseModel):
 
 
 class ViewReset(BaseModel):
-    """Tell a stream client that a switch rewrote rows that it already has.
+    """Request a new snapshot after a history switch or a large gap on reconnect.
 
     The client reads a new snapshot and reconnects with this view revision.
     """

@@ -90,3 +90,22 @@ def test_late_entries_stay_in_one_page(
 
     assert _page(late) == (FIRST_IDS, False)
     assert _page(rest) == (SECOND_IDS, True)
+
+
+def test_page_checks_the_backlog_for_late_rows_only_once(
+    paged_store: test_dependencies.SqliteSessionDataRepository,
+) -> None:
+    """A later commit still arrives when an old commit gets a new row between pages."""
+    first = paged_store.delta(SESSION, FIRST_CURSOR - 1, 0)
+    newest = paged_store.entries_page(SESSION, limit=1).entries[0]
+    assert first.entry_cursor == newest.cursor
+    _commit(paged_store, FIRST_CURSOR, ("late",))
+
+    late = _next(paged_store, first)
+    assert _page(late) == (("late",), False)
+    assert late.cursor == FIRST_CURSOR
+    second = _next(paged_store, late)
+    last = _next(paged_store, second)
+    assert _page(second) == (SECOND_IDS, False)
+    assert _page(last) == (LAST_IDS, True)
+    assert _next(paged_store, last).empty

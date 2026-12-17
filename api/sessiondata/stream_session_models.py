@@ -22,6 +22,7 @@ class SessionStreamPosition:
     cursor: int
     view_revision: int | None = None
     entry_cursor: int | None = None
+    reset_on_backlog: bool = False
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class SessionStreamQuery:
     include_application: bool
     view_revision: int | None
     after_entry: int | None = None
+    reset_on_backlog: bool = False
 
 
 @dataclass

@@ -43,7 +43,7 @@ _COMMIT_ROWS_SQL = (
 
 @dataclass(frozen=True)
 class EntryRowRead:
-    """Keep the entry rows of one read and the highest entry row that the reader then has."""
+    """Keep the entries and the row through which the reader checked for late writes."""
 
     rows: list[sqlite3.Row]
     entry_cursor: int
@@ -54,7 +54,7 @@ class EntryRowRead:
 
     @classmethod
     def of(cls, rows: list[sqlite3.Row], known: int, page_end: int | None) -> EntryRowRead:
-        """Name the highest entry row that the reader has after these rows.
+        """Advance the check for late writes past the rows of this page.
 
         Returns:
             The read.
@@ -139,13 +139,21 @@ def read_after(
     after a complete commit.
 
     Returns:
-        The rows, the reader's new highest row, and where a stopped read ends.
+        The rows, the next position for late writes, and where a stopped read ends.
 
     """
     known = known_row(connection, session_id, cursor) if entry_cursor is None else entry_cursor
     page = _Page()
     for read_step in read_steps(connection, str(session_id), cursor, known):
         if not page.hold(read_step):
+            if not read_step.late:
+                # The late read checked every row in this transaction. Each
+                # remaining commit comes by commit_cursor. Only a new write
+                # can add a late row, so do not scan the backlog on each page.
+                newest = connection.execute(
+                    "SELECT MAX(cursor) AS cursor FROM session_entries WHERE session_id=?", (session_id,),
+                ).fetchone()
+                known = max(known, int(newest[ROW]))
             return EntryRowRead.of(page.rows(), known, page.end(cursor))
     return EntryRowRead.of(page.rows(), known, None)
 

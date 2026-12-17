@@ -133,8 +133,6 @@ export class SessionViewState {
   private streamSignal: AbortSignal | null = null;
   private applicationRequest = 0;
   private backgroundReads = new AbortController();
-  // Aborts when the view ends, so that a read of older pages stops.
-  private readonly lifetime = new AbortController();
   // The history view that the loaded rows belong to; null until a reset names one.
   private viewRevision: number | null = null;
   // The highest entry row of the first page and of the stream, from all rows
@@ -151,7 +149,7 @@ export class SessionViewState {
   private readonly streamRecovery = new StreamRecovery(() => {
     const signal = this.streamSignal;
     if (signal === null || signal.aborted) return;
-    this.connect(this.cursor, signal);
+    this.connect(this.cursor, signal, this.canRefreshFeed());
   });
   // A failed snapshot read waits, then reads the snapshot again. The stream
   // does not start without the snapshot cursor: from cursor 0 it sends each
@@ -389,6 +387,7 @@ export class SessionViewState {
         actorId === null ? page.items : entriesForActor(page.items, actorId);
       this.firstPageAt = null;
       this.entries = initialEntriesNewestFirst(entries);
+      this.markFirstPaint(snapshot.cursor, entries);
       if (
         this.launchPrompt &&
         entries.some((entry) => deliveredPrompt(entry) !== null)
@@ -410,7 +409,6 @@ export class SessionViewState {
 
   destroy(): void {
     this.backgroundReads.abort();
-    this.lifetime.abort();
     this.streamRecovery.destroy();
     this.snapshotRecovery.destroy();
     this.attachmentTray.clear();
@@ -425,7 +423,7 @@ export class SessionViewState {
   }
 
   async loadOlder(want = HISTORY_FETCH): Promise<void> {
-    const signal = this.lifetime.signal;
+    const signal = this.backgroundReads.signal;
     // Without the first page, read it at the snapshot cursor.
     let position: { at: number } | { before: number } | null =
       this.firstPageAt !== null
@@ -489,7 +487,7 @@ export class SessionViewState {
     } catch (error) {
       if (!cancelled(signal)) this.olderFailure = message(error);
     } finally {
-      this.loadingOlder = false;
+      if (!cancelled(signal)) this.loadingOlder = false;
     }
   }
 
@@ -800,7 +798,30 @@ export class SessionViewState {
     }
   }
 
-  private connect(cursor: number, signal: AbortSignal): void {
+  // An older page can move the reader away from the latest activity.
+  // Pending controls need every missed event to confirm their results.
+  private canRefreshFeed(): boolean {
+    const route = this.appState.route;
+    return (
+      route.kind === 'session' &&
+      route.tab === 'mirror' &&
+      route.extensionView === undefined &&
+      window.scrollY <= 0 &&
+      !this.loadingOlder &&
+      !this.rewindPicking &&
+      !this.hasUnsentInput &&
+      this.launchPrompt === '' &&
+      this.pendingPrompts.length === 0 &&
+      this.pendingQueuedPrompts.length === 0 &&
+      this.pendingActions.size === 0
+    );
+  }
+
+  private connect(
+    cursor: number,
+    signal: AbortSignal,
+    resetOnBacklog = false,
+  ): void {
     if (!socketAvailable() && typeof EventSource === 'undefined') return;
     this.stream?.close();
     if (document.visibilityState === 'hidden') {
@@ -816,6 +837,7 @@ export class SessionViewState {
         cursor,
         viewRevision: this.viewRevision,
         entryCursor: this.entryCursor,
+        resetOnBacklog,
       },
       {
         opened: () => {
@@ -862,13 +884,21 @@ export class SessionViewState {
           this.adoptServerQueue(application);
           this.applicationState = 'ready';
         },
-        reset: (viewRevision) => {
-          // A history switch rewrote rows that this view has. Drop them, then
-          // read a new snapshot and page, and reconnect at the new revision.
+        reset: (viewRevision, reason) => {
+          // The user can scroll or send a prompt while the server reads.
+          // In that case, ask for all changes from the original position.
+          if (reason === 'backlog' && !this.canRefreshFeed()) {
+            this.connect(cursor, signal);
+            return;
+          }
+          // A history switch or a large backlog needs a fresh first page.
+          // Reconnect after that page with normal delivery to avoid a loop.
           this.stream = null;
           this.backgroundReads.abort();
           this.backgroundReads = new AbortController();
           this.viewRevision = viewRevision;
+          this.loadingOlder = false;
+          this.olderFailure = null;
           this.entries = [];
           this.pushedShellRows = [];
           this.oldestCursor = null;
@@ -897,6 +927,28 @@ export class SessionViewState {
     );
   }
 
+  private markFirstPaint(cursor: number, entries: readonly Entry[]): void {
+    if (this.resumedAt !== null && entries.length > 0) {
+      const start = this.resumedAt;
+      this.resumedAt = null;
+      // Allow a paint between the two frames. This is an estimate.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (
+            this.streamSignal === null ||
+            this.resumedAt !== null ||
+            document.hidden
+          )
+            return;
+          this.recordBrowserEvent('session.first_paint', {
+            elapsed_ms: Math.round(performance.now() - start),
+            cursor,
+          });
+        }),
+      );
+    }
+  }
+
   private applyDelta(frame: SessionStreamDelta, cursor: number): void {
     if (frame.session !== null) {
       // A session that stops is not live. A session that starts again is
@@ -919,25 +971,7 @@ export class SessionViewState {
     this.reconcilePendingActions(entries);
     const current = this.entries;
     this.entries = prependLiveEntries(current, entries);
-    if (this.resumedAt !== null && entries.length > 0) {
-      const start = this.resumedAt;
-      this.resumedAt = null;
-      // Allow a paint between the two frames. This is an estimate.
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          if (
-            this.lifetime.signal.aborted ||
-            this.resumedAt !== null ||
-            document.hidden
-          )
-            return;
-          this.recordBrowserEvent('session.first_paint', {
-            elapsed_ms: Math.round(performance.now() - start),
-            cursor,
-          });
-        }),
-      );
-    }
+    this.markFirstPaint(cursor, entries);
     const pushedOut = pushedOutEntries(current, this.entries);
     if (pushedOut.length === 0) return;
     // Live rows pushed the oldest rows out, so the next older page reads them again.

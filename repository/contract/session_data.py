@@ -64,9 +64,8 @@ class SessionDelta:
     entries: tuple[SessionEntry, ...]
     cursor: int
     view_revision: int = 0
-    # The highest entry row that the reader has now. A projection commits its entries
-    # after the core entries of the same fact, with that fact's canonical cursor, so
-    # the canonical cursor alone cannot find them; their row cursors are new.
+    # The highest row checked for late writes. A projection can add a new
+    # row at an old commit. Later commits always come by the commit cursor.
     entry_cursor: int = 0
     # False when the read stopped at its content budget. Then the reader reads again
     # at once from this delta's cursor, without a wait for a new change.

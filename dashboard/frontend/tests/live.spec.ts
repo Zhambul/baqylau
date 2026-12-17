@@ -63,6 +63,7 @@ test('shares a socket, opens a session before Git, and resumes without a new pag
   expect(draft.ok()).toBe(true);
   await toggle('visible');
   await expect.poll(() => sessions().length).toBe(2);
+  expect(sessions()[1]).toContain('"reset_on_backlog":true');
   await expect(page.getByRole('textbox', { name: 'message' })).toHaveValue(
     'draft from another tab',
   );

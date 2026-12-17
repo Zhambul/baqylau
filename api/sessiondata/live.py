@@ -44,7 +44,9 @@ class Sources:
         if isinstance(watch, subscription.GlobalSubscription):
             return global_frames(self.overview, watch.cursor, watch.view_revision)
         if isinstance(watch, subscription.SessionSubscription):
-            position = SessionStreamPosition(watch.cursor, watch.view_revision, watch.after_entry)
+            position = SessionStreamPosition(
+                watch.cursor, watch.view_revision, watch.after_entry, reset_on_backlog=watch.reset_on_backlog,
+            )
             return session_frames(self.sessions, SessionId(watch.session_id), position)
         query = ExtensionChangeQuery(scope=watch.scope.model_dump_json())
         return change_frames(self.extensions, watch.extension_id, watch.scope, query)

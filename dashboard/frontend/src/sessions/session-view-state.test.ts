@@ -188,6 +188,84 @@ describe('session view state', () => {
     vi.resetAllMocks();
   });
 
+  it('reads one fresh page after a large gap and resumes after its last row', async () => {
+    const opened = openedSources();
+    const view = new SessionViewState(
+      sessionId('session-one'),
+      undefined,
+      new AppState('#/s/session-one'),
+    );
+    await view.initialize(new AbortController().signal);
+    expect(streamPosition(opened[0]).has('reset_on_backlog')).toBe(false);
+    view.pause();
+    view.resume();
+    expect(streamPosition(opened[1]).get('reset_on_backlog')).toBe('true');
+    vi.mocked(readSession).mockResolvedValueOnce({
+      ...translateSessionSnapshot({ ...wireSnapshot(), cursor: 500 }),
+      firstPage: {
+        items: [translateEntry(wireEntry(499))],
+        oldestCursor: 499,
+        hasMore: false,
+        entryCursor: 800,
+      },
+    });
+    opened[1]?.dispatchEvent(
+      new MessageEvent('backlog', { data: '{"view_revision":3}' }),
+    );
+    await vi.waitFor(() => {
+      expect(opened).toHaveLength(3);
+    });
+    const position = streamPosition(opened[2]);
+    expect(position.get('after_cursor')).toBe('500');
+    expect(position.get('after_entry')).toBe('800');
+    expect(position.get('view_revision')).toBe('3');
+    expect(position.has('reset_on_backlog')).toBe(false);
+    expect(view.entries.map((entry) => entry.cursor)).toEqual([499]);
+    view.destroy();
+  });
+
+  it('preserves older activity and unsent drafts on reconnect', async () => {
+    const opened = openedSources();
+    const view = new SessionViewState(
+      sessionId('session-one'),
+      undefined,
+      new AppState('#/s/session-one'),
+    );
+    await view.initialize(new AbortController().signal);
+    vi.stubGlobal('scrollY', 300);
+    view.pause();
+    view.resume();
+    expect(streamPosition(opened[1]).has('reset_on_backlog')).toBe(false);
+    vi.stubGlobal('scrollY', 0);
+    view.composerDraft = 'draft';
+    view.pause();
+    view.resume();
+    expect(streamPosition(opened[2]).has('reset_on_backlog')).toBe(false);
+    view.destroy();
+  });
+
+  it('keeps the replay when a prompt needs confirmation during reconnect', async () => {
+    const opened = openedSources();
+    const view = new SessionViewState(
+      sessionId('session-one'),
+      undefined,
+      new AppState('#/s/session-one'),
+    );
+    await view.initialize(new AbortController().signal);
+    view.pause();
+    view.resume();
+    view.showPendingPrompt(requestId('one'), 'fix it');
+    opened[1]?.dispatchEvent(
+      new MessageEvent('backlog', { data: '{"view_revision":3}' }),
+    );
+    expect(readSession).toHaveBeenCalledOnce();
+    expect(opened).toHaveLength(3);
+    expect(streamPosition(opened[2]).has('reset_on_backlog')).toBe(false);
+    opened[2]?.dispatchEvent(liveRows([wirePrompt(43, 'fix it')], 43));
+    expect(view.pendingPrompts).toEqual([]);
+    view.destroy();
+  });
+
   it('requests the selected agent and starts the stream after all session rows', async () => {
     const opened = openedSources();
     const view = sessionView('actor-child');

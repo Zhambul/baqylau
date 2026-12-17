@@ -6853,6 +6853,7 @@ export interface operations {
                 include_application?: boolean;
                 view_revision?: number | null;
                 after_entry?: number | null;
+                reset_on_backlog?: boolean;
             };
             header?: {
                 "Last-Event-ID"?: string | null;
