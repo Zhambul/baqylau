@@ -1,5 +1,40 @@
 import { expect, test } from './fixtures';
 
+test('shows a check only after the session confirms the send', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  let confirm: () => void = () => {
+    throw new Error('Missing send request');
+  };
+  const confirmation = new Promise<void>((resolve) => {
+    confirm = resolve;
+  });
+  await page.route('**/controls/send-text', async (route) => {
+    await confirmation;
+    await route.fulfill({ json: { request_id: 'send-one', status: 'sent' } });
+  });
+  await page.goto('/#/s/fixture-active');
+  const text = 'Check this path.\n' + 'a'.repeat(100);
+  await page.locator('textarea.cinput').fill(text);
+  await page.getByRole('button', { name: 'send', exact: true }).click();
+  const prompt = page.getByRole('group', { name: 'You', exact: true }).filter({
+    hasText: 'Check this path.',
+  });
+  await expect(
+    prompt.getByRole('img', { name: 'Waiting for confirmation' }),
+  ).toBeVisible();
+  confirm();
+  const check = prompt.getByRole('img', { name: 'Sent', exact: true });
+  await expect(check).toBeVisible();
+  await expect(prompt).toHaveText(text);
+  const body = await prompt.locator('.md').boundingBox();
+  const mark = await check.boundingBox();
+  if (!body || !mark) throw new Error('Missing message or check');
+  expect(mark.x).toBeGreaterThan(body.x + body.width);
+  expect(mark.x + mark.width).toBeLessThan(375);
+});
+
 test('keeps an unfinished message across an immediate reload', async ({
   page,
 }) => {

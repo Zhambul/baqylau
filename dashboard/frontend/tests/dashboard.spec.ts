@@ -416,10 +416,14 @@ test('keeps activity details readable and expandable', async ({ page }) => {
   const queued = page.locator('.msg.prompt.queued');
   await expect(queued).toContainText('show this complete queued message');
   await expect(queued.locator('.qbadge')).toHaveText('⧗ queued');
-  const sent = page.locator('.msg.prompt').filter({
+  const delivered = page.locator('.msg.prompt').filter({
     hasText: 'Check the current frontend and preserve its design.',
   });
-  await expect(sent.locator('.sbadge')).toHaveText('✓ sent');
+  await expect(
+    delivered.getByRole('img', { name: 'Delivered to the session' }),
+  ).toBeVisible();
+  await expect(delivered).not.toContainText(/\bsent\b/i);
+  await expect(page.locator('.msg.message .delivery')).toHaveCount(0);
 
   const edit = page.locator('.blk').filter({
     has: page.locator('.bchips', {
@@ -664,6 +668,11 @@ test('starts rewind target selection without opening a native menu', async ({
   await rewind.click();
 
   await expect(page.locator('.stream')).toHaveClass(/rwpick/);
+  const target = page.getByRole('button', { name: 'Rewind to this message' });
+  await target.click();
+  await expect(target).toHaveAttribute('aria-expanded', 'true');
+  await page.locator('.rwmenu').getByRole('button', { name: 'cancel' }).click();
+  await expect(target).toHaveAttribute('aria-expanded', 'false');
   expect(nativeOpenRequests).toBe(0);
   expect(failures).toEqual([]);
 });

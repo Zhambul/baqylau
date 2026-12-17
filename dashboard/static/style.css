@@ -1085,28 +1085,6 @@ body.in-session #accounts { display: none; }
 /* A harness-queued message stays at the top until its real prompt arrives. */
 .pinq { margin: 0 0 2px; }
 .pinq[hidden] { display: none; }
-.msg.prompt.queued { border-left-color: var(--amber); }
-.msg.prompt.queued .who { color: var(--amber); }
-.qbadge {
-  display: inline-block; margin-left: 8px; padding: 0 7px;
-  border-radius: 999px; vertical-align: middle;
-  background: color-mix(in srgb, var(--amber) 18%, transparent);
-  color: var(--amber); font: 600 10px/1.55 var(--sans);
-  letter-spacing: .04em; text-transform: none;
-}
-.sbadge {
-  display: inline-block; margin-left: 8px; padding: 0 7px;
-  border-radius: 999px; vertical-align: middle;
-  background: color-mix(in srgb, var(--done) 18%, transparent);
-  color: var(--done); font: 600 10px/1.55 var(--sans);
-  letter-spacing: .04em; text-transform: none;
-}
-.msg.prompt.queued .qx {
-  position: absolute; top: 6px; right: 8px;
-  background: none; border: none; color: var(--dim2); cursor: pointer;
-  font: 12px/1 var(--mono); padding: 2px 4px;
-}
-.msg.prompt.queued .qx:hover { color: var(--text); }
 
 /* ---- the "+ new session" affordances + form ----------------------------- */
 .dirnew {
@@ -1741,38 +1719,48 @@ body.modal-open { overflow: hidden; }
   letter-spacing: .12em; color: var(--dim); font-family: var(--sans);
   margin-bottom: 3px;
 }
-.msg.prompt { border-left-color: var(--gold); position: relative; }
-.msg.prompt .who { color: var(--gold); }
-/* optimistic stand-in shown the instant the composer sends, before the real
-   transcript prompt arrives over SSE (app.js pendingBubble/drainPending) —
-   greyed to read as not-yet-delivered; swapped for the real bubble on arrival */
-.msg.prompt.pending { opacity: .5; border-left-color: var(--dim2); }
-.msg.prompt.pending .who { color: var(--dim); }
-/* the same optimistic-pending greying for the ask/plan cards (a decision in
-   flight, kept until the SSE reconcile) and the session list-card (an
-   in-flight close). */
+/* The status stays beside the last line, even when the message wraps. */
+.msg.prompt:not(.sys) {
+  --rewind-size: 36px;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end; column-gap: 10px;
+  width: fit-content; max-width: min(88%, 100% - var(--rewind-size)); margin-left: auto;
+  padding: 9px 11px 9px 14px; border: none; border-radius: 14px 14px 4px 14px;
+  background: color-mix(in srgb, var(--gold) 10%, var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 16%, transparent);
+}
+.msg.prompt:not(.sys) .md, .msg.message .md {
+  color: var(--text); font-size: 14px; overflow-wrap: anywhere;
+}
+.delivery { display: flex; width: 18px; height: 21px; color: var(--gold); }
+.delivery svg { width: 100%; }
+.msg.prompt.pending .delivery { color: var(--text-soft); }
+.qbadge {
+  white-space: nowrap; color: var(--amber); font: 500 11px/21px var(--sans);
+}
+/* Dim cards while the session processes the action. */
 .askcard.pending, .plancard.pending { opacity: .6; }
 .scard.closing { opacity: .5; }
 .scard.closing:hover { transform: none; }   /* it's leaving — no lift affordance */
 .chip2.closing { color: var(--text-soft); }
 
-/* full web rewind: every prompt bubble is a
-   checkpoint — ↶ reveals on hover (or all at once in picking mode, the idle
-   ↶-button/double-Esc meaning), and the mode menu mirrors Claude Code's own
-   confirm options */
+/* Keep the rewind button outside the message and next to the text. */
 .msg.prompt .rw {
-  position: absolute; top: 4px; right: 6px; padding: 2px 8px;
-  border: none; border-radius: 999px; cursor: pointer;
-  background: var(--panel2); color: var(--gold);
-  font: 600 12px/1.4 var(--sans); opacity: 0; transition: opacity .12s;
+  position: absolute; top: 2px; right: 100%;
+  width: var(--rewind-size); height: var(--rewind-size);
+  border: none; border-radius: 50%; cursor: pointer;
+  background: transparent; color: var(--text-soft);
+  font: 500 17px/1 var(--sans); opacity: 0; transition: opacity .12s;
 }
-.msg.prompt:hover .rw, .rwpick .msg.prompt .rw { opacity: 1; }
-.msg.prompt .rw:hover { box-shadow: var(--card-hover); }
-/* :not(.sys) — an injected ⚙ SYSTEM turn is not a rewind target (FeedView.svelte) */
-.rwpick .msg.prompt:not(.sys) { cursor: pointer;
-  outline: 1px dashed color-mix(in srgb, var(--gold) 55%, transparent); }
+.msg.prompt:hover .rw, .msg.prompt:focus-within .rw, .rwpick .msg.prompt .rw {
+  opacity: 1;
+}
+.msg.prompt .rw:hover { background: var(--panel2); color: var(--gold); }
+.rwpick .msg.prompt:has(.rw) {
+  outline: 1px dashed color-mix(in srgb, var(--gold) 55%, transparent);
+}
 .rwmenu {
-  position: absolute; top: 26px; right: 6px; z-index: 30;
+  grid-column: 1 / -1; margin-top: 8px;
   display: flex; flex-direction: column; gap: 2px; padding: 6px;
   background: var(--panel); border-radius: var(--r);
   box-shadow: var(--card-hover);
@@ -1790,7 +1778,14 @@ body.modal-open { overflow: hidden; }
 .rwmenu .rwopt:hover { color: var(--text); background: color-mix(in srgb, var(--mid) 16%, var(--bg)); }
 .rwmenu .rwopt:disabled { opacity: .5; cursor: default; }
 .rwmenu .rwx { color: var(--dim); background: transparent; }
-.msg.message { border-left-color: color-mix(in srgb, var(--mid) 55%, transparent); }
+.msg.message {
+  width: fit-content; max-width: 100%; padding: 9px 14px 10px;
+  border: none; border-radius: 14px 14px 14px 4px; box-shadow: none;
+}
+.msg.message .who {
+  color: var(--text-soft); font-weight: 600; letter-spacing: .08em;
+  overflow-wrap: anywhere;
+}
 /* Model thinking is useful context, but it should sit behind the answer in the
    visual hierarchy. Concise reasoning often arrives wrapped in markdown bold;
    keep that markup from making thinking louder than ordinary conversation. */
@@ -2268,12 +2263,10 @@ html { touch-action: manipulation; }
     min-height: 36px;
   }
   .tabs a { padding: 10px 15px; }
-  .msg.prompt.queued .qx { padding: 6px 8px; font-size: 13px; }
   .cmi, .nsdropitem { padding: 9px 8px; }
   .nsressearch { font-size: 16px; }             /* no auto-zoom on focus */
   .nsresrow { padding: 11px 10px; }             /* bigger tap target for a resume pick */
   .askopt { padding: 10px 11px; }
-  .msg.prompt .rw { padding: 5px 10px; }
 }
 
 @media (hover: none) {

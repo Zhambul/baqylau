@@ -10,6 +10,7 @@
   import { webViewCatalog } from '../../extensions/views/web-view-catalog.svelte';
   import FeedItem from '../../entries/FeedItem.svelte';
   import { planDensity, type DensityUnit } from '../../entries/feed-model';
+  import PromptBubble from '../../entries/PromptBubble.svelte';
   import RunSummary from '../../entries/RunSummary.svelte';
   import type { Entry } from '../../entries/model';
   import { newRequestId } from '../../shared/browser/identity';
@@ -130,16 +131,10 @@
 
 <div class:rwpick={view.rewindPicking} class="stream">
   {#each view.pendingPrompts as prompt (prompt.requestId)}
-    <div class="msg prompt" class:pending={!prompt.confirmed}>
-      <span class="who">you</span>
-      <div class="md">
-        <p>
-          {#each prompt.text.split('\n') as line, index (`${String(index)}:${line}`)}
-            {#if index > 0}<br />{/if}{line}
-          {/each}
-        </p>
-      </div>
-    </div>
+    <PromptBubble
+      body={prompt.text}
+      status={prompt.confirmed ? 'sent' : 'pending'}
+    />
   {/each}
   {#if units.length === 0 && view.pendingPrompts.length === 0}
     <div class="waiting">

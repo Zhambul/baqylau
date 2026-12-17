@@ -4,6 +4,7 @@
   import { getAppState } from '../../app/app-context';
   import type { SessionRoute } from '../../app/route';
   import { VIEW_MODES } from '../../application/session-model';
+  import PromptBubble from '../../entries/PromptBubble.svelte';
   import { SessionViewState } from '../session-view-state.svelte';
   import AgentsView from './AgentsView.svelte';
   import AskCard from './AskCard.svelte';
@@ -122,10 +123,7 @@
       {#if view.queuedPromptTexts.length > 0}
         <div class="pinq">
           {#each view.queuedPromptTexts as text, index (`${text}:${String(index)}`)}
-            <div class="msg prompt queued">
-              <span class="who">you <span class="qbadge">⧗ queued</span></span>
-              <div class="md"><p>{text}</p></div>
-            </div>
+            <PromptBubble body={text} status="queued" />
           {/each}
         </div>
       {/if}

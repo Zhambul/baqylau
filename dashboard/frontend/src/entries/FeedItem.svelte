@@ -4,6 +4,7 @@
   import type { HarnessCatalog } from '../harnesses/model';
   import { duration } from '../shared/format';
   import PresentationBody from './PresentationBody.svelte';
+  import PromptBubble from './PromptBubble.svelte';
   import type { VisibleEntryPresentation } from './presentation';
 
   type Properties = {
@@ -116,38 +117,16 @@
   }
 </script>
 
-{#if presentation.kind === 'message'}
-  <div
-    class={['msg', presentation.className, extraClass]}
-    data-item-group={presentation.group}
-  >
-    <span class="who"
-      >{presentation.label}{#if presentation.conversationKind === 'prompt'}<span
-          class="sbadge">✓ sent</span
-        >{/if}</span
-    >
-    {#if presentation.questions.length > 0}
-      <div class="md">
-        {#each presentation.questions as question (question.questionId)}
-          <p>{question.question}</p>
-          {#if question.choices.length > 0}
-            <ul>
-              {#each question.choices as choice (choice.label)}
-                <li>{choice.label}</li>
-              {/each}
-            </ul>
-          {/if}
-        {/each}
-      </div>
-    {:else}
-      <PresentationBody body={presentation.body} />
-    {/if}
-    {#if presentation.conversationKind === 'prompt' && onOpenRewind !== undefined}
+{#if presentation.kind === 'message' && presentation.conversationKind === 'prompt'}
+  <PromptBubble body={presentation.body} status="delivered" {extraClass}>
+    {#if onOpenRewind !== undefined}
       <button
         class="rw"
         type="button"
+        aria-label="Rewind to this message"
+        aria-expanded={rewindOpen}
         title="rewind to here"
-        onclick={onOpenRewind}>↶</button
+        onclick={rewindOpen ? onCancelRewind : onOpenRewind}>↶</button
       >
       {#if rewindOpen}
         <div class="rwmenu">
@@ -164,6 +143,29 @@
           >
         </div>
       {/if}
+    {/if}
+  </PromptBubble>
+{:else if presentation.kind === 'message'}
+  <div
+    class={['msg', presentation.className, extraClass]}
+    data-item-group={presentation.group}
+  >
+    <span class="who">{presentation.label}</span>
+    {#if presentation.questions.length > 0}
+      <div class="md">
+        {#each presentation.questions as question (question.questionId)}
+          <p>{question.question}</p>
+          {#if question.choices.length > 0}
+            <ul>
+              {#each question.choices as choice (choice.label)}
+                <li>{choice.label}</li>
+              {/each}
+            </ul>
+          {/if}
+        {/each}
+      </div>
+    {:else}
+      <PresentationBody body={presentation.body} />
     {/if}
   </div>
 {:else if presentation.kind === 'file'}
