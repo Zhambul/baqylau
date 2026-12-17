@@ -220,6 +220,9 @@ export class SessionViewState {
   pushedShellRows = $state.raw<readonly Entry[]>([]);
   // Input that the person did not send yet. A tab switch ends the composer
   // and the plan card, so this input stays in the view.
+  composerDraft = $state('');
+  composerSending = $state(false);
+  draftAnswerId: string | null = null;
   readonly attachmentTray = new AttachmentTrayState();
   planFeedback = $state<{
     readonly attentionId: string;
@@ -270,6 +273,35 @@ export class SessionViewState {
 
   get uploadLimit(): number | null {
     return this.appState.application?.preferences.limits.uploadBytes ?? null;
+  }
+
+  get hasUnsentInput(): boolean {
+    // On other tabs the message box is absent. Check the saved draft as
+    // well, but ignore a save from before the last local edit or send.
+    if (this.application === null) return true;
+    const saved = this.application.composer.draft;
+    const question = this.attention.question?.body.attentionId;
+    const answers = this.application.dialog.draft;
+    return (
+      this.composerSending ||
+      this.composerDraft.length > 0 ||
+      this.launchDraft.length > 0 ||
+      this.composerOverride !== null ||
+      this.attachmentTray.items.length > 0 ||
+      (saved !== null &&
+        saved.sequence > this.localDraftSequence &&
+        saved.text.length > 0) ||
+      (this.planFeedback !== null &&
+        this.planFeedback.attentionId ===
+          this.attention.plan?.body.attentionId &&
+        this.planFeedback.text.length > 0) ||
+      this.draftAnswerId === question ||
+      (answers !== null &&
+        answers.attentionId === question &&
+        answers.answers.some(
+          (answer) => answer.selected.length > 0 || answer.other.length > 0,
+        ))
+    );
   }
 
   get scopedActor(): Actor | null {

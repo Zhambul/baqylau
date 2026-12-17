@@ -26,7 +26,10 @@
   import type { SessionViewState } from '../session-view-state.svelte';
 
   const DRAFT_DELAY_MS = 350;
-  let { view }: { view: SessionViewState } = $props();
+  let {
+    view,
+    draft = $bindable(''),
+  }: { view: SessionViewState; draft?: string } = $props();
 
   const appState = getAppState();
   const ipad = isIPad();
@@ -34,7 +37,6 @@
   let composer = $state<HTMLElement>();
   let slashMenu = $state<{ handleKey: (event: KeyboardEvent) => boolean }>();
   let dictation = $state<{ stop: () => void }>();
-  let draft = $state('');
   let seeded = $state(false);
   let edited = false;
   let focused = $state(false);
@@ -43,7 +45,8 @@
   let saveFailed = $state(false);
   let remoteSequence = -1;
   let pendingRemote = $state<{ text: string; sequence: number } | null>(null);
-  let sending = $state(false);
+  let resuming = $state(false);
+  const sending = $derived(resuming || view.composerSending);
   let failure = $state<string | null>(null);
   // The notice of a send that the session did not confirm. It shows only
   // while the feed has that prompt as pending: a delivered prompt clears it.
@@ -114,7 +117,13 @@
     untrack(() => {
       if (!seeded) {
         // A snapshot taken before Send can still contain the previous draft.
-        if (!sending && !edited && pendingSave === null && saved !== null) {
+        if (
+          !sending &&
+          !edited &&
+          pendingSave === null &&
+          saved !== null &&
+          saved.sequence > view.localDraftSequence
+        ) {
           draft = saved.text;
           remoteSequence = saved.sequence;
         }
@@ -158,7 +167,7 @@
   $effect(() => {
     // A resume keeps the session id, so this composer can stay open. The
     // view that becomes live ends the resume.
-    if (view.live === true) sending = false;
+    if (view.live === true) resuming = false;
   });
 
   $effect(() => {
@@ -309,13 +318,14 @@
       failure = 'attachment still uploading; one moment…';
       return;
     }
-    sending = true;
     failure = null;
     unconfirmedSend = null;
     if (canResume) {
+      resuming = true;
       await resume(text, attachments);
       return;
     }
+    view.composerSending = true;
     const requestId = newRequestId();
     view.showPendingPrompt(requestId, text);
     const sentFiles = view.attachmentTray.items;
@@ -365,7 +375,7 @@
         error instanceof Error ? error.message : String(error),
       );
     } finally {
-      sending = false;
+      view.composerSending = false;
     }
   }
 
@@ -376,7 +386,7 @@
     dispatchDraft('');
     const session = view.session;
     if (session === null) {
-      sending = false;
+      resuming = false;
       failure = 'session facts are unavailable';
       dispatchDraft(text);
       return;
@@ -407,7 +417,7 @@
     try {
       await appState.beginComposerResume(input, display, () => {
         if (!mounted) return;
-        sending = false;
+        resuming = false;
         failure =
           'the session never came back — your message is kept; try again';
         dispatchDraft(text);
@@ -423,7 +433,7 @@
         'your message starts the revived turn',
       );
     } catch (error) {
-      sending = false;
+      resuming = false;
       failure = error instanceof Error ? error.message : String(error);
       reportClientFailure(view.sessionId, 'resume', error, text.length);
       dispatchDraft(text);
@@ -476,25 +486,6 @@
   }
 
   function keydown(event: KeyboardEvent): void {
-    if (
-      event.ctrlKey &&
-      event.code === 'KeyQ' &&
-      !event.shiftKey &&
-      !event.altKey &&
-      !event.metaKey
-    ) {
-      event.preventDefault();
-      if (
-        !event.repeat &&
-        !event.isComposing &&
-        !sending &&
-        seeded &&
-        draft.length === 0 &&
-        view.attachmentTray.items.length === 0
-      )
-        view.closeFromKeyboard?.();
-      return;
-    }
     if (slashMenu?.handleKey(event) === true) return;
     if (
       (event.key === 'ArrowRight' || event.key === 'Tab') &&

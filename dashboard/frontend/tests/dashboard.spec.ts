@@ -395,6 +395,56 @@ test('returns focus on Stop and closes with Ctrl+Q from an empty message box', a
   await expect(page).toHaveURL(/#\/$/);
 });
 
+test('Ctrl+Q closes after a click on a reply and protects drafts and attachments', async ({
+  page,
+}) => {
+  let closes = 0;
+  await page.route('**/fixture-active/controls/close-session', (route) => {
+    closes++;
+    return route.fulfill({
+      json: { request_id: 'close-one', status: 'acknowledged', reason: null },
+    });
+  });
+  await page.goto('/#/s/fixture-active');
+  const message = page.getByRole('textbox', { name: 'message', exact: true });
+  const reply = page.locator('.msg.message .md').first();
+  await expect(page.getByRole('button', { name: '✕ close' })).toBeEnabled();
+  await message.fill('unsent message');
+  await reply.click();
+  await expect(message).not.toBeFocused();
+  await page.keyboard.press('Control+q');
+  await expect(message).toHaveValue('unsent message');
+  await message.clear();
+
+  await page.route('**/api/application/uploads', (route) =>
+    route.fulfill({
+      json: {
+        path: '/tmp/test.txt',
+        name: 'test.txt',
+        mime: 'text/plain',
+        is_image: false,
+      },
+    }),
+  );
+  await page.locator('.composer .attach-input').setInputFiles({
+    name: 'test.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('test'),
+  });
+  const remove = page.getByTitle('remove attachment');
+  await expect(remove).toBeVisible();
+  await reply.click();
+  await page.keyboard.press('Control+q');
+  await remove.click();
+  await reply.click();
+  await expect(message).not.toBeFocused();
+  await expect(message).toHaveValue('');
+  expect(closes).toBe(0);
+  await page.keyboard.press('Control+q');
+  await expect(page).toHaveURL(/#\/$/);
+  expect(closes).toBe(1);
+});
+
 test('focuses the message box and scrolls long drafts without a scrollbar', async ({
   page,
 }) => {

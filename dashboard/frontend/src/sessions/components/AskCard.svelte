@@ -114,6 +114,11 @@
 
   function scheduleSave(): void {
     edited = true;
+    view.draftAnswerId = snapshot().some(
+      (answer) => answer.selected.length > 0 || answer.other.length > 0,
+    )
+      ? entry.body.attentionId
+      : null;
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;

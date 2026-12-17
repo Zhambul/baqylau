@@ -159,7 +159,7 @@
     <FeedView {view} scope={sessionScope} />
     {#if route.actorId === undefined}
       <div class="composer-dock">
-        <Composer {view} />
+        <Composer {view} bind:draft={view.composerDraft} />
       </div>
     {/if}
   {:else if route.tab === 'agents'}

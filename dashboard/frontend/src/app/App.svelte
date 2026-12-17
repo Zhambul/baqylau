@@ -263,6 +263,34 @@
     if (event.defaultPrevented || handleReadlineKey(event)) return;
     if (
       event.ctrlKey &&
+      event.code === 'KeyQ' &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.metaKey
+    ) {
+      const view = appState.activeSession;
+      if (view === null) return;
+      event.preventDefault();
+      if (
+        event.repeat ||
+        event.isComposing ||
+        newSessionOpen ||
+        view.rewindPicking ||
+        sessionMenuOpen() ||
+        document.querySelector(
+          'dialog[open], [role="dialog"], [role="alertdialog"]',
+        ) ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            'input, select, textarea:not(.cinput), [contenteditable]',
+          ))
+      )
+        return;
+      if (!view.hasUnsentInput) view.closeFromKeyboard?.();
+      return;
+    }
+    if (
+      event.ctrlKey &&
       event.shiftKey &&
       !event.altKey &&
       !event.metaKey &&
@@ -283,7 +311,7 @@
     if (event.key !== 'Escape' || newSessionOpen) return;
     const view = appState.activeSession;
     if (view?.live !== true) return;
-    if (document.querySelector('.nsdropmenu, .rename-menu, .rwmenu') !== null) {
+    if (sessionMenuOpen()) {
       view.dismissMenus();
       return;
     }
@@ -292,6 +320,12 @@
       return;
     }
     escapeGesture(view);
+  }
+
+  function sessionMenuOpen(): boolean {
+    return (
+      document.querySelector('.nsdropmenu, .rename-menu, .rwmenu') !== null
+    );
   }
 
   function escapeGesture(view: SessionViewState): void {

@@ -7,7 +7,12 @@ import { readSession, readSessionList } from '../api/session-data';
 import { readEntryPage } from '../api/entries';
 import { readSessionApplication } from '../api/session-application';
 import { readHarnessCatalog, readHarnesses } from '../api/harnesses';
-import { closeSession, interrupt, renameSession } from '../api/controls';
+import {
+  closeSession,
+  interrupt,
+  renameSession,
+  sendText,
+} from '../api/controls';
 import { decodeSessionApplicationFrame } from '../api/stream-decoder';
 import { requestId } from './domain-ids';
 import { translateSessionSnapshot } from '../api/translators/session-data';
@@ -34,6 +39,7 @@ vi.mock('../api/controls', async () => {
   return {
     ...actual,
     closeSession: vi.fn(),
+    sendText: vi.fn(),
     interrupt: vi.fn(),
     renameSession: vi.fn(),
   };
@@ -202,7 +208,7 @@ describe('header actions after a session switch', () => {
     expect(vi.mocked(readEntryPage).mock.calls.at(-1)?.[1].at).toBe(500);
   });
 
-  it('closes the session with Ctrl+Q only in an empty message box', async () => {
+  it('closes with Ctrl+Q in an empty message box and ignores other shortcuts', async () => {
     const user = userEvent.setup();
     await connectedApp();
     const message = screen.getByRole('textbox', { name: 'message' });
@@ -214,6 +220,110 @@ describe('header actions after a session switch', () => {
     await user.keyboard('{Control>}q{/Control}');
     expect(closeSession).toHaveBeenCalledOnce();
     expect(window.location.hash).toBe('#/');
+  });
+
+  it('protects the draft across tabs and closes from the agents tab after clearing it', async () => {
+    const user = userEvent.setup();
+    await connectedApp();
+    const message = () => screen.getByRole('textbox', { name: 'message' });
+    const agents = () => screen.getByRole('link', { name: 'agents' });
+    await user.type(message(), 'keep this');
+    await user.click(agents());
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox')).toBeNull();
+    });
+    await user.keyboard('{Control>}q{/Control}');
+    expect(closeSession).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('link', { name: 'mirror' }));
+    await waitFor(() => expect(message()).toHaveValue('keep this'));
+    await user.clear(message());
+    await user.click(agents());
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox')).toBeNull();
+    });
+    await user.keyboard('{Control>}q{/Control}');
+    expect(closeSession).toHaveBeenCalledOnce();
+    expect(vi.mocked(closeSession).mock.calls[0]?.[0]).toBe('session-a');
+  });
+
+  it('ignores Ctrl+Q while the draft loads', async () => {
+    const user = userEvent.setup();
+    vi.mocked(readSessionApplication).mockReturnValueOnce(
+      new Promise(() => undefined),
+    );
+    await connectedApp();
+    await user.click(
+      screen.getByText('Session A', { selector: '.shead .proj' }),
+    );
+    await user.keyboard('{Control>}q{/Control}');
+    expect(closeSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps Ctrl+Q blocked across tabs until a send finishes', async () => {
+    const user = userEvent.setup();
+    await connectedApp();
+    let finish!: () => void;
+    vi.mocked(sendText).mockImplementationOnce(
+      (_session, id) =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve({
+              kind: 'message-delivery',
+              status: 'sent',
+              requestId: id,
+            });
+          };
+        }),
+    );
+    await user.keyboard('testing.{Enter}');
+    expect(screen.getByRole('button', { name: 'sending…' })).toBeDisabled();
+    await user.click(screen.getByRole('link', { name: /^jobs/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox')).toBeNull();
+    });
+    await user.keyboard('{Control>}q{/Control}');
+    expect(closeSession).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('link', { name: 'mirror' }));
+    expect(await screen.findByRole('textbox', { name: 'message' })).toHaveValue(
+      '',
+    );
+    expect(screen.getByRole('button', { name: 'sending…' })).toBeDisabled();
+    await user.keyboard('{Control>}q{/Control}');
+    expect(closeSession).not.toHaveBeenCalled();
+    finish();
+    await screen.findByRole('button', { name: 'send' });
+    await user.keyboard('{Control>}q{/Control}');
+    expect(closeSession).toHaveBeenCalledOnce();
+  });
+
+  it('ignores Ctrl+Q in a rename form and during key repeat or text composition', async () => {
+    const user = userEvent.setup();
+    await connectedApp();
+    for (const flags of [{ repeat: true }, { isComposing: true }]) {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { code: 'KeyQ', ctrlKey: true, ...flags }),
+      );
+    }
+    const dialog = document.createElement('dialog');
+    document.body.append(dialog);
+    try {
+      dialog.open = true;
+      await user.keyboard('{Control>}q{/Control}');
+    } finally {
+      dialog.remove();
+    }
+    await user.click(screen.getByRole('button', { name: '✎ rename' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'session name' }),
+      ' new',
+    );
+    await user.keyboard('{Control>}q{/Control}');
+    await user.click(
+      screen.getByText('Session A', { selector: '.shead .proj' }),
+    );
+    await user.keyboard('{Control>}q{/Control}');
+    expect(closeSession).not.toHaveBeenCalled();
   });
 
   it.each(['Stop', 'Escape'])(

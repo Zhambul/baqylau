@@ -386,7 +386,7 @@
     type="button"
     disabled={!canClose}
     title={caps?.close === true
-      ? "close this session's terminal tab · Ctrl+Q in an empty message box"
+      ? "close this session's terminal tab · Ctrl+Q anywhere in the session with no draft or attachments"
       : CAPABILITY_OFF}
     onclick={() => {
       arm('close', closeSession);
