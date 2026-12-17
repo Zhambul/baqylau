@@ -31,6 +31,7 @@ _FIXTURE_PATH_PARAMETERS = library_dependencies.MappingProxyType({
 _FIXTURE_QUERIES = library_dependencies.MappingProxyType({
     "/api/extension-web/repository-scope": "?directory=%2F",
     "/sessionData/{session_id}/view": "?limit=40",
+    "/sessionData/{session_id}/shell-result": "?entry_id=command-result",
 })
 
 

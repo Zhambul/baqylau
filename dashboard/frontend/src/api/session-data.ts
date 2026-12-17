@@ -1,6 +1,6 @@
 import type { EntryPage } from '../entries/model';
-import { translateEntryPage } from './translators/entries';
-import type { SessionId } from '../app/domain-ids';
+import { historyPage } from './entries';
+import type { ActorId, SessionId } from '../app/domain-ids';
 import type { SessionList, SessionSnapshot } from '../sessions/model';
 import { apiClient, execute, HttpFailure } from './client';
 import {
@@ -34,18 +34,28 @@ export async function readSession(
   id: SessionId,
   signal?: AbortSignal,
   pageSize?: number,
+  actorId?: ActorId,
 ): Promise<SessionSnapshot & { firstPage?: EntryPage }> {
   if (pageSize !== undefined) {
     try {
       const view = await execute(() =>
         apiClient.GET('/sessionData/{session_id}/view', {
-          params: { path: { session_id: id }, query: { limit: pageSize } },
+          params: {
+            path: { session_id: id },
+            query: {
+              limit: pageSize,
+              ...(actorId === undefined
+                ? { lead_only: true }
+                : { actor_id: actorId }),
+              include_shell_results: false,
+            },
+          },
           ...(signal === undefined ? {} : { signal }),
         }),
       );
       return {
         ...translateSessionSnapshot(view.snapshot),
-        firstPage: translateEntryPage(view.page),
+        firstPage: historyPage(id, view.page, signal),
       };
     } catch (error) {
       // A browser with a new bundle can reach an older daemon during a restart.

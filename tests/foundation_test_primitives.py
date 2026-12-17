@@ -95,7 +95,7 @@ class FixedTranslator:
         return self
 
 
-class FixedSources:
+class FixedSources(foundation_dependencies.engine.harness_contract.HarnessRawEventSources):
     """Represent fixed sources."""
 
     def __init__(

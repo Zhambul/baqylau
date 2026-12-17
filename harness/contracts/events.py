@@ -46,6 +46,15 @@ class HarnessRawEventSources(Protocol):
         """Return sources for the session."""
         ...
 
+    def for_session_in_cycle(self, session: Session, _cycle: object, /) -> tuple[HarnessRawEventSource, ...]:
+        """Get sources for one session. A harness can share its file scan across a pull.
+
+        Returns:
+            The session sources.
+
+        """
+        return self.for_session(session)
+
     def release_session(self, session_id: SessionId) -> None:
         """Release source readers for the session."""
         ...

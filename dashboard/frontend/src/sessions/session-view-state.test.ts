@@ -188,6 +188,35 @@ describe('session view state', () => {
     vi.resetAllMocks();
   });
 
+  it('requests the selected agent and starts the stream after all session rows', async () => {
+    const opened = openedSources();
+    const view = sessionView('actor-child');
+    const signal = new AbortController().signal;
+    vi.mocked(readSession).mockResolvedValue({
+      ...translateSessionSnapshot(wireSnapshot()),
+      firstPage: {
+        items: [translateEntry(wireEntry(3, 'actor-child'))],
+        oldestCursor: 3,
+        hasMore: true,
+        entryCursor: 900,
+      },
+    });
+    await view.initialize(signal);
+    expect(readSession).toHaveBeenCalledWith(
+      view.sessionId,
+      signal,
+      40,
+      'actor-child',
+    );
+    expect(streamPosition(opened[0]).get('after_entry')).toBe('900');
+    await view.loadOlder();
+    expect(vi.mocked(readEntryPage).mock.calls[0]?.[1]).toMatchObject({
+      actorId: 'actor-child',
+      before: 3,
+    });
+    view.destroy();
+  });
+
   it('connects while the application and catalog are pending and keeps newer stream data', async () => {
     const initial = decodeSessionApplicationFrame(wireApplication(null));
     let finish: () => void = () => {

@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+from domain import content, entry_base, entry_shells, ids
+from repository.contract.session_data import SessionDataChanges
 from tests import (
+    canonical_sessiondata_api_entries,
     http_application_dependencies as application_dependencies,
     http_library_dependencies as library_dependencies,
     http_test_server_runtime,
@@ -65,6 +68,13 @@ def test_session_id_that_could_never_be_one() -> None:
 def test_every_declared_response_model_describes() -> None:
     """Verify the published schema describes the bytes on the read plane."""
     application = http_test_server_runtime.application()
+    command = canonical_sessiondata_api_entries.entry(
+        entry_shells.ShellFinishedBody(
+            ids.ShellId("command"), entry_base.RunState.SUCCEEDED, 0, content.TextContent("done"),
+        ),
+        entry_id=ids.CanonicalEventId("command-result"),
+    )
+    application.session_data.apply(command.session_id, SessionDataChanges(entries=(command,)), 3)
     with http_test_assets.running_server(application) as server:
         http_test_application_builders.assert_read_plane_was_checked(
             http_test_assets.validated_response_routes(application, server),

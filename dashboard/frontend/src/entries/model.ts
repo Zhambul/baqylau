@@ -1,4 +1,5 @@
 import type { ActorId, EntryId } from '../app/domain-ids';
+import type { DeferredResult } from './deferred-result.svelte';
 
 export type Content = {
   readonly text: string;
@@ -81,6 +82,7 @@ export type EntryContent =
         readonly shellId: string;
         readonly state: 'succeeded' | 'failed' | 'cancelled';
         readonly exitCode: number | null;
+        readonly deferredResult?: DeferredResult;
         readonly result: Content | null;
       };
     }
@@ -234,5 +236,6 @@ export type Entry = EntryEnvelope & EntryContent;
 export type EntryPage = {
   readonly items: readonly Entry[];
   readonly oldestCursor: number;
+  readonly entryCursor?: number;
   readonly hasMore: boolean;
 };

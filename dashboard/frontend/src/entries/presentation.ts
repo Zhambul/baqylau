@@ -1,5 +1,6 @@
 import type { ActorId } from '../app/domain-ids';
 import type { ShellFold } from '../sessions/shell-fold';
+import type { DeferredResult } from './deferred-result.svelte';
 import type { Content, Entry, Question } from './model';
 
 type EntryGroup = 'messages' | 'files' | 'agents' | 'commands';
@@ -72,6 +73,12 @@ type CodeBody = {
   readonly path: string;
 };
 
+type ShellResultBody = {
+  readonly kind: 'shell-result';
+  readonly result: DeferredResult;
+  readonly status: string;
+};
+
 type EmptyBody = { readonly kind: 'empty' };
 
 type AnswersBody = {
@@ -104,6 +111,7 @@ type SkillBody = {
 export type PresentationBody =
   | ContentBody
   | AnsiBody
+  | ShellResultBody
   | CodeBody
   | EmptyBody
   | AnswersBody
@@ -612,14 +620,20 @@ export function presentShell(fold: ShellFold): BlockEntryPresentation {
     },
     summary: fold.command,
     body:
-      fold.statusOutput.length === 0 && fold.output.length === 0
-        ? EMPTY
-        : {
-            kind: 'ansi',
-            text: [fold.statusOutput, fold.output]
-              .filter((value) => value.length > 0)
-              .join('\n'),
-          },
+      fold.deferredResult !== undefined
+        ? {
+            kind: 'shell-result',
+            result: fold.deferredResult,
+            status: fold.statusOutput,
+          }
+        : fold.statusOutput.length === 0 && fold.output.length === 0
+          ? EMPTY
+          : {
+              kind: 'ansi',
+              text: [fold.statusOutput, fold.output]
+                .filter((value) => value.length > 0)
+                .join('\n'),
+            },
     note: false,
     quiet: true,
     finishedAt: fold.finishedAt,

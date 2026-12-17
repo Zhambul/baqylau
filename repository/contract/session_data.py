@@ -127,6 +127,8 @@ class EntryPage:
     entries: tuple[SessionEntry, ...]
     oldest_cursor: int
     has_more: bool
+    # The stream tracks the entire session, including rows outside this actor page.
+    entry_cursor: int | None = None
 
 
 class SessionDataRepository(

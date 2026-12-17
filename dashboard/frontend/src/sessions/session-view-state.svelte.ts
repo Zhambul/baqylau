@@ -317,7 +317,12 @@ export class SessionViewState {
     }
     let snapshot: Awaited<ReturnType<typeof readSession>>;
     try {
-      snapshot = await readSession(this.sessionId, signal, HISTORY_FETCH);
+      snapshot = await readSession(
+        this.sessionId,
+        signal,
+        HISTORY_FETCH,
+        this.actorId,
+      );
     } catch (error) {
       if (cancelled(signal)) return;
       this.loadState = 'failed';
@@ -340,6 +345,8 @@ export class SessionViewState {
       const page =
         snapshot.firstPage ??
         (await readEntryPage(this.sessionId, {
+          actorId: this.scopedActorId,
+          includeShellResults: this.viewMode === 'verbose',
           at: snapshot.cursor,
           limit: HISTORY_FETCH,
           signal,
@@ -356,7 +363,7 @@ export class SessionViewState {
       )
         this.launchPrompt = '';
       this.oldestCursor = page.hasMore ? page.oldestCursor : null;
-      this.entryCursor = highestRow(null, page.items);
+      this.entryCursor = page.entryCursor ?? highestRow(null, page.items);
     } catch (error) {
       if (cancelled(signal)) return;
       this.loadFailure = message(error);
@@ -407,6 +414,8 @@ export class SessionViewState {
       // sentinel in view, and the browser does not call the observer again.
       while (tries < HISTORY_REQUEST_TRIES || gained === 0) {
         const page = await readEntryPage(this.sessionId, {
+          actorId: this.scopedActorId,
+          includeShellResults: this.viewMode === 'verbose',
           ...position,
           limit: requestSize,
           signal,
@@ -416,6 +425,11 @@ export class SessionViewState {
           // As after a first page in initialize, the stream starts after its rows.
           this.firstPageAt = null;
           this.entryCursor = highestRow(this.entryCursor, page.items);
+          if (page.entryCursor !== undefined)
+            this.entryCursor = Math.max(
+              this.entryCursor ?? 0,
+              page.entryCursor,
+            );
         }
         const actorId = this.scopedActorId;
         const entries =
@@ -463,6 +477,8 @@ export class SessionViewState {
         tries += 1
       ) {
         const page = await readEntryPage(this.sessionId, {
+          actorId: this.scopedActorId,
+          includeShellResults: this.viewMode === 'verbose',
           before: this.oldestCursor,
           limit: HISTORY_REQUEST_LIMIT,
           signal,

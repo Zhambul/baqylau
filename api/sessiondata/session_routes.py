@@ -5,19 +5,20 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import Field
 
 from api.common.mapper.states import maybe_repository_status
 from api.common.models.fields import SessionIdPath
 from api.common.models.values.repository_status import RepositoryStatusResponse
 from api.sessiondata import lookups, mapper
-from api.sessiondata.entry_routes import MAXIMUM_ENTRY_LIMIT
+from api.sessiondata.entry_routes import MAXIMUM_ENTRY_LIMIT, EntryPageQuery, HistoryQuery, session_entries
 from api.sessiondata.models.session_data import SessionDataResponse
 from api.sessiondata.models.session_view import SessionViewResponse
 from app.provider_harness_sessions import Sessions
 from app.provider_runtime import Repositories
 from app.provider_session_storage import SessionDataStore
 from app.provider_terminal import Terminal
-from domain.ids import SessionId
+from domain.ids import ActorId, SessionId
 
 router = APIRouter()
 
@@ -64,12 +65,19 @@ def session_data(
     )
 
 
+class SessionViewQuery(HistoryQuery):
+    """Select a first page before the browser knows the lead actor id."""
+
+    limit: int = Field(ge=1, le=MAXIMUM_ENTRY_LIMIT)
+    lead_only: bool = False
+
+
 @router.get("/sessionData/{session_id}/view")
 def session_view(
     session_id: SessionIdPath,
     read_model: SessionDataStore,
     sources: SnapshotDependency,
-    limit: Annotated[int, Query(ge=1, le=MAXIMUM_ENTRY_LIMIT)],
+    query: Annotated[SessionViewQuery, Query()],
 ) -> SessionViewResponse:
     """Read the session and its first page at the same cursor. The browser reads Git separately.
 
@@ -78,8 +86,14 @@ def session_view(
 
     """
     snapshot = session_data(session_id, read_model, sources, include_repository=False)
-    page = read_model.entries_page(SessionId(session_id), at=snapshot.cursor, limit=limit)
-    return SessionViewResponse(snapshot=snapshot, page=mapper.entry_page(page))
+    page = session_entries(
+        session_id, read_model, EntryPageQuery(
+            at=snapshot.cursor, limit=query.limit,
+            actor_id=ActorId(snapshot.session.lead_actor_id) if query.lead_only else query.actor_id,
+            include_shell_results=query.include_shell_results,
+        ),
+    )
+    return SessionViewResponse(snapshot=snapshot, page=page)
 
 
 @router.get("/sessionData/{session_id}/repository")

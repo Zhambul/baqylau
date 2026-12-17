@@ -114,3 +114,19 @@ def _feed_plans(main: repository_dependencies.SqliteDatabase, run: Callable[[], 
 def _plan(connection: sqlite3.Connection, statement: str) -> str:
     rows = connection.execute(f"EXPLAIN QUERY PLAN {statement}").fetchall()
     return " | ".join(str(row["detail"]) for row in rows)
+
+
+def test_actor_pages_seek_to_the_actor_and_its_assignments(main: repository_dependencies.SqliteDatabase) -> None:
+    """Even a child with no recent rows needs only two ordered index reads."""
+    store = test_dependencies.SqliteSessionDataRepository(main)
+    session = sqlite_test_migrations.SESSION
+    actor = A_SESSION.lead_actor_id
+    for before in (None, 42):
+        plans = _feed_plans(main, partial(store.entries_page, session, actor_id=actor, at=100, before=before))
+        feed = next(plan for query, plan in plans.items() if "UNION ALL" in query)
+        assert "index_session_entries_actor " in feed
+        assert "index_session_entries_assignments " in feed
+        assert "TEMP B-TREE" not in feed
+        if before is None:
+            position = next(plan for query, plan in plans.items() if "MAX(cursor)" in query)
+            assert "index_session_entries_session " in position

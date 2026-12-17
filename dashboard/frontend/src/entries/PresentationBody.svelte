@@ -8,6 +8,7 @@
   } from './markup';
   import type { PresentationBody } from './presentation';
   import RenderedText from './RenderedText.svelte';
+  import ShellResult from './ShellResult.svelte';
 
   let { body }: { body: PresentationBody } = $props();
 </script>
@@ -21,6 +22,8 @@
         : plainTextHtml}
     />
   </div>
+{:else if body.kind === 'shell-result'}
+  <ShellResult result={body.result} status={body.status} />
 {:else if body.kind === 'ansi'}
   <pre class="opo"><RenderedText text={body.text} render={ansiHtml} /></pre>
 {:else if body.kind === 'source'}

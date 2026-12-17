@@ -19,7 +19,7 @@ from operator import itemgetter
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from domain.ids import SessionId
+    from domain.ids import ActorId, SessionId
 
 ROW = "cursor"
 COMMIT = "commit_cursor"
@@ -178,8 +178,56 @@ def known_row(connection: sqlite3.Connection, session_id: SessionId, cursor: int
 
     """
     found = connection.execute(
-        "SELECT MAX(cursor) AS cursor FROM session_entries WHERE session_id=? AND commit_cursor <= ?",
+        # Start at the newest row. A range on commit_cursor can read the entire session.
+        "SELECT MAX(cursor) AS cursor FROM session_entries INDEXED BY index_session_entries_session "
+        "WHERE session_id=? AND commit_cursor <= ?",
         (str(session_id), cursor),
     ).fetchone()
     highest = None if found is None else found[ROW]
     return 0 if highest is None else int(highest)
+
+
+@dataclass(frozen=True)
+class PageBounds:
+    """Set the first fact or the last row of the previous page as the upper bound."""
+
+    at: int | None
+    before: int | None
+    limit: int
+
+    def rows(
+        self, connection: sqlite3.Connection, session_id: SessionId, actor_id: ActorId | None,
+    ) -> list[sqlite3.Row]:
+        """Read one extra row to detect an older page.
+
+        Returns:
+            The rows in reverse feed order.
+
+        """
+        select = "SELECT * FROM session_entries"
+        bounds = "WHERE session_id=?"
+        args: tuple[str | int, ...] = (session_id,)
+        if self.at is not None:
+            bounds += " AND commit_cursor <= ?"
+            args += (self.at,)
+        if self.before is not None:
+            bounds += (
+                " AND (commit_cursor, cursor) < "
+                "(SELECT commit_cursor, cursor FROM session_entries WHERE cursor=?)"
+            )
+            args += (self.before,)
+        if actor_id is None:
+            query = f"{select} {bounds}"
+        else:
+            # Show the assignments that this actor gave to its children. SQLite
+            # merges two ordered index reads and stops at the limit.
+            query = (
+                f"{select} INDEXED BY index_session_entries_actor {bounds} AND actor_id=? UNION ALL "
+                f"{select} INDEXED BY index_session_entries_assignments {bounds} AND parent_actor_id=? AND actor_id!=? "
+                "AND entry_type IN ('assignment_started', 'assignment_finished')"
+            )
+            args = (*args, actor_id, *args, actor_id, actor_id)
+        return connection.execute(
+            query + " ORDER BY commit_cursor DESC, cursor DESC LIMIT ?",
+            (*args, self.limit + 1),
+        ).fetchall()

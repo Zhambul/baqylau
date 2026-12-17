@@ -1,4 +1,5 @@
 import type { ActorId } from '../app/domain-ids';
+import type { DeferredResult } from '../entries/deferred-result.svelte';
 import type { Entry } from '../entries/model';
 
 export type ShellFold = {
@@ -8,6 +9,7 @@ export type ShellFold = {
   readonly execution: 'foreground' | 'background' | 'monitor';
   readonly summary: string | null;
   readonly output: string;
+  readonly deferredResult?: DeferredResult;
   readonly statusOutput: string;
   readonly state: 'succeeded' | 'failed' | 'cancelled' | null;
   readonly exitCode: number | null;
@@ -92,8 +94,12 @@ export function foldShellEntries(
         fold.state = entry.body.state;
         fold.exitCode = entry.body.exitCode;
         fold.finishedAt = entry.occurredAt;
-        if (entry.body.result !== null && entry.body.result.text.length > 0)
+        if (entry.body.deferredResult !== undefined)
+          fold.deferredResult = entry.body.deferredResult;
+        if (entry.body.result !== null && entry.body.result.text.length > 0) {
+          delete fold.deferredResult;
           fold.output = entry.body.result.text;
+        }
         break;
       }
       default:

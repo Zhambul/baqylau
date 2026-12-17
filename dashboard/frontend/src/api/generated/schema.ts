@@ -396,6 +396,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessionData/{session_id}/shell-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shell Result
+         * @description Read the output of one finished command.
+         *
+         *     Returns:
+         *         The command output.
+         *
+         *     Raises:
+         *         UnknownReferenceError: If the session has no result for this entry.
+         */
+        get: operations["shell_result_sessionData__session_id__shell_result_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions": {
         parameters: {
             query?: never;
@@ -3425,6 +3451,8 @@ export interface components {
             oldest_cursor: number;
             /** Has More */
             has_more: boolean;
+            /** Entry Cursor */
+            entry_cursor?: number | null;
         };
         /**
          * EntryResponse
@@ -5787,6 +5815,8 @@ export interface components {
             /** Exit Code */
             exit_code: number | null;
             result: components["schemas"]["ContentResponse"] | null;
+            /** Deferred Result Lines */
+            deferred_result_lines?: number | null;
         };
         /**
          * ShellOutputBodyResponse
@@ -7014,7 +7044,10 @@ export interface operations {
     session_view_sessionData__session_id__view_get: {
         parameters: {
             query: {
+                actor_id?: string | null;
+                include_shell_results?: boolean;
                 limit: number;
+                lead_only?: boolean;
             };
             header?: never;
             path: {
@@ -7096,6 +7129,8 @@ export interface operations {
     session_entries_sessionData__session_id__entries_get: {
         parameters: {
             query?: {
+                actor_id?: string | null;
+                include_shell_results?: boolean;
                 at?: number | null;
                 before?: number | null;
                 limit?: number;
@@ -7115,6 +7150,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntryPageResponse"];
+                };
+            };
+            /** @description The request names something unknown, or cannot be acted on as posed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description An internal failure. Audited as an `errors` row; the body says nothing more. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shell_result_sessionData__session_id__shell_result_get: {
+        parameters: {
+            query: {
+                entry_id: string;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentResponse"];
                 };
             };
             /** @description The request names something unknown, or cannot be acted on as posed. */

@@ -97,7 +97,7 @@ class SelectiveGZip:
                 await self.plain(scope, receive, send)
                 return
             path = scope["path"]
-            if path.startswith("/sessionData/") and path.endswith(("/view", "/entries")):
+            if path.startswith("/sessionData/") and path.endswith(("/view", "/entries", "/shell-result")):
                 await self.history(scope, receive, send)
                 return
         await self.compressing(scope, receive, send)

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from api.common.models.values.content import ContentResponse
 from domain.entry_base import RunState
@@ -40,3 +40,4 @@ class ShellFinishedBodyResponse(BaseModel):
     state: RunState
     exit_code: int | None
     result: ContentResponse | None
+    deferred_result_lines: int | None = Field(default=None, exclude_if=lambda value: value is None)

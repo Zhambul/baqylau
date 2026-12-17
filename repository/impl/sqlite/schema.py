@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
-MAIN_SCHEMA_VERSION = 49
+MAIN_SCHEMA_VERSION = 50
 AUDIT_SCHEMA_VERSION = 1
 TOOL_COUNTS_REPAIR_VERSION = 15
 FIRST_REPEATED_REPAIR_VERSION = 21
@@ -1074,6 +1074,18 @@ _VIEW_MODE_MIGRATION = (
     """,
     "DROP TABLE old_session_view_modes",
 )
+# Read an actor's own rows and its child assignments in feed order.
+_ACTOR_FEED_INDEXES = (
+    (
+        "CREATE INDEX IF NOT EXISTS index_session_entries_actor "
+        "ON session_entries(session_id, actor_id, commit_cursor, cursor)"
+    ),
+    (
+        "CREATE INDEX IF NOT EXISTS index_session_entries_assignments "
+        "ON session_entries(session_id, parent_actor_id, commit_cursor, cursor) "
+        "WHERE entry_type IN ('assignment_started', 'assignment_finished')"
+    ),
+)
 MAIN_MIGRATIONS = _repeat_repairs({
     34: _EXTENSION_SHUTDOWN_TABLES,
     37: _EXTENSION_JOB_TABLES,
@@ -1089,6 +1101,7 @@ MAIN_MIGRATIONS = _repeat_repairs({
     47: _UNUSED_INDEX_MIGRATION,
     48: _CHANGE_READ_INDEXES,
     49: _VIEW_MODE_MIGRATION,
+    50: _ACTOR_FEED_INDEXES,
     5: (
         """
         UPDATE session_data_actors
@@ -1978,6 +1991,7 @@ MAIN_SCHEMA = "".join((
         *_EXTENSION_SHUTDOWN_TABLES, *_EXTENSION_JOB_TABLES, *_EXTENSION_OBSERVER_CURSOR_TABLES,
         *_CANONICAL_SCOPE_HEAD_TABLES, _EXTENSION_JOB_STATE_INDEX, *_EXTENSION_PROJECTION_GENERATION_TABLES,
         *_EXTENSION_HEALTH_TABLES, *_CONSUMER_MARK_TABLES, *_JOURNAL_BODY_LINK_INDEX, *_CHANGE_READ_INDEXES,
+        *_ACTOR_FEED_INDEXES,
     )), ";\n",
 ))
 

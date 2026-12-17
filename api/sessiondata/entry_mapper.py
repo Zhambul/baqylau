@@ -13,15 +13,26 @@ if TYPE_CHECKING:
     from repository.contract.session_data import EntryPage
 
 
-def entry_page(current_entry_page: EntryPage) -> entry_models.EntryPageResponse:
+def entry_page(
+    current_entry_page: EntryPage, *, include_shell_results: bool = True,
+) -> entry_models.EntryPageResponse:
     """Return the API response for one entry page.
 
     Returns:
         The API response for one entry page.
 
     """
+    items = tuple(entry(session_entry) for session_entry in current_entry_page.entries)
+    if not include_shell_results:
+        for item in items:
+            body = item.body
+            if isinstance(body, entry_models.ShellFinishedBodyResponse) and body.result and body.result.text:
+                # The jobs list shows the line count before the user opens a job.
+                body.deferred_result_lines = body.result.text.count("\n") + 1
+                body.result = None
     return entry_models.EntryPageResponse(
-        items=tuple(entry(session_entry) for session_entry in current_entry_page.entries),
+        items=items,
+        entry_cursor=current_entry_page.entry_cursor,
         oldest_cursor=current_entry_page.oldest_cursor,
         has_more=current_entry_page.has_more,
     )

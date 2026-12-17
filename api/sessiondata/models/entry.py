@@ -124,3 +124,4 @@ class EntryPageResponse(BaseModel):
     entries: tuple[EntryResponse, ...] = Field(alias="items")
     oldest_cursor: int
     has_more: bool
+    entry_cursor: int | None = Field(default=None, exclude_if=lambda value: value is None)

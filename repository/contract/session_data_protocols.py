@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
     from domain.entries import SessionEntry
-    from domain.ids import SessionId
+    from domain.ids import ActorId, CanonicalEventId, SessionId
     from domain.session_state import SessionData
     from repository.contract.session_data import (
         AggregateDelta,
@@ -95,8 +95,13 @@ class SessionDataEntryRead(Protocol):
         at: int | None = None,
         before: int | None = None,
         limit: int = 200,
+        actor_id: ActorId | None = None,
     ) -> EntryPage:
         """Read one page of session entries."""
+        ...
+
+    def entry(self, session_id: SessionId, entry_id: CanonicalEventId) -> SessionEntry | None:
+        """Read one entry of the specified session."""
         ...
 
     def entries_of_types(

@@ -1,4 +1,6 @@
 import { actorId, entryId } from '../../app/domain-ids';
+import type { EntryId } from '../../app/domain-ids';
+import { DeferredResult } from '../../entries/deferred-result.svelte';
 import type {
   Content,
   Entry,
@@ -474,9 +476,24 @@ export function decodeEntry(value: unknown): Entry {
 
 export function translateEntryPage(
   wire: Schemas['EntryPageResponse'],
+  readResult: (id: EntryId) => Promise<string>,
 ): EntryPage {
   return {
-    items: wire.items.map(translateEntry),
+    items: wire.items.map((row): Entry => {
+      const entry = translateEntry(row);
+      if (
+        entry.type !== 'shell_finished' ||
+        !('deferred_result_lines' in row.body)
+      )
+        return entry;
+      const lines = row.body.deferred_result_lines;
+      if (lines === null) return entry;
+      const deferredResult = new DeferredResult(lines, () =>
+        readResult(entry.entryId),
+      );
+      return { ...entry, body: { ...entry.body, deferredResult } };
+    }),
+    ...(wire.entry_cursor == null ? {} : { entryCursor: wire.entry_cursor }),
     oldestCursor: wire.oldest_cursor,
     hasMore: wire.has_more,
   };

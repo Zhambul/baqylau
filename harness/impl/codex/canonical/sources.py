@@ -37,6 +37,7 @@ class CodexRawEventSources(harness_contract.HarnessRawEventSources):
         self._titles = title_repository or native_title.CodexThreadTitleRepository(
             configuration_directory,
         )
+        self._cycle: object | None = None
         self._known_rollout_paths: frozenset[str] = frozenset()
         self._pending_rollouts: list[source_groups.PendingRollout] = []
         self._child_parent_by_path: dict[str, ids_session_types.CodexSessionId] = {}
@@ -58,12 +59,27 @@ class CodexRawEventSources(harness_contract.HarnessRawEventSources):
         self,
         session: session_models.Session,
     ) -> tuple[harness_contract.HarnessRawEventSource, ...]:
+        """Check the files for a single session.
+
+        Returns:
+            The session sources.
+
+        """
+        return self.for_session_in_cycle(session, object())
+
+    def for_session_in_cycle(
+        self, session: session_models.Session, cycle: object,
+    ) -> tuple[harness_contract.HarnessRawEventSource, ...]:
         """Return the sources for one session.
 
         Returns:
             The sources for one session.
 
         """
+        # A pull reads all sessions. Scan the shared directories once per pull.
+        if cycle is not self._cycle:
+            self._refresh_child_rollouts()
+            self._cycle = cycle
         cached = self._sessions.get(session.session_id)
         if cached is None or cached.source_reference != session.source_reference:
             cached = source_cache.codex_session_sources(session, self._titles)
@@ -83,7 +99,6 @@ class CodexRawEventSources(harness_contract.HarnessRawEventSources):
         self,
         codex_session_id: ids_session_types.CodexSessionId,
     ) -> tuple[str, ...]:
-        self._refresh_child_rollouts()
         selected_children = next(
             (child for child in self._child_rollouts if child.ancestor_session_id == codex_session_id),
             None,
@@ -94,6 +109,10 @@ class CodexRawEventSources(harness_contract.HarnessRawEventSources):
 
     def _refresh_child_rollouts(self) -> None:
         rollout_paths = frozenset(self._catalog.paths())
+        if rollout_paths == self._known_rollout_paths:
+            if self._reconcile_pending_rollouts():
+                self._child_rollouts = source_groups.child_rollout_groups(self._child_parent_by_path)
+            return
         removed = self._known_rollout_paths - rollout_paths
         added = rollout_paths - self._known_rollout_paths
         self._pending_rollouts = source_groups.updated_pending_rollouts(
@@ -109,13 +128,9 @@ class CodexRawEventSources(harness_contract.HarnessRawEventSources):
             self._child_sources,
             removed,
         )
-        changed = bool(removed or added)
-        changed = self._reconcile_pending_rollouts() or changed
+        self._reconcile_pending_rollouts()
         self._known_rollout_paths = rollout_paths
-        if changed:
-            self._child_rollouts = source_groups.child_rollout_groups(
-                self._child_parent_by_path,
-            )
+        self._child_rollouts = source_groups.child_rollout_groups(self._child_parent_by_path)
 
     def _reconcile_pending_rollouts(self) -> bool:
         changed = False

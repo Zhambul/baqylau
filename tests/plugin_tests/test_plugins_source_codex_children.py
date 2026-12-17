@@ -82,3 +82,24 @@ def _parent_actors(
     rollouts = [source for source in sources if isinstance(source, CodexRolloutRawEventSource)]
     children = [source for source in rollouts if source.context.parent_actor_id is not None]
     return {codex_session_id(source.source_path): source.context.parent_actor_id for source in children}
+
+
+def test_one_catalog_per_pull(tmp_path: Path) -> None:
+    """A new rollout becomes available on the next pull, including a file with a late header."""
+    day = tmp_path / "sessions" / "2026" / "10" / "15"
+    day.mkdir(parents=True)
+    lead_path = _rollout(day, LEAD, None, 0)
+    session = Session(LEAD_SESSION, LEAD_ACTOR, str(lead_path), str(tmp_path))
+    collection = CodexRawEventSources(str(tmp_path))
+    cycle = object()
+    first = collection.for_session_in_cycle(session, cycle)
+    child_path = _rollout(day, CHILD, LEAD, 1)
+    assert collection.for_session_in_cycle(session, cycle) == first
+    assert _parent_actors(collection.for_session_in_cycle(session, object())) == {CHILD: LEAD_ACTOR}
+
+    child_path.unlink()
+    assert collection.for_session_in_cycle(session, object()) == first
+    child_path.touch()
+    assert collection.for_session_in_cycle(session, object()) == first
+    _rollout(day, CHILD, LEAD, 1)
+    assert _parent_actors(collection.for_session_in_cycle(session, object())) == {CHILD: LEAD_ACTOR}

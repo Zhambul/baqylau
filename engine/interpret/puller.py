@@ -81,9 +81,10 @@ class RawEventPuller:
     ) -> list[SessionSourceBatch]:
         batches: list[SessionSourceBatch] = []
         running = self.dependencies.repositories.sessions.watchable()
+        cycle = object()
         for session in running:
             try:
-                sources = self._sources_for_session(session, terminal_windows, running)
+                sources = self._sources_for_session(session, terminal_windows, running, cycle)
             except Exception:  # noqa: BLE001 - Record a plugin failure and continue with other sessions.
                 self.retry()
                 self.audit_failure(
@@ -99,13 +100,14 @@ class RawEventPuller:
         session: Session,
         terminal_windows: TerminalWindows,
         running: tuple[Session, ...],
+        cycle: object,
     ) -> tuple[HarnessRawEventSource, ...]:
         if session.plugin is None:
             message = f"session has no attached harness plugin: {session.session_id}"
             raise ValueError(message)
         return (
             self._liveness_source(session, terminal_windows, running),
-            *session.plugin.sources.for_session(session),
+            *session.plugin.sources.for_session_in_cycle(session, cycle),
             *output_source.sources_for_session(
                 self.dependencies.repositories.shell_output,
                 session.session_id,

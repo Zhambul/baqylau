@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ShellResult from '../../entries/ShellResult.svelte';
   import { taskId } from '../../app/domain-ids';
   import { formatRoute } from '../../app/route';
   import type { SessionDetail } from '../../app/route';
@@ -57,6 +58,7 @@
   }
 
   function lines(item: ShellFold): number {
+    if (item.deferredResult !== undefined) return item.deferredResult.lines;
     return item.output.length === 0 ? 0 : item.output.split('\n').length;
   }
 </script>
@@ -123,7 +125,9 @@
         {/each}
       {:else}
         <div class="joutput">
-          {#if selected.output.trim().length > 0}
+          {#if selected.deferredResult !== undefined}
+            <ShellResult result={selected.deferredResult} />
+          {:else if selected.output.trim().length > 0}
             <pre>{selected.output}</pre>
           {:else}
             <div class="empty">

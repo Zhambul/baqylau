@@ -89,13 +89,19 @@
 
   async function copyBody(event: MouseEvent): Promise<void> {
     event.stopPropagation();
+    const target = event.currentTarget;
+    if (!(target instanceof Element)) return;
     if (!open) {
       userSet = true;
       open = true;
       await tick();
     }
-    const target = event.currentTarget;
-    if (!(target instanceof Element)) return;
+    if (presentation.body.kind === 'shell-result') {
+      const result = presentation.body.result;
+      await result.load();
+      if (result.failed) return;
+      await tick();
+    }
     const block = target.closest('.blk');
     const body = block?.querySelector('.bbody');
     if (!(body instanceof Element)) return;

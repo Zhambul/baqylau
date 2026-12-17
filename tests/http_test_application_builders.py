@@ -45,6 +45,7 @@ def assert_read_plane_was_checked(checked: list[str]) -> None:
     assert "/sessionData" in checked
     assert "/sessionData/{session_id}" in checked
     assert "/sessionData/{session_id}/entries" in checked
+    assert "/sessionData/{session_id}/shell-result" in checked
     assert "/api/harnesses/{harness}/catalog" in checked
     assert len(checked) >= MINIMUM_READ_ROUTES, checked
 

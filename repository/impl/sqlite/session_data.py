@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 from pydantic import TypeAdapter
 
 from domain import entries
-from domain.ids import ActorId, HarnessName, SessionId
+from domain.ids import ActorId, CanonicalEventId, HarnessName, SessionId
 from domain.lifecycle import LifecycleState
 from repository.contract import session_data as contracts, session_data_page, session_summaries as summaries
 from repository.impl.sqlite import (
@@ -42,9 +42,6 @@ SESSION_ID_COLUMN = "session_id"
 REVISION_COLUMN = "revision"
 # A list of session identifiers in one SQL parameter, for `json_each`.
 _SESSION_IDS: TypeAdapter[list[SessionId]] = TypeAdapter(list[SessionId])
-
-
-_ROW_KEY_SQL = "SELECT commit_cursor, cursor FROM session_entries WHERE cursor=?"
 
 
 class _SqliteSessionDataState(contracts.SessionDataRepository):
@@ -276,6 +273,7 @@ class _SqliteSessionDataEntryRead(_SqliteSessionDataState):
         at: int | None = None,
         before: int | None = None,
         limit: int = 200,
+        actor_id: ActorId | None = None,
     ) -> contracts.EntryPage:
         """Return the entries page.
 
@@ -283,7 +281,12 @@ class _SqliteSessionDataEntryRead(_SqliteSessionDataState):
             Entries page.
 
         """
-        found = self._entry_page_rows(session_id, at, before, limit)
+        with self.sqlite_database.read() as connection:
+            found = entry_rows_read.PageBounds(at, before, limit).rows(connection, session_id, actor_id)
+            entry_cursor = (
+                entry_rows_read.known_row(connection, session_id, at)
+                if actor_id is not None and at is not None and before is None else None
+            )
         has_more = len(found) > limit
         page = list(reversed(found[:limit]))
         entries = tuple(aggregate_mapper.entry(row) for row in page)
@@ -291,7 +294,22 @@ class _SqliteSessionDataEntryRead(_SqliteSessionDataState):
             entries=entries,
             oldest_cursor=entries[0].cursor if entries else 0,
             has_more=has_more,
+            entry_cursor=entry_cursor,
         )
+
+    def entry(self, session_id: SessionId, entry_id: CanonicalEventId) -> entries.SessionEntry | None:
+        """Read one entry by its unique identifier.
+
+        Returns:
+            The entry if it belongs to this session.
+
+        """
+        with self.sqlite_database.read() as connection:
+            row = connection.execute(
+                "SELECT * FROM session_entries WHERE entry_id=? AND session_id=?",
+                (str(entry_id), str(session_id)),
+            ).fetchone()
+        return None if row is None else aggregate_mapper.entry(row)
 
     def entries_of_types(
         self,
@@ -388,31 +406,6 @@ class _SqliteSessionDataEntryRead(_SqliteSessionDataState):
             cursor=max(revisions) if revisions else cursor,
             view_revision=view_revision,
         )
-
-    def _entry_page_rows(
-        self,
-        session_id: SessionId,
-        at: int | None,
-        before: int | None,
-        limit: int,
-    ) -> list[sqlite3.Row]:
-        # The feed is ordered by the fact that a row belongs to, then by the row. `at` is a
-        # canonical cursor; `before` is the row of the oldest entry that the reader has.
-        ceiling = "" if at is None else "AND commit_cursor <= ?"
-        floor = "" if before is None else f"AND (commit_cursor, cursor) < ({_ROW_KEY_SQL})"
-        arguments: list[str | int] = [str(session_id)]
-        if at is not None:
-            arguments.append(at)
-        if before is not None:
-            arguments.append(before)
-        with self.sqlite_database.read() as connection:
-            # One more than asked for: whether there is another page is the same
-            # question as whether the row after this page exists.
-            return connection.execute(
-                "SELECT * FROM session_entries "  # noqa: S608 -- Clauses are fixed strings; values are bound.
-                f"WHERE session_id=? {ceiling} {floor} ORDER BY commit_cursor DESC, cursor DESC LIMIT ?",
-                (*arguments, limit + 1),
-            ).fetchall()
 
 
 class SqliteSessionDataRepository(
