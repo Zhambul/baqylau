@@ -111,6 +111,13 @@ bin/baqylau-raw-events-audit session <sid>
 bin/baqylau-raw-events-audit raw <raw_event_id>
 ```
 
+### Dashboard links on macOS
+
+If `/Applications/Finicky.app` is present when you run `make build-frontend`,
+the dashboard sends external web links to Finicky on a Mac. Finicky selects
+the browser and profile from your rules. Use Command-click to open a link
+in the current browser profile. Rebuild after you install or remove Finicky.
+
 ## Architecture
 
 Producer/renderer split over SQLite: ~20 short-lived hook processes plus

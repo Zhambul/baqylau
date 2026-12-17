@@ -26,6 +26,7 @@
   import BrandMark from '../shared/components/BrandMark.svelte';
   import SunMark from '../shared/components/SunMark.svelte';
   import ToastStack from '../shared/components/ToastStack.svelte';
+  import { openWithFinicky } from '../shared/browser/finicky';
   import {
     fullscreenActive,
     fullscreenAvailable,
@@ -332,6 +333,7 @@
 
 <svelte:window onhashchange={readHash} />
 <svelte:document
+  onclick={import.meta.env.FINICKY_INSTALLED ? openWithFinicky : undefined}
   onfullscreenchange={readFullscreen}
   onkeydown={globalKeydown}
 />

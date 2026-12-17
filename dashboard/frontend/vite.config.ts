@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 
 import { testProfile } from '@baqylau/dev-tools/vitest';
@@ -8,6 +9,11 @@ const frontendRoot = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
   root: frontendRoot,
+  define: {
+    'import.meta.env.FINICKY_INSTALLED': existsSync(
+      '/Applications/Finicky.app',
+    ),
+  },
   plugins: [svelte()],
   resolve: {
     conditions: ['browser'],
