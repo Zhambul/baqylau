@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import time
+from functools import cache
 from typing import TYPE_CHECKING
 
 from app.services import insight_models as models
@@ -14,8 +15,8 @@ if TYPE_CHECKING:
 
     from app.services.insight_resources import ApplicationInsightResources
     from domain.ids import SessionId
-    from domain.session_state import SessionData
     from domain.usage import TokenUsage
+    from repository.contract.session_summaries import SessionUsage
 
 
 class ApplicationInsightsService:
@@ -32,7 +33,7 @@ class ApplicationInsightsService:
         self.audit = application_insight_resources.audit_read_repository
         self.repositories = application_insight_resources.repository_queries
         self.aggregator = InsightAggregator(application_insight_resources.top_project_count)
-        self.hidden_harnesses = application_insight_resources.hidden_harnesses
+        self._hidden_harnesses = application_insight_resources.hidden_harnesses
         self.clock = clock
 
     def snapshot(self) -> models.ApplicationInsights:
@@ -51,39 +52,34 @@ class ApplicationInsightsService:
         self,
         error_counts: Mapping[SessionId, int],
     ) -> tuple[models.SessionInsight, ...]:
-        hidden = self.hidden_harnesses()
-        visible = tuple(row for row in self.read_model.visible() if row.session.harness not in hidden)
-        # One new terminal read tells which sessions are on screen. A terminal
-        # read for each session made this page wait about one second.
-        shown = self.terminal.sessions_on_screen_now(session_data.session.session_id for session_data in visible)
-        rows: list[models.SessionInsight] = []
-        for session_data in visible:
-            session_insight = self._session_insight(session_data, error_counts, shown)
-            if session_insight is not None:
-                rows.append(session_insight)
-        return tuple(rows)
+        visible = self.read_model.session_usage(self._hidden_harnesses())
+        if not visible:
+            return ()
+        shown = self.terminal.sessions_on_screen_now(row.session.session_id for row in visible)
+        project = cache(self.repositories.project_directory)
+        rows = (_session_insight(row, project, error_counts, shown) for row in visible)
+        return tuple(row for row in rows if row is not None)
 
-    def _session_insight(
-        self,
-        session_data: SessionData,
-        error_counts: Mapping[SessionId, int],
-        shown: frozenset[SessionId],
-    ) -> models.SessionInsight | None:
-        session = session_data.session
-        if session.started_at is None:
-            return None
-        return models.SessionInsight(
-            session_id=session.session_id,
-            working_directory=self.repositories.project_directory(
-                session.working_directory,
-            ),
-            started_at=session.started_at,
-            finished=session.state == "finished",
-            active=session.session_id in shown,
-            token_count=sum(_token_count(actor.usage.tokens) for actor in session_data.actors),
-            cost_in_usd=sum(float(actor.usage.cost_in_usd or 0) for actor in session_data.actors),
-            error_count=error_counts.get(session.session_id, 0),
-        )
+
+def _session_insight(
+    session_usage: SessionUsage,
+    project: Callable[[str], str],
+    error_counts: Mapping[SessionId, int],
+    shown: frozenset[SessionId],
+) -> models.SessionInsight | None:
+    session = session_usage.session
+    if session.started_at is None:
+        return None
+    return models.SessionInsight(
+        session_id=session.session_id,
+        working_directory=project(session.working_directory),
+        started_at=session.started_at,
+        finished=session.state == "finished",
+        active=session.session_id in shown,
+        token_count=sum(_token_count(usage.tokens) for usage in session_usage.actors),
+        cost_in_usd=sum(float(usage.cost_in_usd or 0) for usage in session_usage.actors),
+        error_count=error_counts.get(session.session_id, 0),
+    )
 
 
 def _token_count(token_usage: TokenUsage) -> int:

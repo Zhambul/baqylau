@@ -111,8 +111,12 @@ class _TerminalAdapterState:
         session_ids: Iterable[SessionId],
         windows: tuple[terminal_values.WindowInfo, ...],
     ) -> frozenset[SessionId]:
+        # Only a tagged window can belong to a session. Check the stored
+        # window id only for these owners, even if the list has years of history.
+        owners = {window.tags.get(terminal_values.SESSION_WINDOW_TAG) for window in windows}
         return frozenset(
-            session_id for session_id in session_ids if self._live_window(session_id, windows) is not None
+            session_id for session_id in session_ids
+            if session_id in owners and self._live_window(session_id, windows) is not None
         )
 
     def _live_window(

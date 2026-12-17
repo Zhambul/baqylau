@@ -21,13 +21,14 @@ from pydantic import TypeAdapter
 from domain import entries
 from domain.ids import ActorId, HarnessName, SessionId
 from domain.lifecycle import LifecycleState
-from repository.contract import session_data as contracts, session_data_page
+from repository.contract import session_data as contracts, session_data_page, session_summaries as summaries
 from repository.impl.sqlite import (
     read_model_views,
     session_data_aggregate as aggregate_mapper,
     session_data_progress,
     session_data_write as write_mapper,
     session_entry_rows as entry_rows_read,
+    session_summaries,
 )
 
 if TYPE_CHECKING:
@@ -420,6 +421,24 @@ class SqliteSessionDataRepository(
     _SqliteSessionDataEntryRead,
 ):
     """Store and read session data in SQLite."""
+
+    def resume_candidates(self, hidden: tuple[HarnessName, ...]) -> tuple[summaries.ResumeCandidate, ...]:
+        """Read the sessions for the resume picker.
+
+        Returns:
+            The session facts, activity times and lead settings.
+
+        """
+        return session_summaries.resume_candidates(self.sqlite_database, hidden)
+
+    def session_usage(self, hidden: tuple[HarnessName, ...]) -> tuple[summaries.SessionUsage, ...]:
+        """Read the sessions for the insights page.
+
+        Returns:
+            The session facts and actor usage.
+
+        """
+        return session_summaries.session_usage(self.sqlite_database, hidden)
 
 
 def _actor_rows(connection: sqlite3.Connection, session_ids: tuple[str, ...]) -> list[sqlite3.Row]:

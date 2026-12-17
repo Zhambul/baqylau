@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from core.repository import RepositoryQueries
 from domain.preferences import HiddenHarnesses
 from repository.contract.audit import AuditReadRepository
-from repository.contract.session_data import SessionDataRepository
+from repository.contract.session_summaries import SessionSummaries
 from terminal.adapter import TerminalAdapter
 
 
@@ -14,7 +14,7 @@ from terminal.adapter import TerminalAdapter
 class ApplicationInsightResources:
     """Hold all readers used to collect application insights."""
 
-    session_data_repository: SessionDataRepository
+    session_data_repository: SessionSummaries
     terminal_adapter: TerminalAdapter
     audit_read_repository: AuditReadRepository
     repository_queries: RepositoryQueries

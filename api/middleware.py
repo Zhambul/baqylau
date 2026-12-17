@@ -85,9 +85,9 @@ class SelectiveGZip:
     def __init__(self, app: ASGIApp, minimum_size: int) -> None:
         """Initialize the object."""
         self.plain = app
-        # Compression runs on the event loop. Limit the time that large
-        # history pages and static files can delay controls and live updates.
         self.compressing = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=4)
+        # A browser can request several large pages when it opens a session.
+        self.history = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=2)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Call the object."""
@@ -95,5 +95,9 @@ class SelectiveGZip:
             headers = dict(scope.get("headers") or ())
             if b"text/event-stream" in headers.get(b"accept", b""):
                 await self.plain(scope, receive, send)
+                return
+            path = scope["path"]
+            if path.startswith("/sessionData/") and path.endswith(("/view", "/entries")):
+                await self.history(scope, receive, send)
                 return
         await self.compressing(scope, receive, send)

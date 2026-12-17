@@ -25,8 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 OWNER = "test.owner"
-# The summary reads: `visible()` and `read()`.
-SUMMARY_READS = ("visible", "read")
+SUMMARY_READS = ("visible", "read", "resume_candidates")
 NEWEST_TIME_SEEK = "SEARCH entry USING COVERING INDEX index_session_entries_activity (session_id=?)"
 A_SESSION = domain_dependencies.session_state.SessionFacts(
     session_id=sqlite_test_migrations.SESSION,
@@ -53,6 +52,8 @@ def test_session_summaries_use_a_covering_index(main: repository_dependencies.Sq
     assert len(summaries) == len(SUMMARY_READS)
     assert all("SCAN session_entries" not in plan for plan in summaries)
     assert all(NEWEST_TIME_SEEK in plan for plan in summaries)
+    # Insights need only the usage stored for each actor.
+    assert not _feed_plans(main, partial(store.session_usage, ()))
 
 
 def test_owner_rows_are_found_by_index(main: repository_dependencies.SqliteDatabase) -> None:
@@ -87,6 +88,7 @@ def test_stream_reads_find_new_rows_by_index(main: repository_dependencies.Sqlit
 
 def _read_summaries(store: test_dependencies.SqliteSessionDataRepository) -> None:
     store.visible()
+    store.resume_candidates(())
     store.read(sqlite_test_migrations.SESSION)
 
 
