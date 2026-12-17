@@ -1497,6 +1497,7 @@ body.modal-open { overflow: hidden; }
 }
 
 /* ---- the mirror stream -------------------------------------------------- */
+#view:has(> .stream) { max-width: none; }
 .stream {
   background: color-mix(in srgb, var(--bg) 88%, black);
   box-shadow: var(--card); border-radius: var(--r);
@@ -1719,19 +1720,20 @@ body.modal-open { overflow: hidden; }
   letter-spacing: .12em; color: var(--dim); font-family: var(--sans);
   margin-bottom: 3px;
 }
-/* The status stays beside the last line, even when the message wraps. */
+.msg.prompt:not(.sys), .msg.message {
+  padding: 9px 12px; border: none;
+}
+/* Keep the rewind button and the status beside the last line. */
 .msg.prompt:not(.sys) {
-  --rewind-size: 36px;
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end; column-gap: 10px;
-  width: fit-content; max-width: min(88%, 100% - var(--rewind-size)); margin-left: auto;
-  padding: 9px 11px 9px 14px; border: none; border-radius: 14px 14px 4px 14px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
   background: color-mix(in srgb, var(--gold) 10%, var(--bg));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 16%, transparent);
 }
 .msg.prompt:not(.sys) .md, .msg.message .md {
   color: var(--text); font-size: 14px; overflow-wrap: anywhere;
 }
+.delivery, .qbadge { grid-column: 3; margin-left: 8px; }
 .delivery { display: flex; width: 18px; height: 21px; color: var(--gold); }
 .delivery svg { width: 100%; }
 .msg.prompt.pending .delivery { color: var(--text-soft); }
@@ -1744,10 +1746,8 @@ body.modal-open { overflow: hidden; }
 .scard.closing:hover { transform: none; }   /* it's leaving — no lift affordance */
 .chip2.closing { color: var(--text-soft); }
 
-/* Keep the rewind button outside the message and next to the text. */
 .msg.prompt .rw {
-  position: absolute; top: 2px; right: 100%;
-  width: var(--rewind-size); height: var(--rewind-size);
+  grid-area: 1 / 2; width: 36px; height: 36px; margin-block: -8px;
   border: none; border-radius: 50%; cursor: pointer;
   background: transparent; color: var(--text-soft);
   font: 500 17px/1 var(--sans); opacity: 0; transition: opacity .12s;
@@ -1760,7 +1760,7 @@ body.modal-open { overflow: hidden; }
   outline: 1px dashed color-mix(in srgb, var(--gold) 55%, transparent);
 }
 .rwmenu {
-  grid-column: 1 / -1; margin-top: 8px;
+  grid-column: 1 / -1; justify-self: end; margin-top: 8px;
   display: flex; flex-direction: column; gap: 2px; padding: 6px;
   background: var(--panel); border-radius: var(--r);
   box-shadow: var(--card-hover);
@@ -1778,10 +1778,6 @@ body.modal-open { overflow: hidden; }
 .rwmenu .rwopt:hover { color: var(--text); background: color-mix(in srgb, var(--mid) 16%, var(--bg)); }
 .rwmenu .rwopt:disabled { opacity: .5; cursor: default; }
 .rwmenu .rwx { color: var(--dim); background: transparent; }
-.msg.message {
-  width: fit-content; max-width: 100%; padding: 9px 14px 10px;
-  border: none; border-radius: 14px 14px 14px 4px; box-shadow: none;
-}
 .msg.message .who {
   color: var(--text-soft); font-weight: 600; letter-spacing: .08em;
   overflow-wrap: anywhere;
@@ -2278,4 +2274,5 @@ html { touch-action: manipulation; }
 
 @media (max-width: 900px) {
   :root { --gx: 12px; }
+  #view > .stream { padding-inline: 6px; }
 }

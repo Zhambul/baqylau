@@ -1,5 +1,40 @@
 import { expect, test } from './fixtures';
 
+test('uses the full chat width for prompts and replies', async ({ page }) => {
+  await page.goto('/#/s/fixture-active');
+  const feed = page.locator('.stream');
+  const prompt = feed.locator('.msg.prompt').first();
+  const reply = feed.locator('.msg.message').first();
+  await expect(reply).toBeVisible();
+
+  for (const width of [1920, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const screenWidth = await page.evaluate(
+      () => document.documentElement.clientWidth,
+    );
+    await expect(page.locator('#view')).toHaveCSS(
+      'width',
+      `${String(screenWidth)}px`,
+    );
+    const contentWidth = await feed.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return (
+        element.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight)
+      );
+    });
+    for (const message of [prompt, reply]) {
+      await expect(message).toHaveCSS('width', `${String(contentWidth)}px`);
+    }
+    const rewind = await prompt.locator('.rw').boundingBox();
+    const mark = await prompt.locator('.delivery').boundingBox();
+    if (!rewind || !mark) throw new Error('Missing rewind button or check');
+    expect(rewind.x).toBeGreaterThan(0);
+    expect(rewind.x + rewind.width).toBeLessThanOrEqual(mark.x);
+  }
+});
+
 test('late session links leave the session in place', async ({ page }) => {
   let release: () => void = () => {
     throw new Error('Missing session list gate');
