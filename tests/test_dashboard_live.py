@@ -79,10 +79,13 @@ def test_session_and_page_do_not_wait_for_git(session_data_store: SqliteSessionD
     storage.find.return_value = None
     repositories = Mock()
     repositories.project_directory.return_value = "/work"
-    sources = session_routes.SnapshotSources(Mock(), repositories, storage)
+    terminal = Mock()
+    terminal.shown_window.return_value = "window-one"
+    sources = session_routes.SnapshotSources(terminal, repositories, storage)
     view = session_routes.session_view(SESSION, session_data_store, sources, 1)
     assert view.snapshot.cursor == view.page.entries[0].commit_cursor
     assert view.snapshot.repository is None
+    assert view.snapshot.live and view.snapshot.window_id == "window-one"
     repositories.recent_status.assert_not_called()
 
 

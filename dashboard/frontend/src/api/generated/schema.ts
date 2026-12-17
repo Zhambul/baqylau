@@ -5588,7 +5588,7 @@ export interface components {
             /** Live */
             live: boolean;
             /** Window Id */
-            window_id: string | null;
+            window_id?: string | null;
             /** Project Directory */
             project_directory: string;
             repository: components["schemas"]["RepositoryStatusResponse"] | null;

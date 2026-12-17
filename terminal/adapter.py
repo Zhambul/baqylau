@@ -48,7 +48,7 @@ from terminal.models import (
 # reusing one NewType across it.
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
 
     from terminal.contract import TerminalPlugin
 
@@ -97,7 +97,7 @@ class _TerminalAdapterState:
         """
         return self._live_window(session_id, self._plugin.metadata.last_windows())
 
-    def shown_sessions(self, session_ids: Iterable[SessionId]) -> dict[SessionId, WindowId]:
+    def shown_sessions(self, session_ids: Iterable[SessionId]) -> Mapping[SessionId, WindowId]:
         """Return the sessions whose window the last terminal read showed.
 
         Returns:
@@ -110,14 +110,17 @@ class _TerminalAdapterState:
         self,
         session_ids: Iterable[SessionId],
         windows: tuple[terminal_values.WindowInfo, ...],
-    ) -> dict[SessionId, WindowId]:
+    ) -> Mapping[SessionId, WindowId]:
         # Only a tagged window can belong to a session. Check the stored
         # window id only for these owners, even if the list has years of history.
         owners = {window.tags.get(terminal_values.SESSION_WINDOW_TAG) for window in windows}
-        return {
-            session_id: window_id for session_id in session_ids
-            if session_id in owners and (window_id := self._live_window(session_id, windows)) is not None
-        }
+        on_screen: dict[SessionId, WindowId] = {}
+        for session_id in session_ids:
+            if session_id in owners:
+                window_id = self._live_window(session_id, windows)
+                if window_id is not None:
+                    on_screen[session_id] = window_id
+        return on_screen
 
     def _live_window(
         self,
