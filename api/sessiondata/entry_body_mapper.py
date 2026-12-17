@@ -18,6 +18,15 @@ if TYPE_CHECKING:
     from api.sessiondata.models import entry as entry_models
     from domain import entry_base
 
+_MAPPERS = (
+    conversation_body_mapper.map_body,
+    shell_body_mapper.map_body,
+    resource_body_mapper.map_body,
+    attention_body_mapper.map_body,
+    lifecycle_body_mapper.map_body,
+    extension_body_mapper.map_body,
+)
+
 
 def entry_body(entry_body_value: entry_base.EntryBody) -> entry_models.EntryBodyResponse:
     """Return the API response for a canonical entry body.
@@ -29,14 +38,8 @@ def entry_body(entry_body_value: entry_base.EntryBody) -> entry_models.EntryBody
         TypeError: If no mapper supports the entry body type.
 
     """
-    for mapped in (
-        conversation_body_mapper.map_body(entry_body_value),
-        shell_body_mapper.map_body(entry_body_value),
-        resource_body_mapper.map_body(entry_body_value),
-        attention_body_mapper.map_body(entry_body_value),
-        lifecycle_body_mapper.map_body(entry_body_value),
-        extension_body_mapper.map_body(entry_body_value),
-    ):
+    for map_body in _MAPPERS:
+        mapped = map_body(entry_body_value)
         if mapped is not None:
             return mapped
     msg = f"unmapped entry body: {type(entry_body_value).__name__}"

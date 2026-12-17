@@ -1710,6 +1710,9 @@ CREATE INDEX IF NOT EXISTS index_session_entries_commit
 CREATE INDEX IF NOT EXISTS index_session_entries_order
     ON session_entries(session_id, commit_cursor, cursor);
 
+CREATE INDEX IF NOT EXISTS index_session_entries_activity
+    ON session_entries(session_id, occurred_at);
+
 -- The reaction loop's high-water mark against canonical_events; one row,
 -- typed, the same standing as schema_version — not a key-value table.
 CREATE TABLE IF NOT EXISTS reaction_progress(

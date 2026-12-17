@@ -12,13 +12,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from domain.actor_state import ActorFacts
-from domain.entries import BODY_TYPES, SessionEntry
+from domain.entries import BODY_TYPES, EntryTypeName, SessionEntry
 from domain.ids import ActorId, CanonicalEventId, SessionId, TurnId
 from domain.session_state import SessionFacts
 from repository.mapper.documents import StoredDocumentError, decode_document
 
 if TYPE_CHECKING:
-    from domain.entry_base import EntryBody
     from repository.model.facts import SessionDataActorRow, SessionDataRow, SessionEntryRow
 
 
@@ -55,13 +54,11 @@ def session_entry(session_entry_row: SessionEntryRow) -> SessionEntry:
         StoredDocumentError: If a stored document is not valid.
 
     """
-    body_type: type[EntryBody] | None = next(
-        (body for name, body in BODY_TYPES.items() if name == session_entry_row.entry_type),
-        None,
-    )
-    if body_type is None:
+    try:
+        body_type = BODY_TYPES[EntryTypeName(session_entry_row.entry_type)]
+    except ValueError as error:
         message = f"unknown entry type: {session_entry_row.entry_type!r}"
-        raise StoredDocumentError(message)
+        raise StoredDocumentError(message) from error
     return SessionEntry(
         entry_id=CanonicalEventId(session_entry_row.entry_id),
         session_id=SessionId(session_entry_row.session_id),

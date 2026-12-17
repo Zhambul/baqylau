@@ -17,20 +17,21 @@ from typing import TYPE_CHECKING
 
 from domain import entries
 from domain.lifecycle import LifecycleState
-from repository.contract import session_data as contracts
+from repository.contract import session_data as contracts, session_summaries as summaries
 from repository.impl.sqlite import (
     read_model_views,
     session_data_aggregate as aggregate_mapper,
     session_data_progress,
     session_data_write as write_mapper,
     session_entry_rows as entry_rows_read,
+    session_summaries,
 )
 
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Sequence
 
-    from domain.ids import SessionId
+    from domain.ids import HarnessName, SessionId
     from domain.session_state import SessionData
     from repository.impl.sqlite.connection import SqliteDatabase
 
@@ -371,6 +372,24 @@ class SqliteSessionDataRepository(
     _SqliteSessionDataEntryRead,
 ):
     """Store and read session data in SQLite."""
+
+    def resume_candidates(self, hidden: tuple[HarnessName, ...]) -> tuple[summaries.ResumeCandidate, ...]:
+        """Read the sessions for the resume picker.
+
+        Returns:
+            The session facts, activity times and lead settings.
+
+        """
+        return session_summaries.resume_candidates(self.sqlite_database, hidden)
+
+    def session_usage(self, hidden: tuple[HarnessName, ...]) -> tuple[summaries.SessionUsage, ...]:
+        """Read the sessions for the insights page.
+
+        Returns:
+            The session facts and actor usage.
+
+        """
+        return session_summaries.session_usage(self.sqlite_database, hidden)
 
 
 def _running_related_rows(

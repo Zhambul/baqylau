@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
+from repository.contract.session_summaries import SessionSummaries
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -45,7 +47,7 @@ class SessionDataWrite(Protocol):
         ...
 
 
-class SessionDataAggregateRead(Protocol):
+class SessionDataAggregateRead(SessionSummaries, Protocol):
     """Read session aggregates."""
 
     def read(self, session_id: SessionId) -> SessionData | None:

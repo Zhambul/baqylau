@@ -4,31 +4,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from itertools import islice
-from typing import TYPE_CHECKING, Protocol
+from functools import cache
+from heapq import nlargest
+from typing import TYPE_CHECKING
 
 from domain.ids import HarnessName, SessionId
 from domain.references import AccountReference, ModelReference
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from core.repository import RepositoryQueries
-    from domain.session_state import SessionData, SessionFacts
-    from harness.models.probe import (
-        TerminalSessionState,
-    )
-    from repository.contract.session_data import SessionDataRepository
+    from domain.session_state import SessionFacts
+    from repository.contract.session_summaries import ResumeCandidate, SessionSummaries
+    from terminal.adapter import TerminalAdapter
 
 UNKNOWN_ACTIVITY_TIME = float(0)
-
-
-class TerminalSessionReader(Protocol):
-    """Read current terminal state for one session."""
-
-    def state(self, session_id: SessionId) -> TerminalSessionState:
-        """Return current terminal state for one session."""
-        ...
 
 
 @dataclass(frozen=True)
@@ -50,14 +39,14 @@ class ResumableSessionService:
 
     def __init__(
         self,
-        session_data_repository: SessionDataRepository,
-        terminal_session_reader: TerminalSessionReader,
+        session_summaries: SessionSummaries,
+        terminal_adapter: TerminalAdapter,
         repository_queries: RepositoryQueries,
         result_limit: int,
     ) -> None:
         """Create a query service with session and terminal readers."""
-        self.read_model = session_data_repository
-        self.terminal = terminal_session_reader
+        self.read_model = session_summaries
+        self.terminal = terminal_adapter
         self.repositories = repository_queries
         self.result_limit = result_limit
 
@@ -72,60 +61,42 @@ class ResumableSessionService:
             Recent matching sessions for one working directory.
 
         """
-        requested_directory = self.repositories.canonical_directory(working_directory)
-        if not requested_directory:
+        if not working_directory:
             return ()
-        search_text = (search or "").strip().lower()
-        matching_sessions = self._matching_sessions(
-            requested_directory,
-            search_text,
-        )
-        return tuple(self._resumable(session_data) for session_data in islice(matching_sessions, self.result_limit))
+        selected = self._matching_sessions(working_directory, (search or "").strip().lower())
+        if not selected:
+            return ()
+        shown = self.terminal.live_sessions(row.session.session_id for row in selected)
+        return tuple(_resumable(row, shown) for row in selected)
 
-    def _matching_sessions(
-        self,
-        requested_directory: str,
-        search_text: str,
-    ) -> Iterator[SessionData]:
-        ordered_sessions = sorted(
-            self.read_model.visible(),
-            key=_last_activity,
-            reverse=True,
+    def _matching_sessions(self, working_directory: str, search_text: str) -> list[ResumeCandidate]:
+        canonical = cache(self.repositories.canonical_directory)
+        requested_directory = canonical(working_directory)
+        candidates = self.read_model.resume_candidates(())
+        matching = (
+            row for row in candidates
+            if _matches_search(row.session, search_text)
+            and canonical(row.session.working_directory) == requested_directory
         )
-        for session_data in ordered_sessions:
-            summary = session_data.session
-            if self._matches_directory(summary, requested_directory) and _matches_search(
-                summary,
-                search_text,
-            ):
-                yield session_data
-
-    def _matches_directory(self, session_facts: SessionFacts, requested_directory: str) -> bool:
-        session_directory = self.repositories.canonical_directory(
-            session_facts.working_directory or "",
-        )
-        return session_directory == requested_directory
-
-    def _resumable(self, session_data: SessionData) -> ResumableSession:
-        summary = session_data.session
-        lead_actor = next(
-            (actor for actor in session_data.actors if actor.actor_id == summary.lead_actor_id),
-            None,
-        )
-        return ResumableSession(
-            session_id=summary.session_id,
-            title=summary.title,
-            last_activity_at=_last_activity(session_data),
-            active=self.terminal.state(summary.session_id).window_id is not None,
-            harness=summary.harness,
-            model=None if lead_actor is None else lead_actor.model,
-            effort=None if lead_actor is None else lead_actor.effort,
-            account=summary.account,
-        )
+        return nlargest(self.result_limit, matching, key=_last_activity)
 
 
-def _last_activity(session_data: SessionData) -> float:
-    return session_data.last_activity_at or session_data.session.started_at or UNKNOWN_ACTIVITY_TIME
+def _resumable(resume_candidate: ResumeCandidate, shown: frozenset[SessionId]) -> ResumableSession:
+    summary = resume_candidate.session
+    return ResumableSession(
+        session_id=summary.session_id,
+        title=summary.title,
+        last_activity_at=_last_activity(resume_candidate),
+        active=summary.session_id in shown,
+        harness=summary.harness,
+        model=resume_candidate.model,
+        effort=resume_candidate.effort,
+        account=summary.account,
+    )
+
+
+def _last_activity(resume_candidate: ResumeCandidate) -> float:
+    return resume_candidate.last_activity_at or resume_candidate.session.started_at or UNKNOWN_ACTIVITY_TIME
 
 
 def _matches_search(session_facts: SessionFacts, search_text: str) -> bool:
