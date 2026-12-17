@@ -115,6 +115,19 @@ describe('trusted entry markup', () => {
     expect(rendered.endsWith(' plain')).toBe(true);
   });
 
+  it('keeps indexed and true colors available when the theme changes', () => {
+    const rendered = ansiHtml(
+      '\u001b[38;5;22mgreen\u001b[38;2;0;51;153mblue\u001b[0m plain',
+    ).value;
+    const page = new DOMParser().parseFromString(rendered, 'text/html');
+    const colors = Array.from(
+      page.querySelectorAll<HTMLElement>('.ansi-rgb'),
+      (span) => span.style.getPropertyValue('--ansi-rgb'),
+    );
+    expect(colors).toEqual(['rgb(0,95,0)', 'rgb(0,51,153)']);
+    expect(page.body.textContent).toBe('greenblue plain');
+  });
+
   it('renders source and unified diffs with escaped content', () => {
     expect(sourceHtml('first\n<tag>\n', 'notes.txt').value).toContain(
       '<span class="ln">2</span><span class="tx">&#x3C;tag></span>',

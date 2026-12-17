@@ -70,6 +70,73 @@ test('shares the home page theme across devices and loads it before scripts run'
   }
 });
 
+test('keeps progress and status colors when the theme changes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('.scard .cfill').first()).toBeVisible();
+
+  // The fixture has no account limits. Render all thresholds with the page CSS.
+  const colors = () =>
+    page.evaluate(() => {
+      const sample = document.createElement('div');
+      const fill = document.createElement('span');
+      sample.append(fill);
+      document.body.append(sample);
+      function paint(parent: string, child: string) {
+        sample.className = parent;
+        fill.className = child;
+        const { backgroundColor, backgroundImage, boxShadow } =
+          getComputedStyle(fill);
+        return { backgroundColor, backgroundImage, boxShadow };
+      }
+      const levels = ['', 'warn', 'hot'];
+      const context = [...levels, 'hot compacting'].map(
+        (state) => paint(`cbar ${state}`, 'cfill').backgroundColor,
+      );
+      const usage = levels.map((state) => paint(`ubar ${state}`, 'ufill'));
+      const project = paint('pbtrack', 'pbfill');
+      const tracks = [
+        paint('cbar', 'ctrack'),
+        paint('ubar', 'utrack'),
+        paint('pbrow', 'pbtrack'),
+      ];
+      const dots = [
+        'working',
+        'executing',
+        'awaiting_attention',
+        'awaiting_response',
+      ].map((tab) => {
+        sample.dataset.tab = tab;
+        return paint('badge', 'st').backgroundColor;
+      });
+      sample.remove();
+      return { context, usage, project, tracks, dots };
+    });
+
+  const dark = await colors();
+  expect(dark.context).toEqual([
+    'rgb(107, 155, 209)',
+    'rgb(214, 153, 92)',
+    'rgb(224, 108, 117)',
+    'rgb(198, 120, 221)',
+  ]);
+  expect(new Set(dark.dots).size).toBe(4);
+  for (const [index, bar] of dark.usage.entries()) {
+    expect(bar.backgroundImage).toContain(dark.context[index]);
+  }
+  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await colors()).toEqual(dark);
+  const tints = await page
+    .locator('.scard')
+    .evaluateAll((cards) =>
+      cards.map((card) => getComputedStyle(card).backgroundImage),
+    );
+  expect(tints).not.toContain('none');
+  expect(new Set(tints).size).toBeGreaterThan(1);
+});
+
 test('restores the saved theme when the server rejects a change', async ({
   page,
 }) => {

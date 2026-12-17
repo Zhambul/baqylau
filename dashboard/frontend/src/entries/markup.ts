@@ -715,12 +715,11 @@ function ansiColor(color: AnsiColor): string {
 function ansiCss(state: AnsiState): string {
   const parts: string[] = [];
   if (state.foreground !== undefined) {
-    // Limit the brightness of arbitrary terminal colors on light surfaces.
     const color = ansiColor(state.foreground);
     parts.push(
       typeof state.foreground === 'string'
         ? `color:${color}`
-        : `color:color-mix(in srgb,${color} var(--ansi-ink, 100%),black)`,
+        : `--ansi-rgb:${color}`,
     );
   }
   if (state.background !== undefined)
@@ -744,7 +743,10 @@ export function ansiHtml(value: string): EscapedHtml {
     const body = escapeText(segment.replace(ANSI_NOISE, ''));
     if (body.length === 0) return;
     const css = ansiCss(state);
-    output.push(css.length > 0 ? `<span style="${css}">${body}</span>` : body);
+    const rgb = Array.isArray(state.foreground) ? ' class="ansi-rgb"' : '';
+    output.push(
+      css.length > 0 ? `<span${rgb} style="${css}">${body}</span>` : body,
+    );
   };
   while (match !== null) {
     flush(value.slice(last, match.index));

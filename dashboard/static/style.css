@@ -1,28 +1,41 @@
 /* Keep common layout and color roles here. Dark is the default. */
 :root {
-  /* the 3-color palette everything derives from */
-  --bg: #0a0e15;                                     /* background canvas */
-  --mid: #a8c0e8;                                    /* midground accent */
+  /* The tracks stay dark so translucent fills look the same in both themes. */
+  --dark-bg: #0a0e15;
+  --dark-mid: #a8c0e8;
+  --dark-panel2: color-mix(in srgb, var(--dark-mid) 8%, var(--dark-bg));
+  --dark-hair: color-mix(in srgb, var(--dark-mid) 16%, transparent);
+  --bg: var(--dark-bg);
+  --mid: var(--dark-mid);
   --warm-glow: rgba(255, 128, 90, 0.10);             /* vignette tint */
 
-  /* derived tokens (color-mix cascade — retune by changing --mid alone) */
   --text: color-mix(in srgb, var(--mid) 82%, #fff 12%);
   --text-soft: color-mix(in srgb, var(--mid) 72%, transparent);
   --dim: color-mix(in srgb, var(--mid) 42%, transparent);
   --dim2: color-mix(in srgb, var(--mid) 26%, transparent);
   --panel: color-mix(in srgb, var(--mid) 4%, var(--bg));
-  --panel2: color-mix(in srgb, var(--mid) 8%, var(--bg));
-  --hair: color-mix(in srgb, var(--mid) 16%, transparent);   /* inset hairline */
+  --panel2: var(--dark-panel2);
+  --hair: var(--dark-hair);
   --hair2: color-mix(in srgb, var(--mid) 30%, transparent);  /* hover hairline */
   --card: inset 0 0 0 1px var(--hair);
   --card-hover: inset 0 0 0 1px var(--hair2);
 
-  /* status hues == core/tabs.py COLORS */
-  --idle: #5c6370;
-  --busy: #c678dd;
-  --exec: #61afef;
-  --ask: #e06c75;
-  --done: #98c379;
+  /* Bars, dots and other marks keep the same colors in both themes.
+     Text uses the colors below to keep contrast with the page. */
+  --mark-slate: #5c6370;
+  --mark-violet: #c678dd;
+  --mark-blue: #61afef;
+  --mark-red: #e06c75;
+  --mark-green: #98c379;
+  --mark-amber: #d6995c;
+  --mark-gold: #e5c07b;
+  --mark-cyan: #56b6c2;
+
+  --idle: var(--mark-slate);
+  --busy: var(--violet);
+  --exec: var(--blue);
+  --ask: var(--red);
+  --done: var(--green);
 
   /* an expanded run's rail: the accent at low
      strength — traceable by eye, quiet enough not to compete with the blocks'
@@ -30,14 +43,14 @@
   --runrail: color-mix(in srgb, var(--accent, #6b9bd1) 55%, transparent);
 
   /* semantic == core/ops.py */
-  --red: #e06c75;
-  --green: #98c379;
-  --gold: #e5c07b;                /* reasoning/prompt gold, per the brief */
+  --red: var(--mark-red);
+  --green: var(--mark-green);
+  --gold: var(--mark-gold);
   --sys: #aab9d2;                 /* == core/ops.py SLATE — neutral, not a hue */
   --orange: #d19a66;
-  --blue: #61afef;
-  --amber: #d6995c;
-  --violet: #c678dd;              /* == core/ops.py VIOLET */
+  --blue: var(--mark-blue);
+  --amber: var(--mark-amber);
+  --violet: var(--mark-violet);
 
   /* the "/command" tint — ONE hue for both places a picked command is shown:
      the input-box overlay (.cmhlt) and the transcript prompt bubble (.cmdtok) */
@@ -51,7 +64,7 @@
   --syntax-string: color-mix(in srgb, var(--green) 85%, white);
   --syntax-keyword: color-mix(in srgb, var(--violet) 80%, white);
   --syntax-operator: #70ced5;
-  --cyan: #56b6c2;
+  --cyan: var(--mark-cyan);
   --job: #d3ccad;
   --chip-text: #14161c;
   --primary-hover: color-mix(in srgb, var(--blue) 80%, white);
@@ -80,28 +93,22 @@
   --mid: #3e5067;
   --text: #17243a;
   --text-soft: var(--mid);
-  --dim: var(--mid);
-  --dim2: var(--mid);
-  --sys: var(--mid);
+  --dim: #45566b;
+  --dim2: #4a5b70;
+  --sys: #384964;
   --hair: #cad3de;
   --hair2: #69788d;
   --red: #991e39;
   --green: #105b39;
-  --gold: #774100;
+  --gold: #735300;
   --blue: #124d97;
   --violet: #693391;
   --cyan: #075662;
-  --orange: var(--gold);
-  --amber: var(--gold);
-  --job: var(--gold);
+  --orange: #943609;
+  --amber: #834300;
   --err: var(--red);
   --accent: var(--blue);
   --idle: var(--mid);
-  --busy: var(--violet);
-  --exec: var(--blue);
-  --ask: var(--red);
-  --done: var(--green);
-  --chip-text: #fff;
   --primary-hover: #0b3977;
   --cmdtint: #eaf1fc;
   --code-text: var(--text);
@@ -110,9 +117,8 @@
   --syntax-string: var(--green);
   --syntax-keyword: var(--violet);
   --syntax-operator: var(--cyan);
-  --ansi-black: var(--text);
-  --ansi-white: var(--text);
-  --ansi-ink: 32%;
+  --ansi-black: #101927;
+  --ansi-white: #49596c;
   --ansi-fill: 8%;
   --ansi-dim: 1;
   --file-path: var(--text);
@@ -181,7 +187,7 @@ code, pre, .mono { font-family: var(--mono); }
   width: 8px; height: 8px; border-radius: 50%;
   background: var(--dim2); display: inline-block; transition: background .3s;
 }
-.dot[data-on="1"] { background: var(--done); box-shadow: 0 0 8px var(--done); }
+.dot[data-on="1"] { background: var(--mark-green); box-shadow: 0 0 8px var(--mark-green); }
 /* Header controls use `ghost` as a button skin. Keep the element qualifier:
    the usage strip also uses `ghost` as a placeholder modifier
    (`.ubar.ghost` / `.uauth.ghost`). An unqualified rule gave those invisible
@@ -301,18 +307,17 @@ body.in-session.fs-on #fsbtn { display: revert; }
   transition: box-shadow .15s, color .15s, opacity .15s;
 }
 .attn-pill .adot { width: 7px; height: 7px; border-radius: 50%;
-  background: var(--idle); flex: none; }
+  background: var(--mark-slate); flex: none; }
 .attn-pill .alabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attn-pill.ask { color: var(--ask);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ask) 42%, transparent); }
-.attn-pill.ask .adot { background: var(--ask); animation: pulse .9s infinite; }
+.attn-pill.ask .adot { background: var(--mark-red); animation: pulse .9s infinite; }
 .attn-pill.done { color: var(--done);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--done) 32%, transparent); }
-.attn-pill.done .adot { background: var(--done); }
-.attn-pill.busy .adot { background: var(--busy); }
-.attn-pill.run .adot { background: var(--exec); }
+.attn-pill.done .adot { background: var(--mark-green); }
+.attn-pill.busy .adot { background: var(--mark-violet); }
+.attn-pill.run .adot { background: var(--mark-blue); }
 .attn-pill.idle { color: var(--dim); }
-.attn-pill.idle .adot { background: var(--idle); }
 .attn-pill:hover { color: var(--text); box-shadow: var(--card-hover); opacity: 1; }
 .attn-pill.self { opacity: 1; }         /* the session you're viewing */
 
@@ -349,29 +354,21 @@ body.in-session.fs-on #fsbtn { display: revert; }
    the column instead of overflowing the page */
 .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(350px, 100%), 1fr)); gap: 12px; }
 
-/* ---- state tint ---------------------------------------------------------
-   The session's tab state washes the WHOLE surface — session cards, the
-   session header (the web scoreboard), and agent cards — as a soft diagonal
-   gradient plus a state-tinted hairline, not just the badge dot. --state is
-   the one hue each surface derives from via color-mix(); defaults must come
-   FIRST so the equal-specificity [data-tab] mappings below win. */
-.scard, .shead, .acard { --state: var(--idle); }
-[data-tab="thinking"], [data-tab="working"] { --state: var(--busy); }
-[data-tab="executing"], [data-tab="awaiting_background"] { --state: var(--exec); }
-[data-tab="awaiting_attention"] { --state: var(--ask); }
-[data-tab="awaiting_response"] { --state: var(--done); }
-/* agent cards key off agent STATUS (agentStatus), not the session tab */
-.acard[data-st="st-run"] { --state: var(--exec); }
-.acard[data-st="st-ok"] { --state: var(--done); }
-.acard[data-st="st-bad"] { --state: var(--red); }
-.acard[data-st="st-warn"] { --state: var(--amber); }
-/* drilled into a subagent: the header washes with the AGENT's status (data-st,
-   stamped by setBadgeAgent) — it has no tab of its own, same as the cards above.
-   class+attr (0,2,0) beats the [data-tab] mappings, so it wins while set. */
-.shead[data-st="st-run"] { --state: var(--exec); }
-.shead[data-st="st-ok"] { --state: var(--done); }
-.shead[data-st="st-bad"] { --state: var(--red); }
-.shead[data-st="st-warn"] { --state: var(--amber); }
+/* The card, header and badge use the same state color. */
+.scard, .shead, .acard, .badge { --state: var(--mark-slate); --state-text: var(--idle); }
+[data-tab="thinking"], [data-tab="working"] {
+  --state: var(--mark-violet); --state-text: var(--busy);
+}
+[data-tab="executing"], [data-tab="awaiting_background"], [data-st="st-run"] {
+  --state: var(--mark-blue); --state-text: var(--exec);
+}
+[data-tab="awaiting_attention"], [data-st="st-bad"] {
+  --state: var(--mark-red); --state-text: var(--ask);
+}
+[data-tab="awaiting_response"], [data-st="st-ok"] {
+  --state: var(--mark-green); --state-text: var(--done);
+}
+[data-st="st-warn"] { --state: var(--mark-amber); --state-text: var(--amber); }
 /* the tinted hairlines the washed surfaces share */
 .scard, .shead, .acard {
   --scard: inset 0 0 0 1px color-mix(in srgb, var(--state) 26%, var(--hair));
@@ -401,19 +398,10 @@ body.in-session.fs-on #fsbtn { display: revert; }
   font-size: 11px; padding: 1px 9px; border-radius: 20px;
   box-shadow: var(--card); color: var(--text-soft); font-family: var(--sans);
 }
-.badge .st { width: 7px; height: 7px; border-radius: 50%; background: var(--idle); flex: none; }
-.badge[data-tab="thinking"] .st, .badge[data-tab="working"] .st
-  { background: var(--busy); animation: pulse 1.6s infinite; }
-.badge[data-tab="executing"] .st, .badge[data-tab="awaiting_background"] .st
-  { background: var(--exec); animation: pulse 1.6s infinite; }
-.badge[data-tab="awaiting_attention"] .st { background: var(--ask); animation: pulse .9s infinite; }
-.badge[data-tab="awaiting_response"] .st { background: var(--done); }
-/* focused-subagent badge dot follows agent STATUS (setBadgeAgent clears
-   data-tab first, so only these match while drilled in) */
-.badge[data-st="st-run"] .st { background: var(--exec); animation: pulse 1.6s infinite; }
-.badge[data-st="st-ok"] .st { background: var(--done); }
-.badge[data-st="st-bad"] .st { background: var(--red); }
-.badge[data-st="st-warn"] .st { background: var(--amber); }
+.badge .st { width: 7px; height: 7px; border-radius: 50%; background: var(--state); flex: none; }
+.badge:is([data-tab="thinking"], [data-tab="working"], [data-tab="executing"],
+          [data-tab="awaiting_background"], [data-st="st-run"]) .st { animation: pulse 1.6s infinite; }
+.badge[data-tab="awaiting_attention"] .st { animation: pulse .9s infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
 .corner { position: absolute; top: 13px; right: 13px; display: flex; gap: 6px; }
 .chip2 {
@@ -509,16 +497,17 @@ body.in-session.fs-on #fsbtn { display: revert; }
 .gitchip .gb { color: var(--accent, #6b9bd1); }
 .gitchip .gw { color: var(--amber, #d1a35a); }
 
-/* context-saturation bar (app.js ctxBar) — the account-limit ubar's bigger
-   sibling, one full row wherever it appears: session cards, the session
-   header (.big), agent cards. Accent fill, amber ≥70%, red ≥90%. */
+/* Context and account usage have the same limits and fill colors. */
+.cbar, .ubar { --bar-fill: #6b9bd1; }
+:is(.cbar, .ubar).warn { --bar-fill: var(--mark-amber); }
+:is(.cbar, .ubar).hot { --bar-fill: var(--mark-red); }
 .cbar { display: flex; align-items: center; gap: 8px; margin-top: 9px; width: 100%; }
 .cbar .clabel { color: var(--dim); font: 10px/1 var(--mono); flex: none; }
 .cbar .ctrack {
   flex: 1; height: 7px; border-radius: 4px; overflow: hidden; min-width: 40px;
-  background: color-mix(in srgb, var(--bg) 80%, black);
+  background: color-mix(in srgb, var(--dark-bg) 80%, black);
 }
-.cbar .cfill { display: block; height: 100%; background: var(--accent, #6b9bd1);
+.cbar .cfill { display: block; height: 100%; background: var(--bar-fill);
   /* The eased DRAIN. A compaction drops the occupancy off a cliff (523k → 9k in
      one measured session) and the number should be seen falling, not found
      already fallen. Only fires because ctxBar paints a rebuilt bar at its
@@ -526,8 +515,6 @@ body.in-session.fs-on #fsbtn { display: revert; }
      nothing to transition from (which is why .ubar's identical rule has never
      animated anything). */
   transition: width 1.2s cubic-bezier(.22, .61, .36, 1); }
-.cbar.warn .cfill { background: var(--amber, #d1a35a); }
-.cbar.hot .cfill { background: var(--red, #b5484d); }
 
 /* COMPACTION IN PROGRESS —
    the bar BREATHES: its geometry is frozen at the current occupancy and only
@@ -552,7 +539,7 @@ body.in-session.fs-on #fsbtn { display: revert; }
    is `hot` red, and red is this UI's "you are in trouble" register — but a
    compaction is the fix ARRIVING, not the problem worsening. Violet is the
    busy/working register the tab already uses for the same two minutes. */
-.cbar.compacting .cfill { background: var(--busy, #c678dd); }
+.cbar.compacting { --bar-fill: var(--mark-violet); }
 .cbar.compacting .clabel { color: var(--busy, #c678dd); }
 /* reuses the pending-dialog spinner's keyframe — one rotation vocabulary — at
    the breath's own period, so the two read as one unhurried rhythm rather than
@@ -695,23 +682,16 @@ body.in-session #accounts { display: none; }
 .ubar .ulabel { color: var(--dim); font: 10px/1 var(--mono); flex: none; }
 .ubar .utrack {
   width: 60px; height: 6px; border-radius: 999px; overflow: hidden;
-  background: color-mix(in srgb, var(--bg) 70%, black);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mid) 9%, transparent);
+  background: color-mix(in srgb, var(--dark-bg) 70%, black);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dark-mid) 9%, transparent);
 }
 /* rounded, gradient fill (darker → accent) with a soft glow; the width
    animates when usage refreshes */
 .ubar .ufill { display: block; height: 100%; border-radius: 999px;
-  background: linear-gradient(90deg,
-    color-mix(in srgb, var(--accent, #6b9bd1) 60%, transparent),
-    var(--accent, #6b9bd1));
-  box-shadow: 0 0 6px color-mix(in srgb, var(--accent, #6b9bd1) 45%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--bar-fill) 60%, transparent), var(--bar-fill));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--bar-fill) var(--glow, 45%), transparent);
   transition: width .4s ease; }
-.ubar.warn .ufill { background: linear-gradient(90deg,
-    color-mix(in srgb, var(--amber, #d1a35a) 60%, transparent), var(--amber, #d1a35a));
-  box-shadow: 0 0 6px color-mix(in srgb, var(--amber, #d1a35a) 45%, transparent); }
-.ubar.hot .ufill { background: linear-gradient(90deg,
-    color-mix(in srgb, var(--red, #b5484d) 60%, transparent), var(--red, #b5484d));
-  box-shadow: 0 0 6px color-mix(in srgb, var(--red, #b5484d) 50%, transparent); }
+.ubar.hot { --glow: 50%; }
 /* fixed width + right-align so 0% / 10% / 100% occupy the same column and the
    "resets …" text that follows stays aligned across usage rows */
 .ubar .upct { color: var(--text); font: 650 10px/1 var(--mono);
@@ -771,9 +751,9 @@ body.in-session #accounts { display: none; }
   margin: 0 0 10px; padding: 8px 12px 9px;
   background: var(--panel); border-radius: var(--r);
   box-shadow: var(--card-hover);
-  border-left: 3px solid var(--amber);
+  border-left: 3px solid var(--mark-amber);
 }
-.goalcard.met { border-left-color: var(--done); }
+.goalcard.met { border-left-color: var(--mark-green); }
 .goalhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
 .goalmark { flex: none; }
 .goaltitle {
@@ -798,7 +778,7 @@ body.in-session #accounts { display: none; }
   margin: 0 0 10px; padding: 8px 12px 9px;
   background: var(--panel); border-radius: var(--r);
   box-shadow: var(--card-hover);
-  border-left: 3px solid var(--amber);
+  border-left: 3px solid var(--mark-amber);
 }
 .taskshead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 5px; }
 .taskstitle {
@@ -847,7 +827,7 @@ body.in-session #accounts { display: none; }
   margin: 0 0 10px; padding: 10px 12px 12px;
   background: var(--panel); border-radius: var(--r);
   box-shadow: var(--card-hover);
-  border-left: 3px solid var(--ask);
+  border-left: 3px solid var(--mark-red);
 }
 .askhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .asktitle {
@@ -947,7 +927,7 @@ body.in-session #accounts { display: none; }
   margin: 0 0 10px; padding: 10px 12px 12px;
   background: var(--panel); border-radius: var(--r);
   box-shadow: var(--card-hover);
-  border-left: 3px solid var(--gold);
+  border-left: 3px solid var(--mark-gold);
 }
 .planhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .plantitle {
@@ -1413,8 +1393,8 @@ body.modal-open { overflow: hidden; }
   flex: none; width: 7px; height: 7px; border-radius: 50%;
   background: var(--dim); animation: pulse 1.6s infinite;
 }
-.vsum .vdot.done { background: var(--green); animation: none; }
-.vsum .vdot.bad { background: var(--red); animation: none; }
+.vsum .vdot.done { background: var(--mark-green); animation: none; }
+.vsum .vdot.bad { background: var(--mark-red); animation: none; }
 .vsum .vtimer { color: var(--dim2); font-variant-numeric: tabular-nums; }
 .vsum .vcaret { color: var(--dim2); margin-left: auto; flex: none; font-size: 10px; }
 .vsum .dadd { color: var(--green); }
@@ -1463,8 +1443,8 @@ body.modal-open { overflow: hidden; }
    (`data-out`, stamped on the row by tintAgentNotes from the agents payload — the op
    itself cannot know, least of all a LAUNCH note's). A mail note has no outcome and
    no `data-out`, so it stays dim. */
-[data-out="ok"] .anmark { color: var(--green); }
-[data-out="bad"] .anmark { color: var(--red); }
+[data-out="ok"] .anmark { color: var(--mark-green); }
+[data-out="bad"] .anmark { color: var(--mark-red); }
 .anote .atext { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blk:hover > .bhead .anote { color: var(--text-soft); }
 /* a BLOCKLESS note (the mail read notice) wears the note block's own box, so it
@@ -1553,6 +1533,7 @@ body.modal-open { overflow: hidden; }
   padding: 12px 16px; overflow-x: auto; min-height: 200px;
 }
 .stream pre { margin: 0; font: 12px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.ansi-rgb { color: var(--ansi-rgb); }
 .ob { height: .7em; }
 .orule { box-shadow: inset 0 1px 0 var(--hair); height: 1px; margin: 6px 0; }
 .ol { margin: 2px 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -1891,14 +1872,14 @@ body.modal-open { overflow: hidden; }
    reading them in different registers is what made an outgoing report look like
    machinery. The bubble IS the general message bubble; only the label says which
    way it went (opshtml.msg_html). */
-.msg.teammsg, .msg.sendmsg { border-left-color: var(--busy); }
+.msg.teammsg, .msg.sendmsg { border-left-color: var(--mark-violet); }
 .msg.teammsg .who, .msg.sendmsg .who { color: var(--busy); }
 /* AskUserQuestion in the transcript: the question Claude asked (red "asking
    you" hue, matching the tab/ask card) and, once submitted, the answer (green
    "done"). Neither carries the rewind ↶ — they aren't re-runnable prompts. */
-.msg.question { border-left-color: var(--ask); }
+.msg.question { border-left-color: var(--mark-red); }
 .msg.question .who { color: var(--ask); }
-.msg.answer { border-left-color: var(--done); }
+.msg.answer { border-left-color: var(--mark-green); }
 .msg.answer .who { color: var(--done); }
 /* structured answer card (opshtml.answer_html): a section per question — its
    optional header chip + question text — with the PICKED answer highlighted in
@@ -1915,7 +1896,7 @@ body.modal-open { overflow: hidden; }
 .ansvs { display: flex; flex-wrap: wrap; gap: 6px; }
 .ansv {
   max-width: 100%; padding: 4px 11px; border-radius: 8px;
-  background: color-mix(in srgb, var(--done) 16%, var(--bg));
+  background: color-mix(in srgb, var(--mark-green) 16%, var(--bg));
   color: var(--done); font: 600 12.5px/1.4 var(--sans); word-break: break-word;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--done) 45%, transparent);
 }
@@ -1924,13 +1905,13 @@ body.modal-open { overflow: hidden; }
    (--gold, the same plan/reasoning accent the live plan card wears) and the
    VERDICT you gave it, hued by outcome — approved green, changes amber, rejected
    red. Neither carries the rewind ↶; neither is a re-runnable prompt. */
-.msg.plan { border-left-color: var(--gold); }
+.msg.plan { border-left-color: var(--mark-gold); }
 .msg.plan .who { color: var(--gold); }
-.msg.plandecision.approved { border-left-color: var(--done); }
+.msg.plandecision.approved { border-left-color: var(--mark-green); }
 .msg.plandecision.approved .who { color: var(--done); }
-.msg.plandecision.changes { border-left-color: var(--amber); }
+.msg.plandecision.changes { border-left-color: var(--mark-amber); }
 .msg.plandecision.changes .who { color: var(--amber); }
-.msg.plandecision.rejected { border-left-color: var(--ask); }
+.msg.plandecision.rejected { border-left-color: var(--mark-red); }
 .msg.plandecision.rejected .who { color: var(--ask); }
 /* an approval whose plan the user EDITED in the dialog first — the `plan` bubble
    above it is then the pre-edit text, which the chip is there to say */
@@ -1945,7 +1926,7 @@ body.modal-open { overflow: hidden; }
 .msg.plandecision .md:empty { display: none; }
 /* Claude Code recap (away-summary): a system-generated summary bubble, cyan to
    set it apart from prompts/messages. No rewind ↶ — it isn't a re-runnable prompt. */
-.msg.recap { border-left-color: var(--cyan); }
+.msg.recap { border-left-color: var(--mark-cyan); }
 .msg.recap .who { color: var(--cyan); }
 /* an INJECTED user turn (⚙ SYSTEM — a Stop hook's feedback, a loaded skill's
    body, another session's teammate mail): the neutral slate of core/ops.py's
@@ -2123,14 +2104,14 @@ body.modal-open { overflow: hidden; }
   padding: 1px 8px; border-radius: calc(var(--r) / 2); font-weight: 650;
   color: var(--chip-text); flex: none; font-family: var(--sans);
 }
-.k-prompt { background: var(--gold); }
+.k-prompt { background: var(--mark-gold); }
 .k-message { background: color-mix(in srgb, var(--mid) 75%, #fff 5%); }
-.k-final { background: var(--done); }
-.k-tool { background: var(--blue); }
-.k-toolfail { background: var(--red); }
-.k-teammsg { background: var(--busy); }
-.k-monitor { background: var(--cyan); }               /* Monitor events — One Dark cyan */
-.k-recap { background: var(--cyan); }                 /* away-summary recap — One Dark cyan */
+.k-final { background: var(--mark-green); }
+.k-tool { background: var(--mark-blue); }
+.k-toolfail { background: var(--mark-red); }
+.k-teammsg { background: var(--mark-violet); }
+.k-monitor { background: var(--mark-cyan); }               /* Monitor events — One Dark cyan */
+.k-recap { background: var(--mark-cyan); }                 /* away-summary recap — One Dark cyan */
 .k-job { background: var(--job); }                   /* background jobs — the bg palette tan */
 .k-compact, .k-orphan { background: var(--dim2); color: var(--text); }
 .ent .sum { color: var(--text-soft); font-size: 12px; font-family: var(--mono);
@@ -2182,11 +2163,11 @@ body.modal-open { overflow: hidden; }
 :is(.md-code, .tdiff) .token.function { color: var(--blue); }
 .tdiff .removed, .tdiff .added { border-left: 2px solid transparent; }
 .tdiff .removed {
-  border-left-color: var(--red);
+  border-left-color: var(--mark-red);
   background: var(--diff-remove);
 }
 .tdiff .added {
-  border-left-color: var(--green);
+  border-left-color: var(--mark-green);
   background: var(--diff-add);
 }
 .tdiff .removed .ln, .tdiff .added .ln {
@@ -2233,8 +2214,8 @@ body.modal-open { overflow: hidden; }
   padding: 11px 15px; cursor: pointer;
   animation: slidein .18s ease-out;
 }
-.toast.ask { border-left-color: var(--ask); }
-.toast.done { border-left-color: var(--done); }
+.toast.ask { border-left-color: var(--mark-red); }
+.toast.done { border-left-color: var(--mark-green); }
 .toast .t1 { color: var(--text); font-weight: 620; font-size: 12.5px; }
 .toast .t2 { color: var(--dim); font-size: 11.5px; margin-top: 2px; }
 @keyframes slidein { from { transform: translateX(20px); opacity: 0; } }
@@ -2279,11 +2260,11 @@ body.modal-open { overflow: hidden; }
   align-items: center; gap: 10px; font-size: 12.5px; }
 .pbname { color: var(--text-soft); overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
-.pbtrack { height: 8px; border-radius: 999px; background: var(--panel2);
-  box-shadow: inset 0 0 0 1px var(--hair); overflow: hidden; }
+.pbtrack { height: 8px; border-radius: 999px; background: var(--dark-panel2);
+  box-shadow: inset 0 0 0 1px var(--dark-hair); overflow: hidden; }
 .pbfill { display: block; height: 100%; border-radius: 999px;
   background: linear-gradient(90deg,
-    color-mix(in srgb, var(--blue) 70%, transparent), var(--blue)); }
+    color-mix(in srgb, var(--mark-blue) 70%, transparent), var(--mark-blue)); }
 .pbval { color: var(--text); font: 650 12px/1 var(--mono); min-width: 3ch;
   text-align: right; }
 
@@ -2326,25 +2307,36 @@ svg.spark { display: block; width: 100%; height: 34px; margin: 8px 0 4px; }
 
 /* The light palette uses opaque surfaces for text and control labels. */
 :root[data-theme="light"] {
-  & :is(.scard, .shead, .acard) { background: var(--panel); }
-  & .badge { color: var(--state, var(--text)); background: var(--bg); }
+  & :is(.scard, .shead, .acard) {
+    background: linear-gradient(135deg,
+      color-mix(in srgb, var(--state) 23%, var(--panel)),
+      color-mix(in srgb, var(--state) 5%, var(--panel)) 75%, var(--panel));
+  }
+  & .badge { color: var(--state-text); background: var(--panel); }
+  & :is(.dot, .badge .st, .adot, .vdot, .anmark) { outline: 1px solid var(--mid); }
+  /* Change the label and its background at the same time. */
+  & .attn-pill { transition-property: box-shadow; }
+  & .attn-pill.self { box-shadow: inset 0 0 0 1.5px currentColor; }
   & :is(.attn-pill, .vdim, .sgrid.folded, .acard.husk, .taskrow.done .tasksubj,
           .cbar.compacting .cdetail, .askcard.pending, .plancard.pending) { opacity: 1; }
+  & :is(.vdim, .sgrid.folded, .acard.husk):not(:hover) { --text: var(--dim); }
   & .askhdr { background: var(--diff-remove); }
+  & .msg.prompt:not(.sys) { background: color-mix(in srgb, var(--mark-gold) 22%, var(--panel)); }
   & .msg.prompt.sys .who { color: var(--sys); }
+  /* Limit the lightness of terminal text. Keep dark colors at full strength. */
+  & .ansi-rgb { color: color-mix(in srgb, var(--ansi-rgb) 32%, black); }
+  @supports (color: oklch(from red l c h)) {
+    & .ansi-rgb { color: oklch(from var(--ansi-rgb) min(l, .46) c h); }
+  }
   & .md a { text-decoration: underline; text-underline-offset: .15em; }
   & .md pre.md-code { background: var(--panel2); }
-  & .ent :is(.k-compact, .k-orphan) { color: var(--chip-text); }
+  & .ent :is(.k-compact, .k-orphan, .k-message) { color: #fff; }
   & .ent .k-message { background: var(--mid); }
   & .toast { box-shadow: var(--card), 0 8px 24px rgb(23 36 58 / 14%); }
-  & :is(.cbar .ctrack, .ubar .utrack) { background: #dce3ed; }
-  & .ubar .ufill { background: var(--accent); box-shadow: none; }
-  & .ubar.warn .ufill { background: var(--amber); }
-  & .ubar.hot .ufill { background: var(--red); }
-  & .pbfill { background: var(--blue); }
-  & .hm.l1 { fill: #518563; }
-  & .hm.l2 { fill: #37774f; }
-  & .hm.l3 { fill: #236942; }
+  & .hm:is(.l1, .l2) { stroke: #397549; }
+  & .hm.l1 { fill: #b4dda4; }
+  & .hm.l2 { fill: #78bc79; }
+  & .hm.l3 { fill: #369259; }
   & :is(.nsinput:not(.nsprompt), .askother) { box-shadow: var(--card-hover); }
   & :focus-visible:not(.nsprompt, .cinput) { outline: 2px solid var(--blue); outline-offset: 2px; }
   & .nsswitch input:focus-visible + .nsslider { outline: 2px solid var(--blue); outline-offset: 2px; }
