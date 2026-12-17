@@ -129,7 +129,7 @@
   }
 </script>
 
-<div class:rwpick={view.rewindPicking} class="stream">
+<div class:rwpick={view.rewindPicking} class="stream" data-mode={mode}>
   {#each view.pendingPrompts as prompt (prompt.requestId)}
     <PromptBubble
       body={prompt.text}

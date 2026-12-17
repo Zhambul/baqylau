@@ -28,7 +28,7 @@
 
 <button
   class="vsum"
-  class:open={summary.open}
+  aria-expanded={summary.open}
   data-open={summary.open ? '1' : '0'}
   type="button"
   onclick={ontoggle}
@@ -39,25 +39,26 @@
     class="vdot"
   ></span>
   <span class="vtext">
-    {#each summary.fragments as fragment, index (`${fragment.verb}:${String(fragment.count)}`)}
-      {#if index > 0},
-      {/if}{fragment.verb} <b>{fragment.count}</b>
-      {fragment.count === 1
-        ? fragment.singular
-        : fragment.plural}{#if index === 0 && (summary.linesAdded > 0 || summary.linesRemoved > 0)}
-        {#if summary.linesAdded > 0}<span class="dadd"
-            >+{summary.linesAdded}</span
-          >{/if}
-        {#if summary.linesRemoved > 0}<span class="drem"
-            >−{summary.linesRemoved}</span
-          >{/if}
-      {/if}
-    {/each}{#if summary.running}…{/if}
+    {#each summary.fragments as fragment, index (fragment.key)}
+      <span class="vfragment">
+        {fragment.verb} <b>{fragment.count}</b>
+        {fragment.count === 1
+          ? fragment.singular
+          : fragment.plural}{#if fragment.key === 'file_change'}
+          {#if summary.linesAdded > 0}<span class="dadd"
+              >+{summary.linesAdded}</span
+            >{/if}
+          {#if summary.linesRemoved > 0}<span class="drem"
+              >−{summary.linesRemoved}</span
+            >{/if}
+        {/if}{#if index < summary.fragments.length - 1},{:else if summary.running}…{/if}
+      </span>
+    {/each}
   </span>
   {#if summary.running && now - summary.anchor >= 2}
     <span class="vtimer">· {duration(now - summary.anchor)}</span>
   {/if}
-  <span class="vcaret">{summary.open ? '▾' : '▸'}</span>
+  <span class="vcaret" aria-hidden="true">{summary.open ? '▾' : '▸'}</span>
 </button>
 
 <style>

@@ -246,28 +246,97 @@ describe('feed density', () => {
     });
   });
 
-  it('keeps only the final assistant reply in settled focus turns', () => {
+  it('shows intermediate messages with the actions in feed order', () => {
     const items = buildFeedItems(
       [
-        message('4', 'assistant', 'end_turn'),
-        message('3', 'assistant', 'intermediate'),
-        message('2', 'user', 'prompt'),
+        message('7', 'assistant', 'end_turn'),
+        skillEntry('6', 'skill_finished'),
+        message('5', 'assistant', 'intermediate'),
+        message('4', 'system', 'synthetic'),
+        skillEntry('3', 'skill_started'),
+        message('2', 'assistant', 'intermediate'),
+        message('1', 'user', 'prompt'),
       ],
       new Map(),
       [],
     );
-    const units = planDensity(items, 'focus', false, new Set());
-    expect(
-      units.flatMap((unit) =>
-        unit.kind === 'item' && unit.item.kind === 'message'
-          ? [
-              unit.item.body.kind === 'content'
-                ? unit.item.body.content.text
-                : '',
-            ]
-          : [],
-      ),
-    ).toEqual(['4', '2']);
+    const key = 'skill:skill-one';
+    expect(planDensity(items, 'focus', false, new Set())).toMatchObject([
+      { item: { key: '7' } },
+      {
+        summary: {
+          key,
+          fragments: [
+            { count: 1, singular: 'skill' },
+            { count: 2, plural: 'messages' },
+          ],
+        },
+      },
+      { item: { key: '1' } },
+    ]);
+    expect(planDensity(items, 'focus', false, new Set([key]))).toMatchObject([
+      { item: { key: '7' }, extraClass: '' },
+      { summary: { open: true } },
+      { item: { key: '5' }, extraClass: 'vrun' },
+      { item: { key }, extraClass: 'vrun' },
+      { item: { key: '2' }, extraClass: 'vrun vrun-last' },
+      { item: { key: '1' }, extraClass: '' },
+    ]);
+  });
+
+  it('keeps the live update visible and times only the actions', () => {
+    const entries = [
+      message('4', 'assistant', 'intermediate'),
+      skillEntry('3', 'skill_started'),
+      message('2', 'assistant', 'intermediate'),
+    ];
+    const open = new Set(['skill:skill-one']);
+    const first = buildFeedItems(entries.slice(1), new Map(), []);
+    expect(planDensity(first, 'focus', true, open)).toMatchObject([
+      { summary: { open: true, anchor: 3 } },
+      { item: { key: 'skill:skill-one' } },
+      { item: { key: '2' }, extraClass: 'vdim vrun vrun-last' },
+    ]);
+    const items = buildFeedItems(entries, new Map(), []);
+    expect(planDensity(items, 'focus', true, open)).toMatchObject([
+      { summary: { open: true, anchor: 3 } },
+      { item: { key: '4' }, extraClass: 'vdim vrun' },
+      { item: { key: 'skill:skill-one' } },
+      { item: { key: '2' }, extraClass: 'vrun vrun-last' },
+    ]);
+    expect(planDensity(items, 'focus', true, new Set())).toMatchObject([
+      { summary: { running: true, anchor: 3 } },
+      { item: { key: '4' }, extraClass: 'vdim' },
+    ]);
+    const done = buildFeedItems(
+      [skillEntry('5', 'skill_finished'), ...entries],
+      new Map(),
+      [],
+    );
+    expect(planDensity(done, 'focus', true, new Set())).toMatchObject([
+      { summary: { running: false, anchor: 0 } },
+      { item: { key: '4' } },
+    ]);
+  });
+
+  it('can open earlier updates even when there are no actions', () => {
+    const items = buildFeedItems(
+      [
+        message('3', 'assistant', 'end_turn'),
+        message('2', 'assistant', 'intermediate'),
+        message('1', 'user', 'prompt'),
+      ],
+      new Map(),
+      [],
+    );
+    expect(planDensity(items, 'focus', false, new Set(['2']))).toMatchObject([
+      { item: { key: '3' } },
+      {
+        summary: { open: true, fragments: [{ count: 1, singular: 'message' }] },
+      },
+      { item: { key: '2' }, extraClass: 'vrun vrun-last' },
+      { item: { key: '1' } },
+    ]);
   });
 
   it('keeps the answer before a Stop hook in focus mode', () => {
@@ -308,6 +377,7 @@ describe('feed density', () => {
     expect(planDensity(items, 'focus', true, new Set())).toMatchObject([
       { item: { key: '6' }, extraClass: 'vdim' },
       { item: { key: '5' } },
+      { summary: { key: '4' } },
       { item: { key: '2' }, extraClass: '' },
       { item: { key: '1' } },
     ]);
@@ -326,6 +396,7 @@ describe('feed density', () => {
     );
     expect(planDensity(items, 'focus', false, new Set())).toMatchObject([
       { item: { key: '4' } },
+      { summary: { key: '2' } },
       { item: { key: '1' } },
     ]);
   });

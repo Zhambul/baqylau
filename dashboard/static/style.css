@@ -1470,6 +1470,7 @@ body.modal-open { overflow: hidden; }
 }
 .blk[data-quiet] .bchips, .blk[data-quiet] .ol { gap: 8px; }
 .blk[data-quiet] .ol { align-items: center; }
+.operation-label.foreground { display: none; }
 .blk[data-quiet]:hover > .bhead .bsum,
 .blk[data-quiet]:hover > .bhead .cqt { color: var(--text-soft); }
 .btail, .blinks { flex: none; }
@@ -1639,6 +1640,56 @@ body.modal-open { overflow: hidden; }
   margin-bottom: 8px !important;
   border-radius: 0 0 var(--r) var(--r);
 }
+
+/* In focus mode, keep each count with its label. Give the actions and
+   messages the full width of the open list and the same left border. */
+.stream[data-mode="focus"] {
+  > .vsum, > .vrun > .bhead, > .opl.vrun {
+    padding-block: 10px;
+    font: 13px/1.55 var(--mono);
+    color: var(--text-soft);
+  }
+  > .vsum:hover, > .vsum[data-open="1"] { background: var(--panel2); }
+  .vtext { display: flex; flex-wrap: wrap; column-gap: 1ch; min-width: 0; }
+  .vfragment { overflow-wrap: anywhere; }
+  .vtext b { color: var(--text); }
+  .vcaret, .vtimer { color: var(--text-soft); white-space: nowrap; }
+  .vcaret { font-size: 14px; }
+
+  > .vrun {
+    background: var(--panel);
+    box-shadow: inset 0 1px var(--hair);
+  }
+  > .msg.vrun {
+    padding: 11px 13px 11px 11px;
+    background: var(--panel2);
+    opacity: 1;
+  }
+  > .vrun > .bhead:hover { background: var(--panel2); }
+  .vrun .bchips { min-width: 0; flex-shrink: 1; }
+  .vrun .operation-label { padding: 0; font-size: inherit; }
+  .vrun[data-item-group="files"] .bchips {
+    display: block; flex: 1; overflow-wrap: anywhere;
+  }
+  .vrun :is(.bsum, .btail, .blinks):empty { display: none; }
+  .vrun :is(.anote, .bsum) { color: var(--text-soft); font: inherit; }
+  .vrun :is(.atext, .bsum) { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .vrun[data-open="0"] .bsum:has(~ .blinks button) {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  }
+  .vrun .blinks { margin-left: auto; }
+  .vrun :is(.cqt, .cc, .chip.blive) { color: var(--text-soft); font: 12px/1.5 var(--mono); }
+  .vrun .cc { cursor: pointer; padding: 2px 0 2px 6px; }
+  .vrun .cc:hover { color: var(--text); }
+
+  @media (max-width: 640px) {
+    .vrun > .bhead { flex-wrap: wrap; row-gap: 4px; }
+    .vrun .operation-label.foreground { display: inline; }
+    .vrun .bsum { order: 1; flex-basis: 100%; padding-left: 15px; }
+    .vrun .btail { margin-left: auto; }
+    .vrun .btail:not(:empty) + .blinks { margin-left: 0; }
+  }
+}
 /* ⧉ copy links only materialize on hover — ambient noise otherwise */
 .cl { opacity: 0; transition: opacity .12s; }
 .bhead:hover .cl, .ol:hover .cl, .bbody:hover .cl { opacity: 1; }
@@ -1720,7 +1771,7 @@ body.modal-open { overflow: hidden; }
   letter-spacing: .12em; color: var(--dim); font-family: var(--sans);
   margin-bottom: 3px;
 }
-.msg.prompt:not(.sys), .msg.message {
+.msg.prompt:not(.sys), .msg.message:not(.vrun) {
   padding: 9px 12px; border: none;
 }
 /* Keep the rewind button and the status beside the last line. */

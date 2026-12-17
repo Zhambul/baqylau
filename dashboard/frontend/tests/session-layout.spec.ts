@@ -1,5 +1,49 @@
 import { expect, test } from './fixtures';
 
+test('opens focus messages in order with the actions', async ({ page }) => {
+  await page.goto('/#/s/fixture-active');
+  const feed = page.locator('.stream');
+  const summary = feed.getByRole('button', { name: /sent 1 message/ });
+  const update = feed.getByText('I updated', { exact: false });
+  const reply = feed.getByText('The rewrite uses', { exact: false });
+  await expect(reply).toBeVisible();
+  await expect(update).toHaveCount(0);
+  await summary.click();
+  await expect(summary).toHaveAttribute('aria-expanded', 'true');
+  await expect(feed.locator('.vrun')).toContainText([
+    'every-frontend-operation',
+    'I updated App.svelte.',
+    'Edit(dashboard/frontend/src/app/App.svelte)',
+  ]);
+  await expect(update.locator('code')).toHaveText('App.svelte');
+  await expect(reply).toHaveCount(1);
+
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const rows = await feed
+      .locator('.vsum[aria-expanded="true"], .vrun')
+      .evaluateAll((elements) =>
+        elements.map((row) => ({
+          height: row.clientHeight,
+          overflow: row.scrollWidth - row.clientWidth,
+          left: row.getBoundingClientRect().left,
+          border: getComputedStyle(row).borderLeftWidth,
+        })),
+      );
+    for (const row of rows) {
+      expect(row.height).toBeGreaterThanOrEqual(40);
+      expect(row.overflow).toBe(0);
+      expect(row.left).toBe(rows[0]?.left);
+      expect(row.border).toBe('2px');
+    }
+  }
+
+  await summary.click();
+  await expect(summary).toHaveAttribute('aria-expanded', 'false');
+  await expect(update).toHaveCount(0);
+  await expect(reply).toBeVisible();
+});
+
 test('uses the full chat width for prompts and replies', async ({ page }) => {
   await page.goto('/#/s/fixture-active');
   const feed = page.locator('.stream');

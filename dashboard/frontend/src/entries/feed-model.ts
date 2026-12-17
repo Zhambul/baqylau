@@ -27,6 +27,7 @@ const singleRows = new WeakMap<
 >();
 
 type SummaryFragment = {
+  readonly key: string;
   readonly verb: string;
   readonly count: number;
   readonly singular: string;
@@ -103,6 +104,7 @@ const COUNTER: Readonly<Partial<Record<SummaryKind, string>>> = {
   shell: 'shell',
   background: 'background',
   monitor: 'monitor',
+  message: 'message',
 };
 
 type Vocabulary = {
@@ -169,6 +171,13 @@ const FRAGMENTS: readonly Vocabulary[] = [
     done: 'watched',
     singular: 'monitor',
     plural: 'monitors',
+  },
+  {
+    key: 'message',
+    active: 'sent',
+    done: 'sent',
+    singular: 'message',
+    plural: 'messages',
   },
 ];
 
@@ -400,6 +409,15 @@ function focusReplies(items: readonly FeedItem[]): ReadonlySet<FeedItem> {
   return replies;
 }
 
+function isAssistantUpdate(item: FeedItem): boolean {
+  const entry = item.entry;
+  return (
+    entry?.type === 'message' &&
+    entry.body.role === 'assistant' &&
+    entry.body.phase === 'intermediate'
+  );
+}
+
 function dispositions(
   items: readonly FeedItem[],
   mode: ViewMode,
@@ -417,8 +435,8 @@ function dispositions(
       }
       if (item.conversationKind === 'system') return 'hide';
       if (replies !== null && item.conversationKind === 'message') {
-        if (!replies.has(item)) return 'hide';
-        return busy && inNewestTurn ? 'dim' : 'show';
+        if (replies.has(item)) return busy && inNewestTurn ? 'dim' : 'show';
+        return isAssistantUpdate(item) ? 'fold' : 'hide';
       }
       return 'show';
     }
@@ -472,6 +490,7 @@ function runFragments(
     if (fragments.length === 0)
       verb = `${verb.slice(0, 1).toUpperCase()}${verb.slice(1)}`;
     fragments.push({
+      key: vocabulary.key,
       verb,
       count,
       singular: vocabulary.singular,
@@ -506,39 +525,44 @@ export function planDensity(
       continue;
     }
     const start = index;
-    let cursor = index;
-    let lastFold = -1;
+    const members: FeedItem[] = [];
+    let lastMember = start;
     while (
-      cursor < items.length &&
-      isRunDisposition(disposition[cursor] ?? 'show')
+      index < items.length &&
+      isRunDisposition(disposition[index] ?? 'show')
     ) {
-      if (disposition[cursor] === 'fold') lastFold = cursor;
-      cursor += 1;
+      const item = items[index];
+      if (item !== undefined && disposition[index] === 'fold') {
+        members.push(item);
+        lastMember = index;
+      } else if (
+        item !== undefined &&
+        disposition[index] === 'dim' &&
+        isAssistantUpdate(item)
+      ) {
+        // The live update stays visible when the list closes.
+        lastMember = index;
+      }
+      index += 1;
     }
-    index = cursor;
-    if (lastFold < start) continue;
-    const memberIndexes: number[] = [];
-    for (let position = start; position <= lastFold; position += 1)
-      if (disposition[position] === 'fold') memberIndexes.push(position);
-    const members = memberIndexes.flatMap((position) => {
-      const item = items[position];
-      return item === undefined ? [] : [item];
-    });
-    const oldest = members.at(-1);
+    // Keep the run open when a new reply moves an earlier update into it.
+    // Only actions have a status and a start time.
+    const actions = members.filter((member) => member.kind !== 'message');
+    const oldest = actions.at(-1) ?? members.at(-1);
     if (oldest === undefined) continue;
     const key = oldest.key;
     const open = openRuns.has(key);
     const running =
-      start === 0 && busy && members.some((member) => member.state === null);
+      start === 0 && busy && actions.some((action) => action.state === null);
     const summary: RunSummary = {
       key,
       open,
       running,
-      bad: members.some(
-        (member) => member.state === 'failed' || member.state === 'cancelled',
+      bad: actions.some(
+        (action) => action.state === 'failed' || action.state === 'cancelled',
       ),
       anchor: running
-        ? Math.min(...members.map((member) => member.occurredAt))
+        ? Math.min(...actions.map((action) => action.occurredAt))
         : 0,
       fragments: runFragments(members, running, feedCounts),
       linesAdded: members.reduce(
@@ -552,14 +576,9 @@ export function planDensity(
     };
     summaryAt.set(start, summary);
     if (open) {
-      const shown: number[] = [];
-      for (let position = start; position <= lastFold; position += 1) {
-        if (disposition[position] === 'hide') continue;
-        openMember.add(position);
-        shown.push(position);
-      }
-      const last = shown.at(-1);
-      if (last !== undefined) lastOpenMember.add(last);
+      for (let position = start; position <= lastMember; position += 1)
+        if (disposition[position] !== 'hide') openMember.add(position);
+      lastOpenMember.add(lastMember);
     }
   }
 

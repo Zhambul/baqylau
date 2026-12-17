@@ -252,12 +252,13 @@
             <span class="atext">{presentation.header.label}</span>
           </div>
         {:else if presentation.header.kind === 'shell'}
-          <span class="ol"
-            ><span class="anmark">⏺</span
-            >{#if presentation.header.shellKind !== 'cmd'}<span
-                class="operation-label">{presentation.header.label}</span
-              >{/if}</span
-          >
+          {@const foreground = presentation.header.shellKind === 'cmd'}
+          <span class="ol">
+            <span class="anmark">⏺</span>
+            <span class="operation-label" class:foreground>
+              {foreground ? 'shell' : presentation.header.label}
+            </span>
+          </span>
         {:else}
           <span class="anmark" aria-label={presentation.state ?? 'running'}
             >⏺</span

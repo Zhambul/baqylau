@@ -129,7 +129,6 @@ class _FixtureFactPhases(FixturePhaseContext):
             seconds_ago=fixture.ACTIVE_TASK_LIST_AGE_SECONDS,
         )
         self._prompt = domain_ids.MessageId("fixture-prompt")
-        self._answer = domain_ids.MessageId("fixture-answer")
         self._events.add(
             "active-prompt",
             conversation.event_conversation.MessageCreated(
@@ -152,21 +151,6 @@ class _FixtureFactPhases(FixturePhaseContext):
             seconds_ago=fixture.ACTIVE_TURN_START_AGE_SECONDS,
         )
         self._events.add(
-            "active-answer",
-            conversation.event_conversation.MessageCreated(
-                self._answer,
-                conversation.messaging.MessageRole.ASSISTANT,
-                conversation.content.TextContent(
-                    "The rewrite uses **Svelte 5** with strict TypeScript and keeps the existing CSS.",
-                    conversation.content.MediaType.TEXT_MARKDOWN,
-                ),
-                conversation.messaging.MessagePhase.END_TURN,
-                None,
-            ),
-            turn_id=self._turn,
-            seconds_ago=fixture.ACTIVE_ANSWER_AGE_SECONDS,
-        )
-        self._events.add(
             "active-file",
             operations.event_resource.FileAccessed(
                 "dashboard/frontend/src/app/App.svelte",
@@ -184,6 +168,21 @@ class _FixtureFactPhases(FixturePhaseContext):
             seconds_ago=fixture.ACTIVE_FILE_AGE_SECONDS,
         )
 
+        self._events.add(
+            "active-update",
+            conversation.event_conversation.MessageCreated(
+                domain_ids.MessageId("fixture-update"),
+                conversation.messaging.MessageRole.ASSISTANT,
+                conversation.content.TextContent(
+                    "I updated `App.svelte`. I will check the layout on a small screen.",
+                    conversation.content.MediaType.TEXT_MARKDOWN,
+                ),
+                conversation.messaging.MessagePhase.INTERMEDIATE,
+                None,
+            ),
+            turn_id=self._turn,
+            seconds_ago=fixture.ACTIVE_UPDATE_AGE_SECONDS,
+        )
         self._long_command = (
             "python -m baqylau.audit --configuration "
             + "/a-very-long-directory-name/" * 8
@@ -601,6 +600,21 @@ class _FixtureObservationPhase(FixturePhaseContext):
             ),
             turn_id=self._turn,
             seconds_ago=fixture.ACTIVE_BROWSER_AGE_SECONDS,
+        )
+        self._events.add(
+            "active-answer",
+            conversation.event_conversation.MessageCreated(
+                domain_ids.MessageId("fixture-answer"),
+                conversation.messaging.MessageRole.ASSISTANT,
+                conversation.content.TextContent(
+                    "The rewrite uses **Svelte 5** with strict TypeScript and keeps the existing CSS.",
+                    conversation.content.MediaType.TEXT_MARKDOWN,
+                ),
+                conversation.messaging.MessagePhase.END_TURN,
+                None,
+            ),
+            turn_id=self._turn,
+            seconds_ago=fixture.ACTIVE_ANSWER_AGE_SECONDS,
         )
         self._events.add(
             "active-compaction",
