@@ -5587,6 +5587,8 @@ export interface components {
             actors: components["schemas"]["ActorResponse"][];
             /** Live */
             live: boolean;
+            /** Window Id */
+            window_id: string | null;
             /** Project Directory */
             project_directory: string;
             repository: components["schemas"]["RepositoryStatusResponse"] | null;

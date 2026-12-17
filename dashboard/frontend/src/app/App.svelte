@@ -3,7 +3,7 @@
 
   import AccountUsageStrip from '../application/components/AccountUsageStrip.svelte';
   import AttentionStrip from '../application/components/AttentionStrip.svelte';
-  import LaunchingView from '../new-session/LaunchingView.svelte';
+  import StartingSession from '../new-session/StartingSession.svelte';
   import NewSessionModal from '../new-session/NewSessionModal.svelte';
   import type {
     LaunchDisplay,
@@ -125,7 +125,6 @@
     }
     newSessionDirectory = workingDirectory;
     newSessionSeed = null;
-    appState.cancelLaunchFailure();
     newSessionOpen = true;
   }
 
@@ -143,12 +142,28 @@
     retry: NewSessionSeed,
   ): void {
     newSessionOpen = false;
-    void appState.beginLaunch(input, display).catch(() => {
-      newSessionSeed = retry;
-      newSessionDirectory = retry.workingDirectory;
-      newSessionOpen = true;
-    });
+    void appState.beginLaunch(input, display, retry);
   }
+
+  $effect(() => {
+    if (appState.route.kind !== 'launching') return;
+    const current = appState.pendingLaunch;
+    // A reload cannot restore a local launch. Discovery still owns its session.
+    if (current === null) {
+      appState.navigate({ kind: 'list' }, true);
+      return;
+    }
+    if (current.failure === null || !current.retry || newSessionOpen) return;
+    newSessionSeed = {
+      ...current.retry,
+      failure: current.failure,
+      followUp: current.draft,
+    };
+    newSessionDirectory = current.retry.workingDirectory;
+    appState.launches.delete(current.id);
+    appState.navigate({ kind: 'list' }, true);
+    newSessionOpen = true;
+  });
 
   async function requestFullscreen(): Promise<void> {
     try {
@@ -466,7 +481,11 @@
       <ExtensionSettingsPage route={appState.route} />
     {/key}
   {:else if appState.route.kind === 'launching'}
-    <LaunchingView {appState} />
+    {#if appState.pendingLaunch !== null}
+      {#key appState.pendingLaunch.id}
+        <StartingSession launch={appState.pendingLaunch} />
+      {/key}
+    {/if}
   {:else if appState.route.kind === 'session'}
     {#key `${appState.route.sessionId}:${appState.route.actorId ?? ''}`}
       <SessionView route={appState.route} />

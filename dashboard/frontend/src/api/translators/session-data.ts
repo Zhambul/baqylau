@@ -113,6 +113,7 @@ export function translateSessionSnapshot(wire: WireSnapshot): SessionSnapshot {
     session: translateSession(wire.session),
     actors: wire.actors.map(translateActor),
     live: wire.live,
+    windowId: wire.window_id,
     projectDirectory: wire.project_directory,
     repository:
       wire.repository === null

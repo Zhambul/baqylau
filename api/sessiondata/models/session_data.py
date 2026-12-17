@@ -78,6 +78,7 @@ class SessionDataResponse(BaseModel):
     # stored, and neither can ride a stream frame — so they belong to the
     # ANSWER, not to the session.
     live: bool
+    window_id: str | None
     project_directory: str
     repository: RepositoryStatusResponse | None
 

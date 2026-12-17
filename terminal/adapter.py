@@ -97,27 +97,27 @@ class _TerminalAdapterState:
         """
         return self._live_window(session_id, self._plugin.metadata.last_windows())
 
-    def shown_sessions(self, session_ids: Iterable[SessionId]) -> frozenset[SessionId]:
+    def shown_sessions(self, session_ids: Iterable[SessionId]) -> dict[SessionId, WindowId]:
         """Return the sessions whose window the last terminal read showed.
 
         Returns:
-            The sessions on screen.
+            The verified window of each session on screen.
 
         """
-        return self._sessions_on_screen(session_ids, self._plugin.metadata.last_windows())
+        return self._windows_on_screen(session_ids, self._plugin.metadata.last_windows())
 
-    def _sessions_on_screen(
+    def _windows_on_screen(
         self,
         session_ids: Iterable[SessionId],
         windows: tuple[terminal_values.WindowInfo, ...],
-    ) -> frozenset[SessionId]:
+    ) -> dict[SessionId, WindowId]:
         # Only a tagged window can belong to a session. Check the stored
         # window id only for these owners, even if the list has years of history.
         owners = {window.tags.get(terminal_values.SESSION_WINDOW_TAG) for window in windows}
-        return frozenset(
-            session_id for session_id in session_ids
-            if session_id in owners and self._live_window(session_id, windows) is not None
-        )
+        return {
+            session_id: window_id for session_id in session_ids
+            if session_id in owners and (window_id := self._live_window(session_id, windows)) is not None
+        }
 
     def _live_window(
         self,
@@ -248,7 +248,7 @@ class _TerminalSessionWindows(_TerminalAdapterState, SessionTerminalState):
         """
         windows = self._reads.recent()
         owners = {window.tags.get(terminal_values.SESSION_WINDOW_TAG) for window in windows}
-        return self._sessions_on_screen((SessionId(owner) for owner in owners if owner), windows)
+        return frozenset(self._windows_on_screen((SessionId(owner) for owner in owners if owner), windows))
 
     def current_window(self) -> WindowId | None:
         """Return the current window.
@@ -303,7 +303,7 @@ class _TerminalPaneDiscovery(_TerminalSessionWindows):
             The sessions on screen.
 
         """
-        return self._sessions_on_screen(session_ids, self._reads.new())
+        return frozenset(self._windows_on_screen(session_ids, self._reads.new()))
 
     def session_panes_are_open(self, session_id: SessionId) -> bool:
         """Check the panes in the tab of the recorded session window.

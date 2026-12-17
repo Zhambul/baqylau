@@ -8,7 +8,7 @@ const ROUTES = [
   '#/settings/extensions',
   '#/settings/extensions/test.git',
   '#/settings/extensions/test.git/w/workspace-one',
-  '#/launching',
+  '#/launching/request-one',
   '#/s/session-one',
   '#/s/session-one/jobs',
   '#/s/session-one/m/task-one',

@@ -1,3 +1,4 @@
+import type { Launch } from '../new-session/launch.svelte';
 import type { SessionSnapshot } from './model';
 import { lastActiveAt } from './model';
 
@@ -6,6 +7,7 @@ const ARCHIVE_SECONDS = 3 * 24 * 60 * 60;
 export type SessionGroup = {
   readonly projectDirectory: string;
   readonly count: number;
+  readonly launches: readonly Launch[];
   readonly active: readonly SessionSnapshot[];
   readonly parked: readonly SessionSnapshot[];
   readonly archived: readonly SessionSnapshot[];
@@ -33,6 +35,7 @@ export function groupSessions(
   sessions: readonly SessionSnapshot[],
   hiddenDirectories: ReadonlyMap<string, number>,
   now = Date.now() / 1_000,
+  launches: readonly Launch[] = [],
 ): readonly SessionGroup[] {
   const byDirectory = new Map<string, SessionSnapshot[]>();
   for (const snapshot of sessions) {
@@ -42,20 +45,41 @@ export function groupSessions(
     byDirectory.set(directory, group);
   }
 
+  const pending = new Map<string, Launch[]>();
+  for (const launch of launches) {
+    const directory =
+      sessions.find((row) => row.session.workingDirectory === launch.directory)
+        ?.projectDirectory ?? launch.directory;
+    if (!byDirectory.has(directory)) byDirectory.set(directory, []);
+    const group = pending.get(directory) ?? [];
+    group.push(launch);
+    pending.set(directory, group);
+  }
+
+  function latest(directory: string, rows: SessionSnapshot[]): number {
+    return Math.max(
+      ...rows.map(orderKey),
+      ...(pending.get(directory) ?? []).map(
+        (launch) => launch.startedAt / 1000,
+      ),
+    );
+  }
+
   return [...byDirectory.entries()]
-    .sort(
-      ([, first], [, second]) =>
-        Math.max(...second.map(orderKey)) - Math.max(...first.map(orderKey)),
-    )
+    .sort(([a, first], [b, second]) => latest(b, second) - latest(a, first))
     .filter(
-      ([directory, group]) => !isHidden(directory, group, hiddenDirectories),
+      ([directory, group]) =>
+        pending.has(directory) ||
+        !isHidden(directory, group, hiddenDirectories),
     )
     .map(([projectDirectory, group]) => {
       const active = group.filter((snapshot) => snapshot.live);
       const inactive = group.filter((snapshot) => !snapshot.live);
+      const launching = pending.get(projectDirectory) ?? [];
       return {
         projectDirectory,
-        count: group.length,
+        launches: launching,
+        count: group.length + launching.length,
         active,
         parked: inactive.filter(
           (snapshot) => now - lastActiveAt(snapshot) <= ARCHIVE_SECONDS,

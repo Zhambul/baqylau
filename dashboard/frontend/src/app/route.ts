@@ -32,6 +32,7 @@ export type ExtensionSettingsRoute = {
 
 type LaunchingRoute = {
   readonly kind: 'launching';
+  readonly launchId: string;
 };
 
 type MonitorDetail = {
@@ -122,7 +123,6 @@ export function startupNavigation(
 const LIST_ROUTE: ListRoute = { kind: 'list' };
 const STATS_ROUTE: StatsRoute = { kind: 'stats' };
 const SETTINGS_ROUTE: SettingsRoute = { kind: 'settings' };
-const LAUNCHING_ROUTE: LaunchingRoute = { kind: 'launching' };
 
 function decodeSegment(segment: string): string | null {
   try {
@@ -278,8 +278,9 @@ export function parseHash(hash: string): Route {
   if (segments[0] === 'settings' && segments[1] === 'extensions') {
     return extensionSettings(hash, segments);
   }
-  if (segments.length === 1 && segments[0] === 'launching') {
-    return LAUNCHING_ROUTE;
+  if (segments.length === 2 && segments[0] === 'launching') {
+    const launchId = decodeSegment(segments[1] ?? '');
+    if (launchId !== null) return { kind: 'launching', launchId };
   }
   if (segments[0] === 's') {
     return sessionRoute(hash, segments);
@@ -317,7 +318,7 @@ export function formatRoute(route: Exclude<Route, NotFoundRoute>): string {
       return `#/settings/extensions/${encoded(route.extensionId)}${workspace}`;
     }
     case 'launching':
-      return '#/launching';
+      return `#/launching/${encoded(route.launchId)}`;
     case 'extension-page':
       return `#/w/${encoded(route.workspaceId)}${viewPath(route.view)}`;
     case 'repository-page':

@@ -37,21 +37,20 @@ def found(
     return session_record
 
 
-def is_live(terminal_adapter: TerminalAdapter, session_data: SessionData) -> bool:
-    """Return true when the running session owns a terminal window.
+def live_window(terminal_adapter: TerminalAdapter, session_data: SessionData) -> str | None:
+    """Read the window of a running session.
 
     It uses the last terminal read, so a snapshot does not wait on a busy
     terminal. A pane gave up on a snapshot that waited, and its retries added
     more load.
 
     Returns:
-        True when the session is live.
+        The window ID if the session owns the window.
 
     """
-    return (
-        session_data.session.state == LifecycleState.RUNNING
-        and terminal_adapter.shown_window(session_data.session.session_id) is not None
-    )
+    if session_data.session.state != LifecycleState.RUNNING:
+        return None
+    return terminal_adapter.shown_window(session_data.session.session_id)
 
 
 def project_directory(

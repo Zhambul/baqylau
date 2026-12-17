@@ -115,7 +115,7 @@ def test_writers_own_memory_never_reaches_client() -> None:
             ),
             cursor=1,
         ),
-        live=False,
+        window_id=None,
         repository_status=None,
     )
 

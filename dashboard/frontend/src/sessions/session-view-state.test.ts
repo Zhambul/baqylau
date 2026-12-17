@@ -509,6 +509,24 @@ describe('session view state', () => {
     ]);
   });
 
+  it('removes the launch prompt when its first page or stream shows the user message', async () => {
+    const [view, source] = await connectedView();
+    view.launchPrompt = 'first';
+    source.dispatchEvent(liveRows([wirePrompt(50, 'first')]));
+    expect(view.launchPrompt).toBe('');
+    view.destroy();
+    const next = sessionView();
+    next.launchPrompt = 'second';
+    vi.mocked(readEntryPage).mockResolvedValueOnce({
+      items: [prompt(51, 'second')],
+      hasMore: false,
+      oldestCursor: 51,
+    });
+    await next.initialize(new AbortController().signal);
+    expect(next.launchPrompt).toBe('');
+    next.destroy();
+  });
+
   it('settles each older pending prompt when a newer prompt is delivered', async () => {
     const [view, source] = await connectedView();
     // The session did not confirm the first send, and the harness lost it.

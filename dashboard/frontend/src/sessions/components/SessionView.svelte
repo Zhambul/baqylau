@@ -63,6 +63,12 @@
   onMount(() => {
     const controller = new AbortController();
     const unregister = appState.registerSession(view);
+    const launch = appState.launchDrafts.get(view.sessionId);
+    if (launch && view.actorId === undefined) {
+      appState.launchDrafts.delete(view.sessionId);
+      view.launchPrompt = launch.prompt;
+      view.launchDraft = launch.draft;
+    }
     void view.initialize(controller.signal);
     return () => {
       controller.abort();

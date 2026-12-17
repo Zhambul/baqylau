@@ -210,6 +210,8 @@ export class SessionViewState {
   } | null>(null);
   rewindPicking = $state(false);
   dismissMenusSequence = $state(0);
+  launchPrompt = $state('');
+  launchDraft = '';
   pendingPrompts = $state<readonly PendingPrompt[]>([]);
   pendingQueuedPrompts = $state<readonly PendingQueuedPrompt[]>([]);
   // Live rows can push the start row of a running shell out of the feed. The
@@ -348,6 +350,11 @@ export class SessionViewState {
         actorId === null ? page.items : entriesForActor(page.items, actorId);
       this.firstPageAt = null;
       this.entries = initialEntriesNewestFirst(entries);
+      if (
+        this.launchPrompt &&
+        entries.some((entry) => deliveredPrompt(entry) !== null)
+      )
+        this.launchPrompt = '';
       this.oldestCursor = page.hasMore ? page.oldestCursor : null;
       this.entryCursor = highestRow(null, page.items);
     } catch (error) {
@@ -903,6 +910,7 @@ export class SessionViewState {
     for (const entry of entries) {
       const delivered = deliveredPrompt(entry);
       if (delivered === null) continue;
+      this.launchPrompt = '';
       const index = oldestPromptMatch(this.pendingPrompts, delivered);
       const pending = this.pendingPrompts[index];
       if (pending !== undefined) {

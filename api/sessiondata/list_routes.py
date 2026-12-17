@@ -41,7 +41,7 @@ def session_data_list(
         sessions=tuple(
             mapper.session_data(
                 session_record,
-                live=True,
+                window_id=live[session_record.session.session_id],
                 repository_status=status(session_record.session.working_directory) if include_repository else None,
                 project_directory=lookups.project_directory(
                     session_storage,

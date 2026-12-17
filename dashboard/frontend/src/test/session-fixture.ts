@@ -95,6 +95,7 @@ export function wireSnapshot(
     session: wireSession(id, directory),
     actors: [wireActor(id)],
     live: true,
+    window_id: '4',
     project_directory: directory,
     repository: { branch: 'main', worktree: null, dirty: true },
   };

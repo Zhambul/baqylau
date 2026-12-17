@@ -290,6 +290,29 @@ describe('header actions after a session switch', () => {
     expect(second).toHaveValue('hello');
   });
 
+  it('shows a terminal session when its window tag arrives after its only start event', async () => {
+    window.location.hash = '#/';
+    render(App);
+    await screen.findByText('Session A', { selector: '.scard *' });
+    const manual = snapshot('manual', 'Started in the terminal');
+    vi.mocked(readSession)
+      .mockResolvedValueOnce({ ...manual, live: false, windowId: null })
+      .mockResolvedValueOnce(manual);
+    const stream = sources.find((s) => s.url.startsWith('/sessionData/stream'));
+    stream?.dispatchEvent(
+      new MessageEvent('sessionData', {
+        data: JSON.stringify({ sessions: [wireSession('manual')], actors: [] }),
+        lastEventId: '43',
+      }),
+    );
+    await screen.findByText('Started in the terminal', {
+      selector: '.scard *',
+    });
+    expect(window.location.hash).toBe('#/');
+    expect(readSession).toHaveBeenCalledTimes(2);
+    expect(readSessionList).toHaveBeenCalledOnce();
+  });
+
   it('keeps the session list visible during a server restart', async () => {
     window.location.hash = '#/';
     render(App);

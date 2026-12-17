@@ -48,7 +48,7 @@ def test_wire_shapes_survive_round_trip_through(
 
     session_record = read_model.read(api_values.SESSION)
     assert session_record is not None
-    response = mapper.session_data(session_record, live=True, repository_status=None, now=time.time())
+    response = mapper.session_data(session_record, window_id="1", repository_status=None, now=time.time())
     page = mapper.entry_page(read_model.entries_page(api_values.SESSION, limit=10))
     shell_body = page.entries[0].body
 

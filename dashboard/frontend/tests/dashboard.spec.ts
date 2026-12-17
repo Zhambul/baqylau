@@ -305,7 +305,7 @@ test('recovers a launch after the hidden page loses its global stream', async ({
       status: 202,
       json: {
         status: 'started',
-        window_id: '7',
+        window_id: source.window_id,
         reason: null,
         working_directory: workingDirectory,
       },
@@ -313,6 +313,8 @@ test('recovers a launch after the hidden page loses its global stream', async ({
   });
   await page.getByRole('button', { name: '+ session' }).click();
   const dialog = page.getByRole('dialog', { name: 'new session' });
+  await dialog.getByRole('button', { name: 'harness', exact: true }).click();
+  await dialog.getByRole('option', { name: 'Codex' }).click();
   await dialog.getByLabel('directory').fill(`${workingDirectory}/../alias`);
   await dialog
     .getByPlaceholder(/what should .* start on\?/)
@@ -326,6 +328,16 @@ test('recovers a launch after the hidden page loses its global stream', async ({
   await launchResponse;
   await expect(page.getByText('starting session')).toBeVisible();
   await expect(page.getByText('automatic', { exact: true })).toHaveCount(0);
+  await page
+    .getByRole('textbox', { name: 'message', exact: true })
+    .fill('Next step');
+  await page.getByRole('link', { name: 'baqylau' }).click();
+  const card = page
+    .locator('.scard')
+    .filter({ hasText: 'Show the recovered session.' });
+  await expect(card).toHaveCount(1);
+  await card.click();
+  await expect(page.locator('.stream .prompt')).toHaveCount(1);
 
   await page.evaluate(
     (frame) => {
@@ -339,6 +351,14 @@ test('recovers a launch after the hidden page loses its global stream', async ({
 
   await expect(page).toHaveURL(/#\/s\/fixture-active$/);
   await expect(page.locator('.shead .proj')).toHaveText('Frontend parity work');
+  await expect(
+    page.getByRole('textbox', { name: 'message', exact: true }),
+  ).toHaveValue('Next step');
+  await page.getByRole('link', { name: 'baqylau' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(
+    page.locator('.scard').filter({ hasText: 'Frontend parity work' }),
+  ).toHaveCount(1);
   expect(failures).toEqual([]);
 });
 

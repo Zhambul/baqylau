@@ -120,7 +120,7 @@
   let catalogLoading = $state(false);
   let directoryMenu = $state(false);
   let submitting = $state(false);
-  let failure = $state<string | null>(untrack(() => appState.launchFailure));
+  let failure = $state<string | null>(untrack(() => seed?.failure ?? null));
   let dropping = $state(false);
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let catalogRequest: AbortController | null = null;
@@ -486,6 +486,7 @@
       prompt: input.initialText ?? '',
     };
     const retry: NewSessionSeed = {
+      followUp: seed?.followUp ?? '',
       workingDirectory: directory,
       harness: currentHarness.name,
       modelId,
@@ -500,6 +501,7 @@
       clearTimeout(draftTimer);
       draftTimer = null;
     }
+    onlaunch(input, display, retry);
     dispatchDraft(directory, '');
     void saveNewSessionPreferences(
       directory,
@@ -507,7 +509,6 @@
       input.modelId,
       input.effort,
     );
-    onlaunch(input, display, retry);
   }
 </script>
 

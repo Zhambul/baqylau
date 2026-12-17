@@ -39,6 +39,8 @@ export type LaunchDisplay = {
 };
 
 export type NewSessionSeed = {
+  readonly failure?: string;
+  readonly followUp?: string;
   readonly workingDirectory: string;
   readonly harness: string;
   readonly modelId: string;

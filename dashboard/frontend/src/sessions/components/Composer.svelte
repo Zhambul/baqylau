@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
 
   import { sendText } from '../../api/controls';
   import {
@@ -178,6 +178,13 @@
       saveFailed = false;
       untrack(flushDraft);
     }
+  });
+
+  onMount(() => {
+    if (!view.launchDraft) return;
+    draft = view.launchDraft;
+    view.launchDraft = '';
+    input(draft);
   });
 
   onDestroy(() => {

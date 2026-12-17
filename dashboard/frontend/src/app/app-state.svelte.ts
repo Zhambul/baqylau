@@ -10,15 +10,19 @@ import {
 } from '../api/application';
 import { GlobalStream } from '../api/global-stream';
 import { readHarnesses } from '../api/harnesses';
-import { HttpFailure } from '../api/client';
-import { launchSession } from '../api/new-session';
+import { Launch } from '../new-session/launch.svelte';
+import type { SessionId } from './domain-ids';
 import { closeSession } from '../api/controls';
 import { readSession, readSessionList } from '../api/session-data';
 import type { GlobalStreamDelta } from '../api/stream-decoder';
 import type { TelemetryFields } from '../api/browser-telemetry';
 import type { GlobalApplication } from '../application/model';
 import type { HarnessDescription } from '../harnesses/model';
-import type { LaunchDisplay, LaunchInput } from '../new-session/model';
+import type {
+  LaunchDisplay,
+  LaunchInput,
+  NewSessionSeed,
+} from '../new-session/model';
 import { reduceGlobalDelta } from '../sessions/global-reducer';
 import type { SessionSnapshot } from '../sessions/model';
 import type { SessionViewState } from '../sessions/session-view-state.svelte';
@@ -45,7 +49,6 @@ export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
 export type LoadState = 'idle' | 'loading' | 'ready' | 'failed';
 
 const NO_HIDDEN_DIRECTORIES: ReadonlyMap<string, number> = new Map();
-const LAUNCH_TIMEOUT_MS = 120_000;
 const TOAST_LIFETIME_MS = 7_000;
 
 export type ToastNotice = {
@@ -54,17 +57,6 @@ export type ToastNotice = {
   readonly heading: string;
   readonly detail: string;
   readonly action: (() => void) | null;
-};
-
-export type PendingLaunch = {
-  readonly generation: number;
-  readonly input: LaunchInput;
-  readonly display: LaunchDisplay;
-  readonly startedAt: number;
-  readonly knownSessionIds: ReadonlySet<string>;
-  readonly liveSessionIds: ReadonlySet<string>;
-  readonly quiet: boolean;
-  readonly windowId: string | null;
 };
 
 export class AppState {
@@ -81,16 +73,13 @@ export class AppState {
   });
   private lifecycleSignal: AbortSignal | null = null;
   private bootId: string | null = null;
-  private readonly adoptingSessions = new SvelteSet<string>();
+  private readonly adoptions = new SvelteMap<SessionId, AbortController>();
   private readonly closeTrackers = new SvelteMap<
     SessionSnapshot['session']['sessionId'],
     OptimisticActionTracker
   >();
   private harnessRequest: Promise<void> | null = null;
   private applicationStreamSequence = 0;
-  private resumeTimer: ReturnType<typeof setTimeout> | null = null;
-  private launchTimer: ReturnType<typeof setTimeout> | null = null;
-  private launchGeneration = 0;
   private toastSequence = 0;
   private readonly toastTimers = new SvelteMap<
     number,
@@ -144,15 +133,25 @@ export class AppState {
   );
   readonly canLaunch = $derived(this.harnesses.some((item) => item.launchable));
   harnessState = $state<LoadState>('idle');
-  pendingLaunch = $state<PendingLaunch | null>(null);
-  launchFailure = $state<string | null>(null);
+  readonly launches = new SvelteMap<string, Launch>();
+  readonly pendingLaunch = $derived(
+    this.route.kind === 'launching'
+      ? (this.launches.get(this.route.launchId) ?? null)
+      : null,
+  );
+  readonly launchDrafts = new SvelteMap<
+    SessionId,
+    { draft: string; prompt: string }
+  >();
   toasts = $state<readonly ToastNotice[]>([]);
   newSessionRequest = $state<{
     readonly sequence: number;
     readonly workingDirectory: string;
   } | null>(null);
 
-  readonly inSession = $derived(isSessionRoute(this.route));
+  readonly inSession = $derived(
+    isSessionRoute(this.route) || this.pendingLaunch !== null,
+  );
   readonly hiddenDirectories = $derived(
     this.application?.preferences.hiddenDirectories ?? NO_HIDDEN_DIRECTORIES,
   );
@@ -179,10 +178,7 @@ export class AppState {
   }
 
   readHash(hash: string): void {
-    const route = parseHash(hash);
-    if (this.pendingLaunch !== null && route.kind !== 'launching')
-      this.pendingLaunch = { ...this.pendingLaunch, quiet: true };
-    this.route = route;
+    this.route = parseHash(hash);
     this.presence.beat();
   }
 
@@ -240,6 +236,8 @@ export class AppState {
     try {
       const list = await readSessionList(signal);
       this.allSessions = list.sessions;
+      for (const row of list.sessions) this.stopAdoption(row.session.sessionId);
+      this.resolveLaunches();
       for (const row of list.sessions) void this.badges.refresh(row.session);
       this.sessionCursor = list.cursor;
       this.listState = 'ready';
@@ -471,10 +469,14 @@ export class AppState {
     this.allSessions = result.sessions;
     this.push.present(this.sessions);
     this.reconcileSessionCloses();
-    for (const id of result.adopt) {
-      void this.adoptSession(id);
+    for (const session of frame.sessions) {
+      if (session.state !== 'running') {
+        this.stopAdoption(session.sessionId);
+        this.launchDrafts.delete(session.sessionId);
+      }
     }
-    this.resolvePendingLaunch();
+    for (const id of result.adopt) this.adoptSession(id);
+    this.resolveLaunches();
   }
 
   private applyApplication(application: GlobalApplication): void {
@@ -530,40 +532,65 @@ export class AppState {
     }
   }
 
-  private async adoptSession(
-    id: SessionSnapshot['session']['sessionId'],
-  ): Promise<void> {
-    if (this.adoptingSessions.has(id)) {
-      return;
-    }
-    this.adoptingSessions.add(id);
-    try {
-      const snapshot = await readSession(id);
-      if (this.pendingLaunch?.input.resumeSessionId === id) {
-        this.audit.record(id, 'resume.snapshot', {
-          state: snapshot.session.state,
-          live: snapshot.live,
-          cursor: snapshot.cursor,
-        });
+  // A running event can arrive before the pane thread tags the terminal.
+  // Read only that session again. A headless session must not cause endless reads.
+  private adoptSession(id: SessionId): void {
+    if (this.adoptions.has(id)) return;
+    const controller = new AbortController();
+    this.adoptions.set(id, controller);
+    const started = Date.now();
+    const recovery = new StreamRecovery(() => {
+      void read();
+    });
+    controller.signal.addEventListener(
+      'abort',
+      () => {
+        recovery.destroy();
+      },
+      {
+        once: true,
+      },
+    );
+    const read = async (): Promise<void> => {
+      try {
+        const snapshot = await readSession(id, controller.signal);
+        if (controller.signal.aborted) return;
+        if (snapshot.live) {
+          this.stopAdoption(id);
+          if (
+            !this.allSessions.some((known) => known.session.sessionId === id)
+          ) {
+            this.allSessions = [...this.allSessions, snapshot];
+            void this.badges.refresh(snapshot.session);
+          }
+          this.resolveLaunches();
+          return;
+        }
+        if (snapshot.session.state === 'finished' && !this.resuming(id)) {
+          this.stopAdoption(id);
+          return;
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        this.audit.record(id, 'session.adopt.fail', { error: message(error) });
       }
-      if (!snapshot.live) return;
-      if (
-        !this.allSessions.some(
-          (known) => known.session.sessionId === snapshot.session.sessionId,
-        )
-      ) {
-        this.allSessions = [...this.allSessions, snapshot];
-        void this.badges.refresh(snapshot.session);
-      }
-      this.resolvePendingLaunch();
-    } catch (error) {
-      // A later stream frame can retry adoption. The audit channel owns detail.
-      this.audit.record(id, 'session.adopt.fail', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    } finally {
-      this.adoptingSessions.delete(id);
-    }
+      if (Date.now() - started < (this.resuming(id) ? 120_000 : 15_000))
+        recovery.disconnected();
+      else this.stopAdoption(id);
+    };
+    void read();
+  }
+
+  private resuming(id: SessionId): boolean {
+    return [...this.launches.values()].some(
+      (launch) =>
+        launch.input.resumeSessionId === id && launch.failure === null,
+    );
+  }
+
+  private stopAdoption(id: SessionId): void {
+    this.adoptions.get(id)?.abort();
+    this.adoptions.delete(id);
   }
 
   navigate(
@@ -573,51 +600,22 @@ export class AppState {
     const hash = formatRoute(route);
     if (replace) {
       window.location.replace(hash);
+      this.readHash(hash);
       return;
     }
     window.location.hash = hash;
     this.readHash(hash);
   }
 
-  async beginLaunch(input: LaunchInput, display: LaunchDisplay): Promise<void> {
-    this.clearLaunchTimer();
-    this.launchFailure = null;
-    const watch = this.newLaunchWatch(input, display);
-    this.pendingLaunch = watch;
-    this.navigate({ kind: 'launching' });
-    this.launchTimer = setTimeout(() => {
-      if (this.pendingLaunch?.generation !== watch.generation) return;
-      this.auditResume(watch, 'timeout');
-      this.clearLaunchTimer();
-      this.pendingLaunch = null;
-      this.launchFailure = 'the session never appeared';
-    }, LAUNCH_TIMEOUT_MS);
-    try {
-      const result = await this.requestLaunch(watch);
-      if (this.ownsLaunch(watch.generation)) {
-        this.pendingLaunch = {
-          ...watch,
-          windowId: result.windowId,
-          input: {
-            ...watch.input,
-            workingDirectory:
-              result.workingDirectory ?? watch.input.workingDirectory,
-          },
-        };
-        this.resolvePendingLaunch();
-        if (input.resumeSessionId !== null)
-          void this.checkResume(watch.generation, input.resumeSessionId);
-      }
-    } catch (error) {
-      if (this.ownsLaunch(watch.generation)) {
-        this.pendingLaunch = null;
-        this.clearLaunchTimer();
-      }
-      this.launchFailure =
-        error instanceof Error ? error.message : String(error);
-      if (this.route.kind === 'launching') this.navigate({ kind: 'list' });
-      throw error;
-    }
+  async beginLaunch(
+    input: LaunchInput,
+    display: LaunchDisplay,
+    retry: NewSessionSeed,
+  ): Promise<void> {
+    const launch = new Launch(input, display, this.audit, retry);
+    this.launches.set(launch.id, launch);
+    this.navigate({ kind: 'launching', launchId: launch.id });
+    await this.startLaunch(launch);
   }
 
   async beginComposerResume(
@@ -625,151 +623,73 @@ export class AppState {
     display: LaunchDisplay,
     timedOut: () => void,
   ): Promise<void> {
-    this.clearLaunchTimer();
-    this.launchFailure = null;
-    const watch = this.newLaunchWatch(input, display);
-    this.pendingLaunch = watch;
-    this.launchTimer = setTimeout(() => {
-      if (!this.ownsLaunch(watch.generation)) return;
-      this.auditResume(watch, 'timeout');
-      this.pendingLaunch = null;
-      this.clearLaunchTimer();
-      timedOut();
-    }, LAUNCH_TIMEOUT_MS);
-    try {
-      const result = await this.requestLaunch(watch);
-      if (this.ownsLaunch(watch.generation)) {
-        this.pendingLaunch = { ...watch, windowId: result.windowId };
-        this.resolvePendingLaunch();
-        if (input.resumeSessionId !== null)
-          void this.checkResume(watch.generation, input.resumeSessionId);
-      }
-    } catch (error) {
-      if (this.ownsLaunch(watch.generation)) {
-        this.pendingLaunch = null;
-        this.clearLaunchTimer();
-      }
-      throw error;
-    }
+    const launch = new Launch(input, display, this.audit, null);
+    this.launches.set(launch.id, launch);
+    await this.startLaunch(launch, timedOut);
   }
 
-  cancelLaunchFailure(): void {
-    this.launchFailure = null;
+  private async startLaunch(
+    launch: Launch,
+    timedOut?: () => void,
+  ): Promise<void> {
+    try {
+      await launch.start(() => {
+        if (timedOut !== undefined) {
+          this.launches.delete(launch.id);
+          timedOut();
+        } else {
+          launch.failure =
+            'The session did not appear. Check the terminal before you try again.';
+        }
+      });
+    } catch (error) {
+      launch.stop();
+      if (!this.launches.has(launch.id)) return;
+      if (timedOut !== undefined) {
+        this.launches.delete(launch.id);
+        throw error;
+      }
+      launch.failure = message(error);
+      return;
+    }
+    // A session event can arrive before the HTTP response.
+    this.resolveLaunches();
+    if (
+      launch.input.resumeSessionId !== null &&
+      this.launches.has(launch.id) &&
+      launch.failure === null
+    )
+      this.adoptSession(launch.input.resumeSessionId);
   }
 
   requestNewSession(workingDirectory = ''): void {
     this.newSessionRequest = { sequence: Date.now(), workingDirectory };
   }
 
-  private auditResume(
-    watch: PendingLaunch,
-    phase: string,
-    details: TelemetryFields = {},
-  ): void {
-    const id = watch.input.resumeSessionId;
-    if (id === null) return;
-    this.audit.record(id, `resume.${phase}`, {
-      generation: watch.generation,
-      harness: watch.input.harness,
-      elapsed_ms: Date.now() - watch.startedAt,
-      ...details,
-    });
-  }
-
-  private async requestLaunch(watch: PendingLaunch) {
-    this.auditResume(watch, 'request', {
-      characters: watch.input.initialText?.length ?? 0,
-      attachments: watch.input.attachments.length,
-    });
-    try {
-      const result = await launchSession(watch.input);
-      if (result.status !== 'started')
-        throw new Error(result.reason ?? 'the launch was rejected');
-      this.auditResume(watch, 'started', { window_id: result.windowId });
-      return result;
-    } catch (error) {
-      this.auditResume(watch, 'failed', {
-        status: error instanceof HttpFailure ? error.status : null,
-        error: message(error),
-      });
-      throw error;
-    }
-  }
-
-  // The running event can arrive before the terminal has the session tag.
-  // Later actor updates do not repeat that event.
-  private async checkResume(
-    generation: number,
-    id: SessionSnapshot['session']['sessionId'],
-  ): Promise<void> {
-    if (!this.ownsLaunch(generation)) return;
-    await this.adoptSession(id);
-    if (!this.ownsLaunch(generation)) return;
-    this.resumeTimer = setTimeout(() => {
-      void this.checkResume(generation, id);
-    }, 1000);
-  }
-
-  private resolvePendingLaunch(): void {
-    const watch = this.pendingLaunch;
-    if (watch === null) return;
-    const matched = this.sessions.find((snapshot) => {
-      const id = snapshot.session.sessionId;
-      if (watch.input.resumeSessionId !== null)
-        return snapshot.live && id === watch.input.resumeSessionId;
-      return (
-        snapshot.session.workingDirectory === watch.input.workingDirectory &&
-        (!watch.knownSessionIds.has(id) ||
-          (snapshot.live && !watch.liveSessionIds.has(id)))
+  private resolveLaunches(): void {
+    for (const launch of this.launches.values()) {
+      const match = this.sessions.find((session) => launch.matches(session));
+      if (match === undefined) continue;
+      const id = match.session.sessionId;
+      const open = this.pendingLaunch === launch;
+      launch.record(
+        'matched',
+        { quiet: !open, window_id: launch.windowId },
+        id,
       );
-    });
-    if (matched === undefined) return;
-    this.auditResume(watch, 'matched', { quiet: watch.quiet });
-    this.pendingLaunch = null;
-    this.clearLaunchTimer();
-    if (watch.quiet) return;
-    this.navigate(
-      {
-        kind: 'session',
-        sessionId: matched.session.sessionId,
-        tab: 'mirror',
-      },
-      true,
-    );
-  }
-
-  private newLaunchWatch(
-    input: LaunchInput,
-    display: LaunchDisplay,
-  ): PendingLaunch {
-    return {
-      generation: (this.launchGeneration += 1),
-      input,
-      display,
-      startedAt: Date.now(),
-      knownSessionIds: new SvelteSet(
-        this.sessions.map((snapshot) => snapshot.session.sessionId),
-      ),
-      liveSessionIds: new SvelteSet(
-        this.sessions
-          .filter((snapshot) => snapshot.live)
-          .map((snapshot) => snapshot.session.sessionId),
-      ),
-      quiet: false,
-      windowId: null,
-    };
-  }
-
-  private clearLaunchTimer(): void {
-    if (this.resumeTimer !== null) clearTimeout(this.resumeTimer);
-    this.resumeTimer = null;
-    if (this.launchTimer === null) return;
-    clearTimeout(this.launchTimer);
-    this.launchTimer = null;
-  }
-
-  private ownsLaunch(generation: number): boolean {
-    return this.pendingLaunch?.generation === generation;
+      launch.stop();
+      this.launches.delete(launch.id);
+      if (launch.draft || (open && launch.input.resumeSessionId === null))
+        this.launchDrafts.set(id, {
+          draft: launch.draft,
+          prompt:
+            open && launch.input.resumeSessionId === null
+              ? launch.display.prompt
+              : '',
+        });
+      if (open)
+        this.navigate({ kind: 'session', sessionId: id, tab: 'mirror' }, true);
+    }
   }
 
   registerSession(view: SessionViewState): () => void {
@@ -782,7 +702,10 @@ export class AppState {
   destroy(): void {
     this.lifecycleSignal = null;
     this.streamRecovery.destroy();
-    this.clearLaunchTimer();
+    for (const launch of this.launches.values()) launch.stop();
+    this.launches.clear();
+    this.launchDrafts.clear();
+    for (const id of this.adoptions.keys()) this.stopAdoption(id);
     this.globalStream?.close();
     this.globalStream = null;
     this.badges.destroy();

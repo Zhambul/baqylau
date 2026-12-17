@@ -107,6 +107,7 @@ export type SessionSnapshot = {
   readonly session: Session;
   readonly actors: readonly Actor[];
   readonly live: boolean;
+  readonly windowId: string | null;
   readonly projectDirectory: string;
   readonly repository: {
     readonly branch: string;

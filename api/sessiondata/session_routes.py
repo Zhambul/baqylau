@@ -51,7 +51,7 @@ def session_data(
     session_record = lookups.found(read_model, SessionId(session_id))
     return mapper.session_data(
         session_record,
-        live=lookups.is_live(sources.terminal, session_record),
+        window_id=lookups.live_window(sources.terminal, session_record),
         repository_status=sources.repositories.recent_status(
             session_record.session.working_directory, session_record.cursor,
         ) if include_repository else None,

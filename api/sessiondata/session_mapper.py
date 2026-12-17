@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 def session_data(
     session_data: session_state.SessionData,
     *,
-    live: bool,
+    window_id: str | None,
     repository_status: RepositoryStatus | None,
     project_directory: str | None = None,
     now: float | None = None,
@@ -33,7 +33,8 @@ def session_data(
         cursor=session_data.cursor,
         session=session(session_data.session),
         actors=tuple(actor(row, now=now) for row in session_data.actors),
-        live=live,
+        live=window_id is not None,
+        window_id=window_id,
         project_directory=(project_directory or session_data.session.working_directory),
         repository=states.maybe_repository_status(repository_status),
     )

@@ -32,7 +32,7 @@ def test_list_reads_git_once_per_live_directory() -> None:
         SessionData(session, (), cursor) for cursor, session in enumerate((values.FACTS, other, linked, hidden), 1)
     )
     terminal = Mock()
-    terminal.shown_sessions.return_value = {values.SESSION, other.session_id, linked.session_id}
+    terminal.shown_sessions.return_value = {values.SESSION: "1", other.session_id: "2", linked.session_id: "3"}
     repositories = Mock(spec=RepositoryQueries)
     repositories.recent_status.return_value = None
     repositories.project_directory.return_value = values.WORKING_DIRECTORY
@@ -43,6 +43,7 @@ def test_list_reads_git_once_per_live_directory() -> None:
 
     listed = [item.session.session_id for item in result.sessions]
     assert listed == [values.SESSION, other.session_id, linked.session_id]
+    assert [item.window_id for item in result.sessions if item.live] == ["1", "2", "3"]
     assert repositories.recent_status.call_args_list == [
         call(values.WORKING_DIRECTORY, cursor=result.cursor),
         call(linked.working_directory, cursor=result.cursor),

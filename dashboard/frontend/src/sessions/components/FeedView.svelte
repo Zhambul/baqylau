@@ -136,7 +136,10 @@
       status={prompt.confirmed ? 'sent' : 'pending'}
     />
   {/each}
-  {#if units.length === 0 && view.pendingPrompts.length === 0}
+  {#if view.launchPrompt}
+    <PromptBubble body={view.launchPrompt} status="pending" />
+  {/if}
+  {#if units.length === 0 && view.pendingPrompts.length === 0 && !view.launchPrompt}
     <div class="waiting">
       {view.loadState === 'loading'
         ? 'loading activity…'

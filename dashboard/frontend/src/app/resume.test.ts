@@ -12,7 +12,7 @@ vi.mock('../api/session-data', () => ({ readSession: vi.fn() }));
 it('checks the same session again when its terminal is late', async () => {
   vi.useFakeTimers();
   const app = new AppState('#/');
-  const navigate = vi.spyOn(app, 'navigate').mockReturnValue(undefined);
+  const navigate = vi.spyOn(app, 'navigate');
   const record = vi.spyOn(app.audit, 'record').mockReturnValue(undefined);
   const snapshot = translateSessionSnapshot(wireSnapshot());
   const id = snapshot.session.sessionId;
@@ -44,10 +44,20 @@ it('checks the same session again when its terminal is late', async () => {
         account: '',
         prompt: '',
       },
+      {
+        workingDirectory: snapshot.session.workingDirectory,
+        harness: 'codex',
+        modelId: '',
+        effort: '',
+        accountId: '',
+        prompt: 'private prompt',
+        resumeSessionId: id,
+        attachments: [],
+      },
     );
-    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
     expect(app.pendingLaunch).not.toBeNull();
-    expect(readSession).toHaveBeenCalledWith(id);
+    expect(readSession).toHaveBeenCalledWith(id, expect.any(AbortSignal));
     await vi.advanceTimersByTimeAsync(1000);
     expect(app.pendingLaunch).toBeNull();
     expect(navigate).toHaveBeenLastCalledWith(
@@ -58,7 +68,7 @@ it('checks the same session again when its terminal is late', async () => {
     expect(readSession).toHaveBeenCalledTimes(2);
     expect(launchSession).toHaveBeenCalledOnce();
     expect(JSON.stringify(record.mock.calls)).not.toContain('private prompt');
-    expect(app.launchFailure).toBeNull();
+    expect(app.launches.size).toBe(0);
   } finally {
     app.destroy();
     vi.useRealTimers();
