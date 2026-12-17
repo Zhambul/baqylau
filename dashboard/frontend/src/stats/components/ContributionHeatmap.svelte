@@ -12,15 +12,20 @@
     { row: 5, text: 'Fri' },
   ] as const;
 
-  let { rows }: { rows: readonly DailySessionCount[] } = $props();
-  const weeks = $derived(heatWeeks(rows));
+  let { rows, today }: { rows: readonly DailySessionCount[]; today: Date } =
+    $props();
+  const weeks = $derived(heatWeeks(rows, today));
   const width = $derived(LEFT + weeks.length * (CELL + GAP));
   const height = TOP + 7 * (CELL + GAP);
+
+  function showLatest(element: HTMLDivElement): void {
+    element.scrollLeft = element.scrollWidth;
+  }
 </script>
 
 <section class="stsec">
   <h2>Contributions</h2>
-  <div class="heatscroll">
+  <div class="heatscroll" use:showLatest>
     <svg
       class="heat"
       viewBox={`0 0 ${String(width)} ${String(height)}`}
@@ -28,8 +33,12 @@
       {height}
     >
       {#each weeks as week, weekIndex (week.days[0]?.date ?? weekIndex)}
-        {#if weekIndex === 0 || weeks[weekIndex - 1]?.month !== week.month}
-          <text x={LEFT + weekIndex * (CELL + GAP)} y="11" class="hmlabel">
+        {#if weekIndex === 0 ? weeks[1]?.month === week.month : weeks[weekIndex - 1]?.month !== week.month}
+          <text
+            x={Math.min(width - 20, LEFT + weekIndex * (CELL + GAP))}
+            y="11"
+            class="hmlabel"
+          >
             {MONTHS[week.month] ?? ''}
           </text>
         {/if}

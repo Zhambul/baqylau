@@ -7,10 +7,9 @@ from itertools import groupby
 from operator import itemgetter
 from typing import TYPE_CHECKING
 
-from domain.actor_state import ActorUsage
 from domain.references import ModelReference
 from repository.contract import session_summaries as summaries
-from repository.impl.sqlite import session_data_aggregate
+from repository.impl.sqlite import legacy_usage, session_data_aggregate
 from repository.mapper import documents
 
 if TYPE_CHECKING:
@@ -66,18 +65,23 @@ def session_usage(
     """
     with sqlite_database.read() as connection:
         found = connection.execute(
-            "SELECT session.*, json_extract(actor.payload, '$.usage') AS usage "
+            "SELECT session.*, actor.actor_id, actor.revision AS actor_revision, "
+            "json_extract(actor.payload, '$.usage') AS usage, "
+            "json_extract(actor.payload, '$.model.name') AS model_name "
             "FROM session_data AS session LEFT JOIN session_data_actors AS actor "
             "ON actor.session_id = session.session_id " + _VISIBLE + " ORDER BY session.rowid, actor.actor_id",
             (documents.encode_document(hidden).decode(),),
         ).fetchall()
-    groups = groupby(found, key=itemgetter("session_id"))
-    return tuple(_usage(tuple(group)) for _, group in groups)
+        groups = groupby(found, key=itemgetter("session_id"))
+        return tuple(_usage(connection, tuple(group)) for _, group in groups)
 
 
-def _usage(group: tuple[sqlite3.Row, ...]) -> summaries.SessionUsage:
-    usage = (row["usage"] for row in group if row["usage"] is not None)
+def _usage(connection: sqlite3.Connection, group: tuple[sqlite3.Row, ...]) -> summaries.SessionUsage:
+    session = session_data_aggregate.session_facts(group[0])
     return summaries.SessionUsage(
-        session=session_data_aggregate.session_facts(group[0]),
-        actors=tuple(documents.decode_document(ActorUsage, payload) for payload in usage),
+        session=session,
+        actors=tuple(
+            summaries.ActorUsageSummary(row["model_name"], legacy_usage.actor_usage(connection, session.harness, row))
+            for row in group if row["usage"] is not None
+        ),
     )

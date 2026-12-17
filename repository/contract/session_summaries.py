@@ -21,11 +21,19 @@ class ResumeCandidate:
 
 
 @dataclass(frozen=True)
+class ActorUsageSummary:
+    """Keep the model name with the usage of one actor."""
+
+    model_name: str | None
+    usage: ActorUsage
+
+
+@dataclass(frozen=True)
 class SessionUsage:
     """Hold the usage of all actors in one session."""
 
     session: SessionFacts
-    actors: tuple[ActorUsage, ...]
+    actors: tuple[ActorUsageSummary, ...]
 
 
 class SessionSummaries(Protocol):

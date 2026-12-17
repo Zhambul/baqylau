@@ -70,11 +70,15 @@ export function heatWeeks(
   today = new Date(),
 ): readonly HeatWeek[] {
   const counts = new Map(rows.map((row) => [row.date, row.sessionCount]));
-  const levels = thresholds(rows);
   const end = new Date(today);
   end.setHours(0, 0, 0, 0);
   const cursor = new Date(end);
   cursor.setDate(cursor.getDate() - 7 * 52 - end.getDay());
+  const firstDay = localDay(cursor);
+  const lastDay = localDay(end);
+  const levels = thresholds(
+    rows.filter(({ date }) => date >= firstDay && date <= lastDay),
+  );
   const weeks: HeatWeek[] = [];
   while (cursor <= end) {
     const month = cursor.getMonth();

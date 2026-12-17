@@ -4,6 +4,7 @@
 from dataclasses import dataclass
 from datetime import date
 
+from app.services.insight_usage import InsightUsage
 from domain.ids import SessionId
 
 
@@ -40,8 +41,8 @@ class InsightWindow:
     session_count: int
     active_session_count: int
     finished_session_count: int
-    token_count: int
-    cost_in_usd: float
+    sessions_with_tokens: int
+    usage: InsightUsage
     error_count: int
     projects: tuple[InsightProjectSummary, ...]
 
@@ -53,8 +54,7 @@ class ProjectInsights:
     working_directory: str
     name: str
     session_count: int
-    token_count: int
-    cost_in_usd: float
+    usage: InsightUsage
     error_count: int
     last_session_at: float
     daily_sessions: tuple[DailySessionCount, ...]
@@ -65,6 +65,7 @@ class ApplicationInsights:
     """Hold all cross-session application insights."""
 
     generated_at: float
+    local_date: date
     total_session_count: int
     daily_sessions: tuple[DailySessionCount, ...]
     hourly_sessions: tuple[HourlySessionCount, ...]
@@ -83,6 +84,5 @@ class SessionInsight:
     started_at: float
     finished: bool
     active: bool
-    token_count: int
-    cost_in_usd: float
+    usage: InsightUsage
     error_count: int

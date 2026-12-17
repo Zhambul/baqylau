@@ -60,8 +60,8 @@ def assert_project_delta(
     assert after_project is not None, f"insights have no project {delta.working_directory!r}"
     assert_project_counts(before_project, after_project, delta)
     insight_values.assert_float_delta(
-        insight_values.project_value(before_project, "cost_in_usd"),
-        after_project.cost_in_usd,
+        insight_values.reported_cost(before_project),
+        insight_values.reported_cost(after_project),
         delta.cost_in_usd,
     )
     assert (after_project.error_count, after_project.last_session_at) == (
@@ -92,7 +92,10 @@ def assert_window_delta(
     """Verify one insight window changed by the completed session."""
     assert_window_session_counts(before, after)
     assert after.token_count == before.token_count + delta.token_count
-    insight_values.assert_float_delta(before.cost_in_usd, after.cost_in_usd, delta.cost_in_usd)
+    insight_values.assert_float_delta(
+        insight_values.reported_cost(before), insight_values.reported_cost(after), delta.cost_in_usd,
+    )
+    assert after.sessions_with_tokens == before.sessions_with_tokens + int(delta.token_count > 0)
     assert after.error_count == before.error_count
     assert insight_values.project_summary_count(after.projects, delta.working_directory) == (
         insight_values.project_summary_count(before.projects, delta.working_directory) + 1

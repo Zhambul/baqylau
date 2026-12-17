@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { compactNumber, dollars } from '../../shared/format';
+  import { cost, costLabel, costNote, tokenCount } from '../format';
   import type { ApplicationInsights, InsightWindow } from '../model';
 
   type WindowKey = 'lastSevenDays' | 'lastThirtyDays' | 'allTime';
@@ -12,15 +12,13 @@
 
   let { insights }: { insights: ApplicationInsights } = $props();
   let selected = $state<WindowKey>('lastSevenDays');
-  const window = $derived<InsightWindow>(insights[selected]);
+  const period = $derived<InsightWindow>(insights[selected]);
   const maximum = $derived(
-    Math.max(0, ...window.projects.map((project) => project.sessionCount)),
+    Math.max(0, ...period.projects.map((project) => project.sessionCount)),
   );
 
   function barWidth(count: number): string {
-    return maximum === 0
-      ? '0%'
-      : `${String(Math.max(4, (count / maximum) * 100))}%`;
+    return maximum === 0 ? '0%' : `${String((count / maximum) * 100)}%`;
   }
 </script>
 
@@ -30,6 +28,7 @@
     <div class="pulsebtns">
       {#each WINDOWS as choice (choice.key)}
         <button
+          aria-pressed={selected === choice.key}
           class:on={selected === choice.key}
           class="pbtn"
           type="button"
@@ -40,41 +39,52 @@
       {/each}
     </div>
   </div>
-  <div class="statgrid">
+  <div class="statgrid" aria-live="polite">
     <div class="sttile">
-      <div class="stval">{window.sessionCount}</div>
+      <div class="stval">{period.sessionCount}</div>
       <div class="stlbl">sessions</div>
     </div>
     <div class="sttile">
-      <div class:pos={window.activeSessionCount > 0} class="stval">
-        {window.activeSessionCount}
+      <div class:pos={period.activeSessionCount > 0} class="stval">
+        {period.activeSessionCount}
       </div>
-      <div class="stlbl">active</div>
+      <div class="stlbl">open in terminal</div>
     </div>
     <div class="sttile">
-      <div class="stval">{window.finishedSessionCount}</div>
+      <div class="stval">{period.finishedSessionCount}</div>
       <div class="stlbl">ended</div>
     </div>
     <div class="sttile">
-      <div class="stval gold">{compactNumber(window.tokenCount)}</div>
+      <div class="stval gold">{tokenCount(period.tokenCount)}</div>
       <div class="stlbl">tokens</div>
     </div>
     <div class="sttile">
-      <div class="stval cost">{dollars(window.costInUsd)}</div>
-      <div class="stlbl">cost</div>
+      <div class="stval cost">{cost(period)}</div>
+      <div class="stlbl">
+        {costLabel(period)}
+      </div>
     </div>
-    {#if window.errorCount > 0}
+    {#if period.errorCount > 0}
       <div class="sttile">
-        <div class="stval neg">{window.errorCount}</div>
-        <div class="stlbl">errors</div>
+        <div class="stval neg">{period.errorCount}</div>
+        <div class="stlbl">logged errors</div>
       </div>
     {/if}
   </div>
-  {#if window.projects.length > 0}
+  <p class="scope">
+    {period.sessionsWithTokens} of {period.sessionCount} session{period.sessionCount ===
+    1
+      ? ''
+      : 's'} that started in this period reported tokens.
+    {costNote(period)}
+  </p>
+  {#if period.projects.length > 0}
     <div class="pbars">
-      {#each window.projects as project (project.workingDirectory)}
+      {#each period.projects as project (project.workingDirectory)}
         <div class="pbrow">
-          <span class="pbname">{project.name}</span>
+          <span class="pbname" title={project.workingDirectory}
+            >{project.name}</span
+          >
           <span class="pbtrack"
             ><span class="pbfill" style:width={barWidth(project.sessionCount)}
             ></span></span
@@ -85,3 +95,25 @@
     </div>
   {/if}
 </section>
+
+<style>
+  .statgrid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  }
+
+  .sttile {
+    container-type: inline-size;
+    padding-inline: 12px;
+  }
+
+  .stval {
+    font-size: min(24px, 13cqi);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .scope {
+    color: var(--dim);
+    font-size: 12px;
+    margin: 10px 0 0;
+  }
+</style>

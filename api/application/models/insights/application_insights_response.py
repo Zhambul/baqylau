@@ -40,8 +40,11 @@ class InsightWindowResponse(BaseModel):
     session_count: int
     active_session_count: int
     finished_session_count: int
+    sessions_with_tokens: int
     token_count: int
-    cost_in_usd: float
+    cost_in_usd: float | None
+    estimated_cost_in_usd: float
+    unpriced_token_count: int
     error_count: int
     projects: tuple[InsightProjectSummaryResponse, ...]
 
@@ -53,7 +56,9 @@ class ProjectInsightsResponse(BaseModel):
     name: str
     session_count: int
     token_count: int
-    cost_in_usd: float
+    cost_in_usd: float | None
+    estimated_cost_in_usd: float
+    unpriced_token_count: int
     error_count: int
     last_session_at: float
     daily_sessions: tuple[DailySessionCountResponse, ...]
@@ -63,6 +68,7 @@ class ApplicationInsightsResponse(BaseModel):
     """Represent application insights response."""
 
     generated_at: float
+    local_date: date
     total_session_count: int
     daily_sessions: tuple[DailySessionCountResponse, ...]
     hourly_sessions: tuple[HourlySessionCountResponse, ...]

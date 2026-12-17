@@ -39,8 +39,11 @@ def insight_window(insight_window: InsightWindow) -> InsightWindowResponse:
         session_count=insight_window.session_count,
         active_session_count=insight_window.active_session_count,
         finished_session_count=insight_window.finished_session_count,
-        token_count=insight_window.token_count,
-        cost_in_usd=insight_window.cost_in_usd,
+        sessions_with_tokens=insight_window.sessions_with_tokens,
+        token_count=insight_window.usage.token_count,
+        cost_in_usd=insight_window.usage.cost_in_usd,
+        estimated_cost_in_usd=insight_window.usage.estimated_cost_in_usd,
+        unpriced_token_count=insight_window.usage.unpriced_token_count,
         error_count=insight_window.error_count,
         projects=tuple(
             InsightProjectSummaryResponse(
@@ -62,6 +65,7 @@ def application_insights(application_insights: ApplicationInsights) -> Applicati
     """
     return ApplicationInsightsResponse(
         generated_at=application_insights.generated_at,
+        local_date=application_insights.local_date,
         total_session_count=application_insights.total_session_count,
         daily_sessions=daily_sessions(application_insights.daily_sessions),
         hourly_sessions=tuple(
@@ -80,8 +84,10 @@ def application_insights(application_insights: ApplicationInsights) -> Applicati
                 working_directory=project.working_directory,
                 name=project.name,
                 session_count=project.session_count,
-                token_count=project.token_count,
-                cost_in_usd=project.cost_in_usd,
+                token_count=project.usage.token_count,
+                cost_in_usd=project.usage.cost_in_usd,
+                estimated_cost_in_usd=project.usage.estimated_cost_in_usd,
+                unpriced_token_count=project.usage.unpriced_token_count,
                 error_count=project.error_count,
                 last_session_at=project.last_session_at,
                 daily_sessions=daily_sessions(project.daily_sessions),

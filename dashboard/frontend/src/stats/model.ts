@@ -9,22 +9,26 @@ type InsightProjectSummary = {
   readonly sessionCount: number;
 };
 
-export type InsightWindow = {
+export type InsightUsage = {
+  readonly tokenCount: number;
+  readonly costInUsd: number | null;
+  readonly estimatedCostInUsd: number;
+  readonly unpricedTokenCount: number;
+};
+
+export type InsightWindow = InsightUsage & {
+  readonly sessionsWithTokens: number;
   readonly sessionCount: number;
   readonly activeSessionCount: number;
   readonly finishedSessionCount: number;
-  readonly tokenCount: number;
-  readonly costInUsd: number;
   readonly errorCount: number;
   readonly projects: readonly InsightProjectSummary[];
 };
 
-export type ProjectInsights = {
+export type ProjectInsights = InsightUsage & {
   readonly workingDirectory: string;
   readonly name: string;
   readonly sessionCount: number;
-  readonly tokenCount: number;
-  readonly costInUsd: number;
   readonly errorCount: number;
   readonly lastSessionAt: number;
   readonly dailySessions: readonly DailySessionCount[];
@@ -32,6 +36,7 @@ export type ProjectInsights = {
 
 export type ApplicationInsights = {
   readonly generatedAt: number;
+  readonly localDate: string;
   readonly totalSessionCount: number;
   readonly dailySessions: readonly DailySessionCount[];
   readonly hourlySessions: readonly {

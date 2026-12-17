@@ -42,7 +42,11 @@ def test_lead_settings_and_usage_for_each_actor(session_data_store: SqliteSessio
             fixture.FACTS, fixture.LATEST_ACTIVITY_TIME, fixture.ACTOR.model, fixture.ACTOR.effort,
         ),
     )
-    expected = summaries.SessionUsage(fixture.FACTS, (CHILD.usage, fixture.ACTOR.usage))
+    assert fixture.ACTOR.model is not None
+    expected = summaries.SessionUsage(fixture.FACTS, (
+        summaries.ActorUsageSummary(None, CHILD.usage),
+        summaries.ActorUsageSummary(fixture.ACTOR.model.name, fixture.ACTOR.usage),
+    ))
     assert session_data_store.session_usage(()) == (expected,)
     hidden = (fixture.FACTS.harness,)
     assert session_data_store.resume_candidates(hidden) == ()

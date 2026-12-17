@@ -1,6 +1,7 @@
 # Host runtime dependencies. Feature packages use separate locked environments.
 # The public extension SDK declares its dependencies in its package metadata.
 fastapi>=0.115
+genai-prices==0.4.0 # local model rates for Insights cost estimates
 uvicorn>=0.35
 websockets>=14,<17 # WebSocket transport for the browser dashboard
 pyyaml>=6.0        # the /openapi.yaml document

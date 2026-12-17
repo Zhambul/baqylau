@@ -9,6 +9,7 @@ from itertools import groupby
 from pathlib import Path
 
 from app.services import insight_models as models, insight_timeline as timeline
+from app.services.insight_usage import total_usage
 
 DAYS_PER_WEEK = 7
 DAYS_PER_MONTH_WINDOW = 30
@@ -35,6 +36,7 @@ class InsightAggregator:
         """
         return models.ApplicationInsights(
             generated_at=generated_at,
+            local_date=timeline.local_date(generated_at),
             total_session_count=len(rows),
             daily_sessions=timeline.daily_sessions(rows),
             hourly_sessions=timeline.hourly_sessions(rows),
@@ -65,8 +67,8 @@ class InsightAggregator:
             session_count=len(selected_rows),
             active_session_count=sum(row.active for row in selected_rows),
             finished_session_count=sum(row.finished for row in selected_rows),
-            token_count=sum(row.token_count for row in selected_rows),
-            cost_in_usd=sum(row.cost_in_usd for row in selected_rows),
+            sessions_with_tokens=sum(row.usage.token_count > 0 for row in selected_rows),
+            usage=total_usage(row.usage for row in selected_rows),
             error_count=sum(row.error_count for row in selected_rows),
             projects=self._top_projects(selected_rows),
         )
@@ -98,8 +100,7 @@ def _project_insights(
         working_directory=directory,
         name=_project_name(directory),
         session_count=len(rows),
-        token_count=sum(row.token_count for row in rows),
-        cost_in_usd=sum(row.cost_in_usd for row in rows),
+        usage=total_usage(row.usage for row in rows),
         error_count=sum(row.error_count for row in rows),
         last_session_at=max(row.started_at for row in rows),
         daily_sessions=timeline.daily_sessions(rows),

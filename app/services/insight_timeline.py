@@ -18,7 +18,7 @@ def daily_sessions(
         Result items.
 
     """
-    counts = Counter(_local_datetime(row.started_at).date() for row in rows)
+    counts = Counter(local_date(row.started_at) for row in rows)
     return tuple(map(_daily_count, sorted(counts.items())))
 
 
@@ -36,6 +36,16 @@ def hourly_sessions(
     for (day, hour), session_count in sorted(counts.items()):
         result.append(models.HourlySessionCount(day, hour, session_count))
     return tuple(result)
+
+
+def local_date(timestamp: float) -> date:
+    """Get the calendar date on the dashboard host.
+
+    Returns:
+        The date for daily session counts and chart limits.
+
+    """
+    return _local_datetime(timestamp).date()
 
 
 def _local_datetime(timestamp: float) -> datetime:

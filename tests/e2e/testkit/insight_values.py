@@ -14,6 +14,7 @@ if TYPE_CHECKING:
         DailySessionCountResponse,
         HourlySessionCountResponse,
         InsightProjectSummaryResponse,
+        InsightWindowResponse,
         ProjectInsightsResponse,
     )
 
@@ -90,6 +91,18 @@ def project_value(project_response: ProjectInsightsResponse | None, field: str) 
 
     """
     return 0 if project_response is None else getattr(project_response, field)
+
+
+def reported_cost(response: ProjectInsightsResponse | InsightWindowResponse | None) -> float:
+    """Get the part of the total that came from the session data.
+
+    Returns:
+        The reported cost before estimates.
+
+    """
+    if response is None or response.cost_in_usd is None:
+        return 0
+    return response.cost_in_usd - response.estimated_cost_in_usd
 
 
 def assert_float_delta(before: float, after: float, expected_delta: float) -> None:

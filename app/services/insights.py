@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING
 
 from app.services import insight_models as models
 from app.services.insight_aggregation import InsightAggregator
+from app.services.insight_usage import actor_usage, total_usage
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from app.services.insight_resources import ApplicationInsightResources
     from domain.ids import SessionId
-    from domain.usage import TokenUsage
     from repository.contract.session_summaries import SessionUsage
 
 
@@ -76,17 +76,6 @@ def _session_insight(
         started_at=session.started_at,
         finished=session.state == "finished",
         active=session.session_id in shown,
-        token_count=sum(_token_count(usage.tokens) for usage in session_usage.actors),
-        cost_in_usd=sum(float(usage.cost_in_usd or 0) for usage in session_usage.actors),
+        usage=total_usage(actor_usage(actor) for actor in session_usage.actors),
         error_count=error_counts.get(session.session_id, 0),
-    )
-
-
-def _token_count(token_usage: TokenUsage) -> int:
-    return (
-        token_usage.input_tokens
-        + token_usage.output_tokens
-        + token_usage.cache_read_tokens
-        + token_usage.cache_write_tokens
-        + token_usage.one_hour_cache_write_tokens
     )

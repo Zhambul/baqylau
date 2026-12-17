@@ -2716,6 +2716,11 @@ export interface components {
         ApplicationInsightsResponse: {
             /** Generated At */
             generated_at: number;
+            /**
+             * Local Date
+             * Format: date
+             */
+            local_date: string;
             /** Total Session Count */
             total_session_count: number;
             /** Daily Sessions */
@@ -4241,10 +4246,16 @@ export interface components {
             active_session_count: number;
             /** Finished Session Count */
             finished_session_count: number;
+            /** Sessions With Tokens */
+            sessions_with_tokens: number;
             /** Token Count */
             token_count: number;
             /** Cost In Usd */
-            cost_in_usd: number;
+            cost_in_usd: number | null;
+            /** Estimated Cost In Usd */
+            estimated_cost_in_usd: number;
+            /** Unpriced Token Count */
+            unpriced_token_count: number;
             /** Error Count */
             error_count: number;
             /** Projects */
@@ -4963,7 +4974,11 @@ export interface components {
             /** Token Count */
             token_count: number;
             /** Cost In Usd */
-            cost_in_usd: number;
+            cost_in_usd: number | null;
+            /** Estimated Cost In Usd */
+            estimated_cost_in_usd: number;
+            /** Unpriced Token Count */
+            unpriced_token_count: number;
             /** Error Count */
             error_count: number;
             /** Last Session At */

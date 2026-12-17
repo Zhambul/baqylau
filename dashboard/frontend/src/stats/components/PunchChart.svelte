@@ -14,7 +14,7 @@
 </script>
 
 <section class="stsec">
-  <h2>When you work</h2>
+  <h2>Session starts by hour · all time</h2>
   <div class="heatscroll">
     <svg
       class="punch"
